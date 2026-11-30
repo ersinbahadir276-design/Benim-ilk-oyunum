@@ -11,6 +11,7 @@ Testler (Playwright + yazılımsal WebGL): `NODE_PATH=$(npm root -g) node test/h
 - `s-ui.js`, `s-save.js`, `s-portrait.js`, `s-perf.js` → dokunmatik, kayıt, dikey ekran, performans
 - `s-p2shots.js`, `s-p2portrait.js` → ekran görüntüleri (`test/out/`)
 - `s-undead.js` → iskelet savaşçılar (13 test + yakın çekim)
+- `s-npclock.js` → insansı rig'lerde ayak kilidi: dönüş, kavis, yan adım, itilme (21 test)
 Hikâye ve karakterler: `SENARYO.md`. Yayın: claude.ai artifact XSyZ8dWNspYrNFxSMeMqp4 (aynı adrese güncellenir).
 
 ## Tasarım kararları (oyun yönetmeni notları)
@@ -103,6 +104,7 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - [x] Oturum 10 (zamanlanmış 4): kurtlar eğimde — gövde zemine göre eğilir, gerekirse çöker, her pati kendi altındaki zemine basar (WFIK, 40-wolves.js; s-wolfik.js 11/11)
 - [x] Oturum 12 (zamanlanmış 6): kurt pati kilidi — yürüyüş/koşu artık sinüs değil: pati görev oranı kadar yerde kalır ve gövdenin aldığı yol kadar doğrusal süpürülür; değdiği nokta dünyada sabitlenir (dönüş, yan yan dolanma, hız değişimi), bacak gerilirse yumuşakça bırakılır. Adım hareket yönünü izler (çemberde yan adım, kalçadan yuvarlanma). Kayma (m / m): yürüyüş 0,34 → 0,05, koşu 0,18 → 0,03, dönüş 0,37 → 0,06, yan adım 0,57 → 0,05. WFIK.lock=0 eski davranış. Test: s-wolfstride.js 10/10.
 - [x] Oturum 14 (zamanlanmış 8, 2026-11-30): insansı rig'lerde adım yürüyüşü (45-rig.js `RGAIT`, `strideGait`, `rigStep`) — köylü, muhafız, tüccar, goblin, büyük goblin, iskelet, Veyra. Faz alınan yolla ilerler, ayak görev oranı kadar yerde kalır ve gövdenin aldığı yol kadar süpürülür, bacak analitik çözülür, kalça basan ayağın yere yetişeceği kadar iner. Düz yolda kayma ~0 m/m, basan ayak ±0 cm (s-npcstride.js 17/17). `RGAIT.on=0` eski sinüs yürüyüşü.
+- [x] Oturum 13 (zamanlanmış 9): insansı rig'lerde dünya uzayında ayak kilidi (RLOCK, 45-rig.js): basan ayak yerinde dönüşte, kavisli yürüyüşte, yan yan dolanmada ve itilmede yerinde kalır; sapma 0,2 m / 0,5 rad'ı geçince tek ayakla hızlı yeniden adım (0,22 sn, 8 cm kalkış). Bacak kalçada yana da açılıyor (hz), uzak ayak için kalça iner. Kayma: yerinde dönüş 0,13–0,21 m/rad → 0, goblin dolanma 1,42 m/m → 0. RLOCK.on=0 eski davranış. Test: s-npclock.js 21/21.
 - [ ] Uzak mesafe LOD (ikinci, daha az üçgenli model) — köy kalabalığında gerekirse
 - [ ] Şeytan Kral'ın kolları ince; aşama 3 boss dövüşünde iyileştirilecek
 
