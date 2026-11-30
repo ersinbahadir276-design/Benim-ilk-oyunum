@@ -3,7 +3,7 @@
 // Using the right stance against an enemy type breaks its balance much faster; the wrong one still works.
 const STANCES={
  stone:{n:'TAŞ',c:'#d8dbe6',d:'Dengeli üçlü kombo. Küçük silahlı düşmanlara (goblinler) karşı güçlü.',T:.46,combo:3,dm:[1,1.05,1.7],pm:[1,1,2.2],pose:[0,1,2],arc:1.2,r:2.75,cost:1,hvT:.7,hvM:2.1,how:'Başlangıç',strong:f=>GOBS.includes(f)&&!f.big},
- wind:{n:'RÜZGÂR',c:'#8fe38f',d:'Uzun menzilli hamle, üçüncü vuruşta ileri atılır. Üstüne atlayan hızlı düşmanlara (kurtlar) karşı güçlü.',T:.42,combo:3,dm:[.95,.95,1.6],pm:[1,1,1.9],pose:[1,0,2],arc:.85,r:3.5,cost:1,lunge:1,hvT:.62,hvM:1.9,how:'5 kurt avla',strong:f=>isWolf(f)},
+ wind:{n:'RÜZGÂR',c:'#8fe38f',d:'Uzun menzilli hamle, üçüncü vuruşta ileri atılır. Üstüne atlayan hızlı düşmanlara (kurtlar) karşı güçlü.',T:.42,combo:3,dm:[.95,.95,1.6],pm:[1,1,1.9],pose:[1,0,3],arc:.85,r:3.5,cost:1,lunge:1,hvT:.62,hvM:1.9,how:'5 kurt avla',strong:f=>isWolf(f)},
  moon:{n:'AY',c:'#c9a0ff',d:'Yavaş, geniş ve ağır iki savuruş; ağır saldırı çepeçevre keser. İri düşmanlara (büyük goblin, boss, ejderha) karşı güçlü.',T:.62,combo:2,dm:[1.45,2.1],pm:[1.6,2.6],pose:[1,2],arc:2.2,r:3.1,cost:1.35,hvT:.85,hvM:2.6,hvArc:PI,how:"Kül Yele'yi yen",strong:f=>!isWolf(f)&&(f.big||f.boss||f===DRAGON)},
  water:{n:'SU',c:'#7cc4ff',d:'Çok hızlı dört vuruş, az dayanıklılık harcar. Zırhlı ve kalkanlı düşmanların (timsah) savunmasını kırar.',T:.33,combo:4,dm:[.7,.7,.75,1.3],pm:[1.2,1.2,1.3,2.4],pose:[0,1,0,2],arc:1.1,r:2.6,cost:.72,hvT:.6,hvM:1.7,how:"Kırık Diş'i yen",strong:f=>CROCS.includes(f)||!!f.shield}};
 const STANCE_ORDER=['stone','wind','moon','water'];

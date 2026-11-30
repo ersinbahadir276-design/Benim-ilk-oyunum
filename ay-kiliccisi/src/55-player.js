@@ -176,17 +176,40 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-
  if(!SYS.gate&&Math.hypot(P.x,P.z)<46){SYS.gate=1;P.cp=[0,60]}if(!SYS.knight&&Math.hypot(P.x-10,P.z-50)<5.5)SYS.knight=1}
 // --------------------------------------------------------------- pose targets per state
 function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
- const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;q.LthX=-s*A;q.RthX=s*A;q.Lkn=.12+Math.max(0,c)*B;q.Rkn=.12+Math.max(0,-c)*B;q.LaX=s*A*.75;q.RaX=-.3-s*A*.45;q.Lel=sprint?1.15:.4;q.Rel=sprint?.9:.55;
-  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
+ // locomotion: gait phase ph (left thigh forward at sin=1). Contact/loading/passing/toe-off shaped per leg,
+ // pelvis yaw + roll with counter-rotating spine, head stabilised, lean into acceleration, bank into turns.
+ const dtp=Math.max(GT.dt,1e-3),yr=cl(angd(P.yaw,P.pyaw===undefined?P.yaw:P.pyaw)/dtp,-6,6),ac=cl((P.spd-(P.pspd||0))/dtp,-12,12);P.pyaw=P.yaw;P.pspd=P.spd;
+ P.yawR=lp(P.yawR||0,yr,Math.min(1,dtp*6));P.accS=lp(P.accS||0,ac,Math.min(1,dtp*5));
+ const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv,c1=Math.max(0,c),c2=Math.max(0,-c);
+  q.LthX=-s*A;q.RthX=s*A;
+  // knee: big flex while the leg swings through, a small "loading" give just after the heel lands
+  q.Lkn=.1+Math.pow(c1,1.4)*B+(sprint?.28:.16)*mv*c2*Math.max(0,s);q.Rkn=.1+Math.pow(c2,1.4)*B+(sprint?.28:.16)*mv*c1*Math.max(0,-s);
+  // ankle: heel strike lifts the toes as the leg reaches forward, toe-off pushes the toes down as it leaves the ground behind
+  const hs=sprint?.12:.3,to=sprint?.55:.4;q.LftX=mv*(-hs*Math.pow(Math.max(0,s),3)+to*Math.max(0,-s)*c1);q.RftX=mv*(-hs*Math.pow(Math.max(0,-s),3)+to*Math.max(0,s)*c2);
+  // arms counter-swing; elbows bend more on the back swing (forearm lags)
+  q.LaX=s*A*.75;q.RaX=-.3-s*A*.45;q.Lel=(sprint?1.15:.4)+.25*mv*Math.max(0,s);q.Rel=(sprint?.9:.55)+.15*mv*Math.max(0,-s);
+  // pelvis turns with the leading leg and drops on the swing side; spine and chest counter both so the shoulders stay square
+  q.pelY=-s*(sprint?.14:.1)*mv;q.pelZ=-c*(sprint?.035:.055)*mv;q.spZ=c*(sprint?.025:.04)*mv;
+  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=s*(sprint?.08:.04)*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012);
+  q.hdY=-s*.1*mv;q.hdX=Math.abs(s)*.03*mv};
+ const lean=(mv)=>{q.spX+=cl(P.accS*.022,-.12,.16);q.spZ+=cl(-P.yawR*.045*mv,-.16,.16);q.pelZ+=cl(-P.yawR*.02*mv,-.07,.07);q.hdY+=cl(P.yawR*.06,-.25,.25)};
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
   if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
-  else if(mv>.08)run(mv,P.sprinting&&P.spd>4.6);
-  else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
+  else if(mv>.08){run(mv,P.sprinting&&P.spd>4.6);lean(mv)}
+  else{// idle: breathing (~16/min) lifts the chest and shoulders; slow weight shift from foot to foot with the free knee relaxing; glances around
+   const br=Math.sin(t*1.7),ws=Math.sin(t*.37+.6)*.8+Math.sin(t*.13)*.2,look=Math.sin(t*.5)*.12+Math.sin(t*.21+1.3)*.18*sst(.55,.95,Math.sin(t*.09));
+   q.chX=-.01+br*.022;q.spX=.02-br*.008;q.hdX=-br*.016;q.LaZ+=br*.018;q.RaZ-=br*.014;q.LaX=.05+br*.015;
+   q.pelZ=ws*.045;q.spZ=-ws*.035;q.chY=ws*.04;q.Lkn=.04+Math.max(0,-ws)*.14;q.Rkn=.04+Math.max(0,ws)*.14;q.LthX=-Math.max(0,-ws)*.06;q.RthX=-Math.max(0,ws)*.06;
+   q.hdY=look-ws*.03;q.LwX=Math.sin(t*.8)*.05}
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}break}
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}
   else if(pc===1){q.RaZ=.45;q.RaX=0;q.RaY=lp(2.15,-.55,sl);q.Rel=lp(.3,.08,sl);q.chY=lp(.6,-.55,sl);q.spY=lp(.25,-.2,sl);q.RthX=-.5;q.Rkn=.55;q.LthX=.35;q.Lkn=.25}
+  else if(pc===3){// two-handed thrust (saplama): blade drawn back at the hip, then driven forward with a deep lunge
+   q.two=1;q.thr=1;q.thrE=sl;q.RaZ=lp(.95,.3,sl);q.RaX=lp(.25,-1.4,sl);q.Rel=lp(1.55,.06,sl);
+   q.chY=lp(.55,-.2,sl);q.spY=lp(.2,-.1,sl);q.spX=lp(.05,.32,sl);q.chX=lp(-.05,.15,sl);q.pel=lp(.05,.22,sl);q.hdX=lp(0,-.15,sl);
+   q.LthX=lp(-.45,-1.05,sl);q.Lkn=lp(.5,1.15,sl);q.RthX=lp(.2,.7,sl);q.Rkn=lp(.3,.12,sl);q.RftX=.35*sl;q.hipY=-.12*sl}
   else{q.RaZ=-1.3;q.RaY=.25;q.RaX=lp(-.65,1.8,sl);q.Rel=lp(.6,.05,sl);q.chX=lp(-.2,.5,sl);q.spX=lp(-.05,.3,sl);q.LthX=-.6;q.Lkn=.7;q.RthX=.3;q.Rkn=.3;q.RwX=lp(-.3,.3,sl);q.two=.0}break}
  case'charge':{rate=12;const k=P.charge;q.two=1;q.RaZ=-1.25-k*.35;q.RaY=.2;q.RaX=-.85-k*.25;q.Rel=.75;q.chX=-.25*k;q.spX=-.12*k;q.LthX=-.55;q.Lkn=.7;q.RthX=.35;q.Rkn=.35;q.pel=.1;q.hipY=-.04*k;q.RwX=-.3-k*.3;break}
  case'heavy':{rate=30;const u=P.t/(P.hvT||.7),sl=sst(.32,.55,u);q.two=1;q.RaZ=lp(-1.6,-.7,sl);q.RaY=.25;q.RaX=lp(-1.1,1.7,sl);q.Rel=lp(.75,.05,sl);q.chX=lp(-.3,.55,sl);q.spX=lp(-.15,.35,sl);q.pel=lp(.1,.25,sl);
