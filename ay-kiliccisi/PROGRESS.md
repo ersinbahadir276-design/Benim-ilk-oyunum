@@ -146,3 +146,4 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
   öfke çubuğu, boss adı + duruş çubuğu, hızlı yolculuk, manhwa görünümü (sabit oranlı paneller, sıra kuyruğu),
   görev pusulası, yeni sesler. Düzeltilenler: açılış sırası (Veyra/hikâye), kese ve mühür toplama artık oyun
   adımında, kavgada 4 m algı, Veyra'ya düşman vuruşu, Kırık Diş yere vurma halkası. s-loop.js 71/71.
+- Rutin 8 (2026-11-30): insansı rig'ler için yere basan adım (rigStride/strideRate, 45-rig.js): köylü, muhafız, goblin, iskelet, Veyra; basan ayak kayması 0,09–0,6 → ≤0,011 m/m. test/s-rigstride.js 18/18.

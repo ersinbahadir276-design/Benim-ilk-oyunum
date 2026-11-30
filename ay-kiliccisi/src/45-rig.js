@@ -160,6 +160,28 @@ function humanPose(q){const r=[];r[0]=eul(q.hipP||0,q.hipY||0,q.roll||0);r[1]=eu
 function gaitPose(q,ph,a,run){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.35),B=a*(.9+run*.6);q.LhX=(q.LhX||0)-s*A;q.RhX=(q.RhX||0)+s*A;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
  q.LfX=(q.LfX||0)-Math.max(0,-c)*.25*a;q.RfX=(q.RfX||0)-Math.max(0,c)*.25*a;q.LsX=(q.LsX||0)+s*A*.8;q.RsX=(q.RsX||0)-s*A*.8;q.LeX=(q.LeX||0)-.25-run*.9*a;q.ReX=(q.ReX||0)-.25-run*.9*a;
  q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-Math.abs(s)*(.02+run*.04)*a;return q}
+// ---------- planted-stride gait for humanoid rigs (villagers, guards, goblins, skeletons, Veyra)
+// gaitPose swings the thighs on a sine, so a planted foot slides at up to body speed. rigStride replaces the leg
+// channels with an exact solve: each leg is in stance for a duty fraction D of the cycle and its ankle moves back
+// linearly from +X to -X relative to the hip, while the phase advances with distance (strideRate) so the body covers
+// exactly 2X during stance: the planted ankle stays still in the world. Swing returns it with a smoothstep and a sine
+// lift. The pelvis height is the highest the stance legs allow (inverted-pendulum bob). Knee/thigh come from a two-bone
+// solve in the sagittal plane, the sole is kept flat. w (0..1) blends from the old pose (standing / slow).
+const RSTR={on:1,walkX:.36,runX:.5,walkD:.6,runD:.36,reach:.995,cap:.955,lift:[.1,.28]};
+const legLen=def=>Math.hypot(...def[10].o)+Math.hypot(...def[11].o);
+function strideRate(def,sc,run){const X=lp(RSTR.walkX,RSTR.runX,run)*legLen(def)*sc,D=lp(RSTR.walkD,RSTR.runD,run);return PI*D/X}
+function rigStride(q,ph,run,def,sc,w){if(!RSTR.on||!(w>0))return q;w=Math.min(1,w);
+ const a=Math.hypot(...def[10].o),b=Math.hypot(...def[11].o),L=a+b,X=lp(RSTR.walkX,RSTR.runX,run)*L,D=lp(RSTR.walkD,RSTR.runD,run),R=RSTR.reach*L,lift0=lp(RSTR.lift[0],RSTR.lift[1],run)*L;
+ // leg phase u: 0 = touch-down (foot most forward); the left foot lands at ph = PI/2 like gaitPose's left thigh
+ // swing is a cubic Hermite whose end tangents continue the stance sweep, so the foot leaves and lands at zero ground speed
+ const m=-Math.min(2*X*(1-D)/D,2.2*X),legs=[];for(const[S,off]of[['L',-.25],['R',.25]]){const u=((ph/(2*PI)+off)%1+1)%1;let x,l=0;
+  if(u<D)x=X-2*X*u/D;else{const s=(u-D)/(1-D),s2=s*s,s3=s2*s;x=-X*(2*s3-3*s2+1)+X*(3*s2-2*s3)+m*(s3-2*s2+s+s3-s2);l=Math.sin(PI*s)*lift0*(1+.5*s*(1-s))}legs.push({S,x,l})}
+ let h=RSTR.cap*L;for(const g of legs)h=Math.min(h,Math.sqrt(Math.max(0,R*R-g.x*g.x))+g.l);
+ const hp=q.hipP||0;
+ for(const g of legs){const ty=g.l-h,tz=g.x,Lr=cl(Math.hypot(ty,tz),Math.abs(a-b)+.01,R),kx=Math.max(0,PI-Math.acos(cl((a*a+b*b-Lr*Lr)/(2*a*b),-1,1)));
+  const fy=-a-b*Math.cos(kx),fz=-b*Math.sin(kx),hw=angd(Math.atan2(tz,ty)-Math.atan2(fz,fy),0),fx=-(hw+kx);
+  const H=g.S+'hX',K=g.S+'kX',F=g.S+'fX';q[H]=lp(q[H]||0,hw-hp,w);q[K]=lp(q[K]||0,kx,w);q[F]=lp(q[F]||0,fx,w)}
+ q.bob=lp(q.bob||0,(h-L)*sc,w);return q}
 function lerpPose(p,q,k){for(const n in q){if(n in p)p[n]+=(q[n]-p[n])*k;else p[n]=q[n]}for(const n in p)if(!(n in q))p[n]+=(0-p[n])*k;return p}
 // ---------- terrain foot IK for humanoid rigs (goblins, skeletons, villagers, guards, Veyra)
 // rot = humanPose() output (edited in place). One FK pass finds where the ankles land; each ankle is moved by the
