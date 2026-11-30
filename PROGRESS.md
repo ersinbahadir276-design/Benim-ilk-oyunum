@@ -7,11 +7,12 @@ Detailed design notes, the roadmap and the per-session game log are in `ay-kilic
 Build: `cd ay-kiliccisi && python3 tools/build.py && cp dist/ay-kiliccisi.html ../index.html`
 Tests: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/<scenario>.js`
 (s-hero = look-dev shots incl. pauldron + grip close-up, s-herolod 11, s-mech 47, s-loop 71, s-stance 11, s-assn 5, s-anim 50, s-footik 9, s-stride 9, s-turnlock 11, s-rigfik 14, s-npcstride 17,
-s-npclock 21, s-hitreact 12, s-wolfreact 11, s-crocreact 13, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-dragonik 12, s-undead 16, s-ui 7, s-perf)
+s-npclock 21, s-hitreact 12, s-wolfreact 11, s-crocreact 13, s-dragonreact 13, s-veyrareact 10, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-dragonik 12, s-undead 16, s-ui 7, s-perf)
 
 > **Branch warning — still the biggest problem.** Every run gets its own `ccr-70a30f22-*` branch, nothing has been merged into
 > `main` since PR #3, and most runs restart from `main` (≈160 branches; the armor pass alone was redone ~20 times).
-> **Run 15 fast-forwarded `-ina96r` (run 14) into `ccr-70a30f22-khyde0`.** Start the next run from `-khyde0`.
+> **Run 16 fast-forwarded `-khyde0` (run 15) into `ccr-70a30f22-xt7rsa`.** Start the next run from `-xt7rsa`.
+> **Run 15 fast-forwarded `-ina96r` (run 14) into `ccr-70a30f22-khyde0`.**
 > **Run 14 fast-forwarded `-bhs3pc` (run 13) into `ccr-70a30f22-ina96r`.** `-22f3e5` (a stale line-A run, NPC stride gait) was left out:
 > the same work is already here from `-1gmszg`.
 > **Run 12 continued on `-ygwg42`'s line (fast-forward) into `ccr-70a30f22-tfmuxi`** and folded two armor branches into it.
@@ -27,7 +28,7 @@ _None of the seven routine features is finished yet._
 | # | Feature | Status | What's still open |
 |---|---|---|---|
 | 1 | High-quality male protagonist | **Nearly done. Everything is built; it waits only on the user's sign-off on the look.** Kael is a sculpted SDF model (~21k tris, 58 bones, PBR material channels, cape bones, greatsword). Runs 12–13 redesigned the armour: helm with glowing eye slits, V-taper breastplate, crest, tabard, fur mantle, rerebraces, vambraces, cuisses, articulated gauntlet fingers, layered pauldrons. **Run 14 added a 7.9k-triangle LOD (`heroLod`), used past 14 m and on quality tiers 2–3. Only the drawn mesh is CPU-skinned.** | User sign-off on the look. Knuckle bosses and talons are mostly lost to decimation at the 21k budget. |
-| 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. **Directional hit reactions (run 15): hero, goblins, skeletons, wolves, crocodiles.** | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. No stride lock for croc and dragon.No directional hit reaction yet for NPCs, Veyra, bosses or the dragon. Sword tip can graze the ground in clip B/C/sprint attack. |
+| 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. **Directional hit reactions (run 15): hero, goblins, skeletons, wolves, crocodiles. Run 16: the dragon (spring-driven neck/tail/wing recoil on top of its GLB clips) and Veyra (stagger slide, recoil, foot re-step).** | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. No stride lock for croc and dragon.No directional hit reaction yet for villagers/guards or the queen; bosses use their base species' reaction (Kül Yele = wolf, Kırık Diş = big goblin) — not checked by a test. Sword tip can graze the ground in clip B/C/sprint attack. |
 | 3 | Integration of submitted GLB models | **In progress.** Dragon (own clips), elf body (queen), hair GLB, Quaternius clip GLBs (`hero_anims1/2.glb`), skeleton proportions from berserk_armor/kawaiope/aldrich. | gwyndolin (Snake Priestess) unused; `fox.glb` only in `yaban.html`. NC/ND files can't be used. |
 | 4 | Multiple animals and creatures | **In progress.** Wolves, goblins (melee/archer/chief), crocodile, dragon, Veyra, skeleton warriors + archers. | Spider, golem, wraith; deer/birds; White Wolf; port species from `yaban.html`. |
 | 5 | Creature taming and AI | **Partial.** Vision cones, group alerts, hearing, utility-AI companion (Veyra), wolf feeding. | Real taming in Ay Kılıççısı (only in `yaban.html`); pet upgrade tree. |
@@ -35,6 +36,41 @@ _None of the seven routine features is finished yet._
 | 7 | Android performance and mobile controls | **Partial.** PlayStation-style touch layout, landscape/portrait, outlines culled past 30 m, auto quality step-down, perf test. | No real-device test, no graphics menu, no HUD editor, no LOD (a quality-preset branch `-fxpjiv` exists, unmerged). |
 
 ## Run log
+
+### Run 16 — 2026-11-30 — hit reactions for the dragon and Veyra (feature 2)
+- **Repo review:** clean tree. This run's branch (`-xt7rsa`) was cut from `main` again. Fast-forwarded it to the newest line,
+  `-khyde0` (run 15, 16:28 UTC). No newer routine branch. No open issues. PRs #4/#5 are still open and superseded.
+- **Why feature 2:** feature 1 still waits on the user's sign-off. Run 15's list put "hit reactions for NPC rigs/Veyra/bosses/dragon"
+  next. The two characters the player fights beside or against most, the dragon and Veyra, had none: hitting the dragon only
+  flashed it, and an enemy blow on Veyra only took HP.
+- **Dragon** (`DREACT`, `dReactHit`, `dReact` in `ay-kiliccisi/src/49-dragon.js`):
+  - `d.hurt` now feeds the push direction (in the body frame) into two damped springs. One drives the neck chain (Neck1 → Neck2 → Head),
+    the other drives the tail (Bone001…008), which is slower and swings the opposite way. The springs run after the clip sample and
+    the terrain fit, and they rotate bone world matrices directly, the same way `dLimbIK` does.
+  - Result: a front hit throws the head up and back, a hit from behind dips it, and a side hit swings the neck away from the blade.
+    The tail counter-swings and lifts (less for hits along the body), and both wings flare a little.
+  - Impulse scales with damage, and the angles are capped (neck 0.34 rad, tail 0.42 rad).
+  - Arms hang off Neck, not Neck1, and the thighs hang off Spine, so legs, arms and the terrain fit are untouched (0 mm change).
+    Wings are found as the non-Bip children of Spine2 that have big subtrees.
+  - `DREACT.on=0` restores the old behaviour.
+- **Veyra** (`vHit`, `vReactStep`, `vHurtPose`, `VREACT` in `ay-kiliccisi/src/57-veyra.js`):
+  - An enemy blow now pushes her along attacker → Veyra: a 17 cm stagger slide over 0.16 s, plus the goblins' recoil (`gobHurtPose`):
+    torso and head bend toward the push, the lead leg takes a stagger step, the arms fly up.
+  - While she is casting or slashing, only the torso part is added (×0.6), and her arms keep the action.
+  - After the slide, both world-space foot locks are released into a quick RLOCK re-step. Without that, the planted feet stayed
+    behind and the pose kept a 2 cm residue.
+  - `HREACT.on=0` restores the old behaviour: damage, no movement.
+- **New tests:**
+  - `s-dragonreact` 13/13. Side hits: head 27.5 cm along the push, tail tip 1.18 m the other way. Front hit: head 26 cm up.
+    Hit from behind: head 27 cm down. Tail lifts 59 cm and wing tips 53 cm on a ~7 m dragon. Settles within 1 s (< 5 mm).
+    A 90-damage hit moves it 1.9× as much as a 5-damage hit.
+  - `s-veyrareact` 10/10. Head 25–39 cm along the push relative to the body. Feet never sink. Stagger step lift ≤ 21 cm.
+    Pose back to exact rest after 1.2 s. Casting: torso reacts at ×0.6.
+- **Regressions:** `s-mech` 47/47, `s-loop` 71/71, `s-anim` 50/50, `s-dragonik` 12/12, `s-hitreact` 12/12, `s-rigfik` 14/14,
+  `s-npclock` 21/21, `s-undead` 16/16, `s-perf` OK when run alone (village draw prep 1.86 ms, dragon area 2.58 ms). The dragon
+  reaction costs nothing while idle, because it only runs while a spring is live.
+- **Checked by eye:** one screenshot of a side hit on the dragon (`test/out/dragonreact-side.jpg`). The mesh holds together, and the
+  view from behind shows the wings flared. Not watched in motion. Veyra was not screenshotted.
 
 ### Run 15 — 2026-11-30 — directional hit reactions on the live line (feature 2)
 - **Repo review:** clean tree. This run's branch (`-khyde0`) was cut from `main` again; fast-forwarded it to the newest line
@@ -223,11 +259,11 @@ _None of the seven routine features is finished yet._
 - Not done: watched in motion by eye; crouch-walk (its contact is mostly double support) keeps the old cadence.
 
 ## Next priorities
-1. **Housekeeping (needs the user):** merge `ccr-70a30f22-khyde0` (run 15; contains runs 1–15) into `main`, so runs stop
+1. **Housekeeping (needs the user):** merge `ccr-70a30f22-xt7rsa` (run 16; contains runs 1–16) into `main`, so runs stop
    restarting from old code. Close PRs #4/#5, which this branch supersedes.
 2. **Protagonist (needs the user):** sign-off on Kael's look. After that, mark feature 1 complete. Don't redo the armour on another branch.
 3. Fix or de-flake the `s-ui` touch tests (hold ATTACK, JUMP). They fail on the base build too, so the cause is wall-clock timing.
-4. Animations: stride lock for the croc and the dragon; hit reactions for NPC rigs/Veyra/bosses/dragon; clip-based heavy attack and side/back dodges.
+4. Animations: stride lock for the croc and the dragon; a hit-reaction test for the bosses (Kül Yele, Kırık Diş) and the queen; dragon reaction while airborne (only the ground pose is tested); clip-based heavy attack and side/back dodges.
 5. GLB: Snake Priestess boss on the gwyndolin skeleton. Creatures: spider, golem.
 6. Android: the quality-preset branch `-fxpjiv` (graphics menu) could now pick the hero LOD tier explicitly.
 

@@ -66,6 +66,21 @@ function vTarget(){let best=null,bs=-1e9;for(const f of foes()){if(!foeHostile(f
   const threat=(f.st==='windup'||f.st==='open'||f.st==='pin'?3:0)+(f.boss||f===DRAGON?2:0),s=threat*4-d*.6-dp*.4+(f===P.lock?6:0);if(s>bs){bs=s;best=f}}return best}
 function vDamage(f,m,kind){const dmg=Math.round((14+SYS.lv*2.4)*m*(.9+Math.random()*.2)),k=Math.hypot(f.x-VEYRA.x,f.z-VEYRA.z)||1,dead=foeHurt(f,dmg,(f.x-VEYRA.x)/k,(f.z-VEYRA.z)/k,kind);addPosture(f,kind==='burst'?25:10);
  const hp=f.hitPts?f.hitPts()[0]:[f.x,(f.y||0)+.9,f.z];spawnSparks(hp[0],hp[1],hp[2],8,[1,.5,.15],4);floatText(hp[0],hp[1]+.4,hp[2],''+dmg,'');if(dead){onFoeKilled(f,true);vSay('kill');SYS.trust=(SYS.trust||0)+1}}
+// directional hit reaction (same recoil as the goblins' gobHurtPose, see hitReact in 55-player.js): the blow pushes her
+// along attacker→Veyra; a short stagger slide plus torso/head recoil toward the push. While she is casting/slashing the
+// torso part is added on top and her arms keep the action. HREACT.on=0 = old behaviour (damage only, no movement).
+function vHit(o,dmg){const V=VEYRA;V.hp-=dmg;V.flash=1;floatText(V.x,V.y+1.8,V.z,'-'+dmg,'red');sfx.hurt();if(!HREACT.on)return;
+ let dx=V.x-o.x,dz=V.z-o.z;const l=Math.hypot(dx,dz);if(l<1e-4){dx=-Math.sin(V.yaw);dz=-Math.cos(V.yaw)}else{dx/=l;dz/=l}
+ const fx=Math.sin(V.yaw),fz=Math.cos(V.yaw);V.hr={t:0,hf:dx*fx+dz*fz,hs:dx*fz-dz*fx,px:dx,pz:dz,m:cl(dmg/20,.6,1.2)}}
+function vReactStep(V,dt){const h=V.hr;if(!h)return;h.t+=dt;if(h.t>.32||V.down||V.st==='chained'){V.hr=null;return}
+ if(h.t<.16){const k=VREACT.slide*h.m*(1-h.t/.16)*dt;V.x+=h.px*k;V.z+=h.pz*k;const p=collide(V.x,V.z,V.rad||.4);V.x=p[0];V.z=p[1]}
+ // the slide left the planted feet behind: release both foot locks into a quick re-step (RLOCK) under the new spot
+ else if(!h.restep){h.restep=1;if(V._fl)for(const l of V._fl)l.far=1}}
+const VREACT={slide:2.6,act:.6,last:null};
+function vHurtPose(V,q){const h=V.hr;if(!h||!HREACT.on)return;const t={},m=h.m;gobHurtPose({t:h.t,hf:h.hf,hs:h.hs},t);const w=V.act?VREACT.act:1;
+ for(const k of['spP','hdP','hipP','spR','hdR','spY'])if(t[k])q[k]=(q[k]||0)+t[k]*w*m;
+ if(!V.act){const e=sst(0,.06,h.t)*(1-sst(.1,.3,h.t));for(const k of['RsX','LsX','RsZ','LsZ','LhX','RhX','LkX','RkX'])if(t[k]!==undefined)q[k]=lp(q[k]||0,t[k],e)}
+ VREACT.last={t:+h.t.toFixed(3),w,spP:+(q.spP||0).toFixed(3),spR:+(q.spR||0).toFixed(3)}}
 function updateVeyra(dt){const V=VEYRA;if(!V||!V.on||V.hidden)return;V.t+=dt;V.think-=dt;const dP=Math.hypot(P.x-V.x,P.z-V.z);for(const k in V.cd)V.cd[k]-=dt;
  if(dP>60){V.x=P.x-Math.sin(P.yaw)*2;V.z=P.z-Math.cos(P.yaw)*2}
  // burning ground hurts her too; down state and revive
@@ -73,8 +88,8 @@ function updateVeyra(dt){const V=VEYRA;if(!V||!V.on||V.hidden)return;V.t+=dt;V.t
  V.max=100+SYS.lv*12;for(const b of BURNS)if(!b.mine&&b.t<b.life&&Math.hypot(V.x-b.x,V.z-b.z)<1.2){V.hp-=dt*6}
  // enemy swings land on whoever stands in front of them: a windup that points at her hurts if she does not get out of the way
  let fight=false;for(const o of foes()){if(!foeHostile(o))continue;const dv=Math.hypot(o.x-V.x,o.z-V.z);if(dv<14)fight=true;const fr=Math.abs(angd(Math.atan2(V.x-o.x,V.z-o.z),o.yaw))<.75,reach=o.boss||o.big?3.4:isWolf(o)?2.6:2.2;
-  if(o.st==='windup'&&dv<reach+.8&&fr)o._vw=1;else if(o._vw&&o.st!=='windup'){o._vw=0;if(V.act!=='dodge'&&dv<reach&&fr&&!V.down){const dmg=Math.round((o.boss||o.big?26:isWolf(o)?12:9)*lvDmg(o.lv||1));V.hp-=dmg;V.flash=1;floatText(V.x,V.y+1.8,V.z,'-'+dmg,'red');sfx.hurt()}}}
- if(!fight&&V.hp<V.max)V.hp=Math.min(V.max,V.hp+dt*4);if(V.hp<=0){V.hp=0;V.down=true;V.downT=20;V.act=null;vSay('down',true)}
+  if(o.st==='windup'&&dv<reach+.8&&fr)o._vw=1;else if(o._vw&&o.st!=='windup'){o._vw=0;if(V.act!=='dodge'&&dv<reach&&fr&&!V.down)vHit(o,Math.round((o.boss||o.big?26:isWolf(o)?12:9)*lvDmg(o.lv||1)))}}
+ vReactStep(V,dt);if(!fight&&V.hp<V.max)V.hp=Math.min(V.max,V.hp+dt*4);if(V.hp<=0){V.hp=0;V.down=true;V.downT=20;V.act=null;vSay('down',true)}
  if(P.hp<maxHP()*.35)vSay('low');
  // decide (utility scoring) every 0.25 s unless an action is running
  if(!V.act&&V.think<=0){V.think=.25;const f=vTarget();let best='follow',bs=1;
@@ -102,6 +117,7 @@ function drawVeyra(time){const V=VEYRA;if(!V||!V.R)return;if(!V.on&&!V.forceShow
  else if(V.act==='slash'){const k=sst(0,.28,V.actT);q.RsX=lp(-2.5,.6,k);q.RsY=lp(.4,-.6,k);q.ReX=-.2;q.spY=lp(.5,-.5,k);q.LhX=-.5;q.LkX=.6}
  else if(V.act==='bolt'){q.LsX=-1.5;q.LeX=-.1;q.LsY=.2;q.spY=.3}else if(V.act==='burst'){const k=sst(0,.8,V.actT);q.LsX=-2.8*k;q.RsX=-2.8*k;q.LsZ=.6;q.RsZ=.6;q.spP=-.2*k;q.hdP=-.3*k}
  else if(V.act==='heal'){q.LsX=-1.4;q.LeX=-.5;q.RsX=-1.2;q.hdP=.1}
+ if(V.hr&&!V.down&&V.st!=='chained')vHurtPose(V,q);
  if(V.forcePose)Object.assign(q,V.forcePose);
  const r=humanPose(q);const sw=Math.sin(time*2.2+V.ph)*.08,sv=V.spd*.06;r[15]=eul(.15+sv*.6+sw*.3,0,sw*.3);r[19]=eul(.1+sv*.4,0,sw*.4);r[16]=eul(-(q.LhX||0)*.4-(q.RhX||0)*.4+sv*.2,0,0);r[17]=eul(.1+sv*.5,0,0);r[18]=eul(.3+Math.sin(time*3)*.2,Math.sin(time*2.4)*.5,0);
  const hipH=veyraProportions().legY+.02;let vy=V.y+hipH+(q.bob||0)+dy;if(!tilt&&!dy&&!V.down&&Math.hypot(V.x-P.x,V.z-P.z)<RFIK.dist)vy+=rigFootIK(V.R.def,r,V.x,vy,V.z,V.yaw,1,V.y,null,V.act&&V.act!=='heal'&&V.act!=='bolt'||V.forcePose?null:V);rigDraw(V.R,V.x,vy,V.z,V.yaw,1,r,.38,tilt?rX(tilt):null);V.R.ob.flash=0}

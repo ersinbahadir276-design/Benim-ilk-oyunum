@@ -16,7 +16,7 @@ function dragonInit(TX){const D=DRG,nb=D.par.length,groups=[];
   groups,G:new Float32Array(nb*16),S:new Float32Array(nb*12),L:new Float32Array(nb*10),L2:new Float32Array(nb*10),dead:0,flash:0,hitDone:false,breathA:null,breathB:null,emitT:0,dmgT:0,M:MID,spawn:[LAIR[0],LAIR[1]]};
  d.hostile=()=>d.st!=='sleep'&&d.st!=='return'&&!d.dead;d.open=()=>d.st==='tired'||d.st==='stagger'||(d.st==='claw'&&d.ct>3.5&&d.ct<5.2);
  d.alt=()=>{const p=dBone(d,D.pelvis);return p[1]-hAt(d.x,d.z)-2.8};
- d.hurt=(dmg,dx,dz)=>{if(d.dead)return false;d.hp-=dmg;d.flash=1;if(d.st==='sleep'){dWake(d)}if(d.hp<=0){d.hp=0;d.dead=1;d.st='dead';d.t=0;dPlay(d,'die',.4);return true}return false};
+ d.hurt=(dmg,dx,dz)=>{if(d.dead)return false;d.hp-=dmg;d.flash=1;dReactHit(d,dmg,dx,dz);if(d.st==='sleep'){dWake(d)}if(d.hp<=0){d.hp=0;d.dead=1;d.st='dead';d.t=0;dPlay(d,'die',.4);return true}return false};
  d.onParried=()=>{if(d.st==='claw'){d.st='stagger';d.t=0;dPlay(d,'taitou',.25);d.flash=1}};
  d.hitPts=()=>[[...dBone(d,D.bones.chest),1.7],[...dBone(d,D.pelvis),1.7],[...dBone(d,D.bones.neck),1.1],[...dBone(d,D.headBone),.95],[...dBone(d,D.rHand),.7],[...dBone(d,D.lHand),.7]];
  d.calmDown=()=>{if(!d.dead&&d.hostile()){d.st='return';d.t=0;dPlay(d,'walk',.4)}};
@@ -92,12 +92,41 @@ function dFit(d,dt){const D=DRG,G=d.G,Ls=dLimbs(),pel=G[D.pelvis*16+13]*DS,on=DF
  if(gw>0)Ls.forEach((L,i)=>{if(Math.abs(r[i])<1e-4){reach.push(0);return}const wv=[0,r[i]/DS,0],mv=r3v(r3T(R),wv);reach.push(+dLimbIK(G,L,mv).toFixed(3))});
  if(Math.abs(d.gp)<1e-5&&!tp)d.gp=0;if(Math.abs(d.gr)<1e-5&&!tr)d.gr=0;if(Math.abs(d.gs)<1e-5&&!ts)d.gs=0;
  DFIK.last={on:1,gw:+gw.toFixed(2),p:+d.gp.toFixed(3),r:+d.gr.toFixed(3),sink:+d.gs.toFixed(3),res:r.map(v=>+v.toFixed(3)),reach};return M}
+// ---- directional hit reaction (on top of the clip + terrain fit) ----
+// A hit pushes along (dx,dz). Two damped springs in the body's horizontal plane: the neck chain (Neck1→Neck2→Head)
+// is thrown toward the push (front hit → head up and back, from behind → head dips, side hit → neck swings away from
+// the blade), the tail
+// (Bone001…008) counter-swings the other way and lifts (less for hits along the body), a little later and slower; both wings flare with the
+// neck's swing. Legs, arms (they hang off Neck, not Neck1) and the terrain fit are untouched, so the feet stay put.
+// Applied straight to the bone world matrices like dLimbIK. DREACT.on=0 = old behaviour (no movement on a hit).
+const DREACT={on:1,nImp:5.3,tImp:2.6,nW:11,nZ:.32,tW:6.5,tZ:.28,maxN:.34,maxT:.42,lift:.25,wing:.07,last:null};
+function dReactHit(d,dmg,dx,dz){if(!DREACT.on)return;const l=Math.hypot(dx,dz);if(l<1e-4)return;dx/=l;dz/=l;
+ const c=Math.cos(d.yaw),s=Math.sin(d.yaw),mx=c*dx-s*dz,mz=s*dx+c*dz,m=cl(.55+dmg/60,.55,1.3);
+ if(!d.hr)d.hr={n:[0,0],nv:[0,0],t:[0,0],tv:[0,0]};const h=d.hr;const a=m*DREACT.nImp,b=m*DREACT.tImp;h.nv[0]+=mx*a;h.nv[1]+=mz*a;h.tv[0]-=mx*b;h.tv[1]-=mz*b;h.dir=[mx,mz]}
+function dSpring(x,v,w,z,dt){for(let i=0;i<2;i++){v[i]+=(-w*w*x[i]-2*z*w*v[i])*dt;x[i]+=v[i]*dt}}
+function dReactBones(){const D=DRG;if(D.react)return D.react;const f=n=>D.names.findIndex(x=>x.startsWith(n+'_')),nb=D.par.length;
+ const sub=r=>{const o=[];for(let i=0;i<nb;i++){let j=i;while(j>=0&&j!==r)j=D.par[j];if(j===r)o.push(i)}return o};
+ const neck=[f('Bip001-Neck1'),f('Bip001-Neck2')],tail=[1,3,5].map(k=>f('Bone00'+k)),tip=f('Bone008');
+ const wings=D.par.map((p,i)=>p===D.bones.chest&&!D.names[i].startsWith('Bip001')&&sub(i).length>15?i:-1).filter(i=>i>=0);
+ D.react={neck,neckSub:neck.map(sub),tail,tailSub:tail.map(sub),tip,wings,wingSub:wings.map(sub)};return D.react}
+// rotate the subtree of bone b so the direction from b to point `to` turns toward unit vector dir by angle a
+function dTurn(G,b,ids,to,dir,a){if(a<1e-4)return;const B=gpos(G,b),v=vsub(to,B),n=vcross(v,dir),nl=vlen(n);if(nl<1e-6)return;gRot(G,ids,axisAng(vmul(n,1/nl),a),B)}
+function dReact(d,dt){const h=d.hr;if(!h||!DREACT.on)return;if(d.dead){d.hr=null;return}const st=Math.min(dt,1/30),n=Math.max(1,Math.ceil(dt/st));
+ for(let i=0;i<n;i++){dSpring(h.n,h.nv,DREACT.nW,DREACT.nZ,dt/n);dSpring(h.t,h.tv,DREACT.tW,DREACT.tZ,dt/n)}
+ const an=Math.min(DREACT.maxN,Math.hypot(...h.n)),at=Math.min(DREACT.maxT,Math.hypot(...h.t));
+ if(an+at+Math.hypot(...h.nv)+Math.hypot(...h.tv)<2e-3){d.hr=null;DREACT.last={an:0,at:0};return}
+ const G=d.G,R=dReactBones(),D=DRG,up=[0,1,0];
+ if(an>1e-4){const fw=h.n[1]/(Math.hypot(...h.n)||1),dir=vnorm([h.n[0],-.8*fw,h.n[1]]),head=()=>gpos(G,D.headBone);[.55,.45].forEach((k,i)=>dTurn(G,R.neck[i],R.neckSub[i],head(),dir,an*k));
+  // wings flare up (startle), scaled by the neck swing
+  const w=DREACT.wing*Math.min(1,an/.2);R.wings.forEach((b,i)=>{const ids=R.wingSub[i],B=gpos(G,b);let far=b,fd=0;for(const j of ids){const q=vlen(vsub(gpos(G,j),B));if(q>fd){fd=q;far=j}}dTurn(G,b,ids,gpos(G,far),up,w)})}
+ if(at>1e-4){const sd=Math.abs(h.t[0])/(Math.hypot(...h.t)||1),dir=vnorm([h.t[0],at*DREACT.lift*2,h.t[1]]),a2=at*(.45+.55*sd);[.4,.3,.3].forEach((k,i)=>dTurn(G,R.tail[i],R.tailSub[i],gpos(G,R.tip),dir,a2*k))}
+ DREACT.last={an:+an.toFixed(3),at:+at.toFixed(3)}}
 function dBone(d,i){const g=d.G,o=i*16;return mpt(d.M,[g[o+12],g[o+13],g[o+14]])}
 function dMouth(d){const h=dBone(d,DRG.headBone),n=dBone(d,DRG.bones.neck),f=vnorm(vsub(h,n));return vadd(h,vmul(f,1.3))}
 function dWake(d){d.st='roar';d.t=0;dPlay(d,'taitou',.35,1.4);sfx.roar(1);CAM.shake=Math.max(CAM.shake,.5);note('[!] EJDERHA UYANDI! Saldırı düzenini izle: pençeyi kaldırınca, havada nefes alınca kaç.','red');alertGroup(d,P,0,[])}
 function dFace(d,tx,tz,dt,rate){d.yaw+=cl(angd(Math.atan2(tx-d.x,tz-d.z),d.yaw),-rate*dt,rate*dt)}
 function updateDragon(d,dt){if(!d)return;d.t+=dt;d.flash=Math.max(0,d.flash-dt*4);const dist=Math.hypot(P.x-d.x,P.z-d.z),fromLair=Math.hypot(P.x-d.spawn[0],P.z-d.spawn[1]);
- if(dist<260){dSample(d,dt);d.M=dFit(d,dt);dSkinMats(d)}
+ if(dist<260){dSample(d,dt);d.M=dFit(d,dt);dReact(d,dt);dSkinMats(d)}
  d.y=hAt(d.x,d.z);if(d.dead){d.st='dead';return}
  const sees=senseTick(d,P,dt,58,1.15);
  if(d.st==='sleep'){if(fillAware(d,P,sees,dt,58)||d.aware>=.8||(P.noise>0&&dist<P.noise*2))dWake(d);if(d.ct>3)dPlay(d,'stand',.3,.6);return}

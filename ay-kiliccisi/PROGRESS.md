@@ -159,6 +159,7 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 | tarisland dragon (yeni zip) | aynı ejderha | önceki dosyayla birebir aynı |
 
 ## Oturum günlüğü
+- Zamanlanmış tur 16: yönlü vuruş tepkisi ejderhaya (boyun/kuyruk yayları, kanat açılması; DREACT, s-dragonreact 13/13) ve Veyra'ya (sendeleme kayması, geri tepme, ayak yeniden basışı; vHit/VREACT, s-veyrareact 10/10) eklendi. Ayrıntı: kök PROGRESS.md.
 - Oturum 2: tasarım belgesi, PROGRESS.md, SENARYO.md; Kara Zırh kahramanı; ganimet, sunak, sandık, duruş/İNFAZ,
   öfke, yetenekler, hedef kilidi, bölge seviyeleri, bosslar, Veyra, hikâye modülleri yazıldı.
 - Oturum 4: kullanıcı modelleri çok kötü buldu → SDF heykel hattı; kahraman, 8 insan, goblinler, kurt, Veyra, timsah, Şeytan Kral, kılıç yeniden yapıldı; yeni ışık.
