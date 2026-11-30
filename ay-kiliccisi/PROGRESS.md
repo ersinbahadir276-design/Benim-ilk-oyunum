@@ -138,6 +138,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 | mita_miside_free.glb (CC BY-NC-ND) | kullanılmıyor | iskelet yok, değiştirme yasak |
 | tarisland dragon (yeni zip) | aynı ejderha | önceki dosyayla birebir aynı |
 
+- [x] Oturum (rutin 8): insansı rig'ler için ayak yerleştirmeli yürüyüş + adım kilidi (`rigStride`, 45-rig.js): basan ayak dünyada sabit, salınan ayak önce kalkar sonra iner, topuk kalkışı, kalça yalnızca gerektiği kadar iner, adım boyu bacak boyuna göre. Köylü kayması 0.39 → 0.004 m/m, goblin 0.37 → 0.006, iskelet 0.80 → 0.005. Test: s-npcstride.js 23/23.
+
 ## Oturum günlüğü
 - Oturum 2: tasarım belgesi, PROGRESS.md, SENARYO.md; Kara Zırh kahramanı; ganimet, sunak, sandık, duruş/İNFAZ,
   öfke, yetenekler, hedef kilidi, bölge seviyeleri, bosslar, Veyra, hikâye modülleri yazıldı.

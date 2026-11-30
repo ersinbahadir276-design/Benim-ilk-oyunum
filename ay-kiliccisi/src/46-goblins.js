@@ -67,7 +67,7 @@ function updateGob(g,dt){g.t+=dt;g.flash=Math.max(0,g.flash-dt*6);g.cd-=dt;const
  case'hurt':g.spd=0;if(g.t>.3){g.st='chase';g.t=0}break}
  // keep goblins apart
  for(const o of GOBS){if(o===g||o.dead)continue;const ex=g.x-o.x,ez=g.z-o.z,q=ex*ex+ez*ez,m=g.rad+o.rad;if(q<m*m&&q>1e-6){const k=Math.sqrt(q);g.x+=ex/k*(m-k)*.5;g.z+=ez/k*(m-k)*.5}}
- g.y=hAt(g.x,g.z);if(g.spd>.2)g.ph+=g.spd*dt*(g.big?2.2:4.2)}
+ g.y=hAt(g.x,g.z);gaitAdvance(g,g.big?2.2:4.2)}
 function gobFK(g,time){const tilt=gobRootTilt(g),K=g.skel?SKM.K:g.big?BIGM.K:GOBM.K,hipH=(K.th+K.sh2+.06)*g.sc,extra=tilt?rX(tilt):R3I,y=g.y+lp(hipH,g.big?.4:.15,Math.abs(Math.sin(tilt)));g.root=[g.x,y,g.z,extra];rigFK(g.R.def,gobPose(g,time),[g.x,y,g.z],g.yaw,g.sc,g.R.ob.bones,extra)}
 function clubSeg(g){gobFK(g,GT.time);const d=g.R.def;return[boneW(d,8,[0,-.08,.3],g.sc),boneW(d,8,[0,-.08,1.75],g.sc)]}
 // closest distance between segment AB (club) and segment CD (body axis) < r
@@ -100,8 +100,10 @@ function gobPose(g,time){const q={};const A=cl(g.spd/(g.big?2.4:5),0,1),run=g.bi
  archerPose(g,q);return humanPose(q)}
 // root tilt for lying states (face-down when pinned, on the back when dead)
 function gobRootTilt(g){if(g.st==='pinned')return 1.45;if(g.st==='reform')return -1.45*(1-sst(0,.55,g.t/SKEL_REFORM));if(g.st==='escape'&&g.from==='pinned')return 1.45*(1-sst(0,.85,g.t/1.4));if(g.st==='dead')return -1.45*sst(0,.6,g.t);return 0}
+const GOB_LOCO={idle:1,alert:1,chase:1,circle:1,patrol:1,wander:1,return:1};
+function gobGait(g,hipH){return rigGait(g,g.R.def,g.sc,GOB_LOCO[g.st]?cl(g.spd/(g.big?2.4:5),0,1):0,g.big?0:cl((g.spd-2)/3,0,1),hipH,g.big?2.2:4.2)}
 function drawGobs(time){for(const g of GOBS){const d=Math.hypot(g.x-P.x,g.z-P.z);if(d>140||(g.dead&&g.deadT>20)){rigHide(g.R);if(g.bowOb)g.bowOb.vis=false;continue}
   const rot=gobPose(g,time),tilt=gobRootTilt(g),K=g.skel?SKM.K:g.big?BIGM.K:GOBM.K,hipH=(K.th+K.sh2+.06)*g.sc;
   const extra=tilt?rX(tilt):R3I;let y=g.y+lp(hipH,g.big?.4:.15,Math.abs(Math.sin(tilt)))-skelSink(g);
-  if(!tilt&&d<RFIK.dist&&g.st!=='dead'&&g.st!=='rise'&&g.st!=='reform'&&!skelSink(g))y+=rigFootIK(g.R.def,rot,g.x,y,g.z,g.yaw,g.sc,g.y,extra);rigDraw(g.R,g.x,y,g.z,g.yaw,g.sc,rot,g.big?.9:.42,extra);drawGobBow(g);
+  if(!tilt&&d<RFIK.dist&&g.st!=='dead'&&g.st!=='rise'&&g.st!=='reform'&&!skelSink(g))y+=rigFootIK(g.R.def,rot,g.x,y,g.z,g.yaw,g.sc,g.y,extra,gobGait(g,hipH));rigDraw(g.R,g.x,y,g.z,g.yaw,g.sc,rot,g.big?.9:.42,extra);drawGobBow(g);
   g.R.ob.flash=g.flash;g.R.ob.col=g.st==='stagger'||g.open()?[1.15,1.05,.8]:g.skel&&g.st==='rise'?[.75,1.05,1.3]:[1,1,1]}}
