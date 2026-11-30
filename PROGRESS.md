@@ -6,7 +6,7 @@ Detailed design notes, the roadmap and the per-session game log are in `ay-kilic
 
 Build: `cd ay-kiliccisi && python3 tools/build.py && cp dist/ay-kiliccisi.html ../index.html`
 Tests: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/<scenario>.js`
-(s-mech 47, s-loop 71, s-stance 11, s-assn 5, s-anim 50, s-footik 9, s-stride 9, s-turnlock 11, s-rigfik 14, s-npcstride 17,
+(s-hero = look-dev shots incl. pauldron + grip close-up, s-mech 47, s-loop 71, s-stance 11, s-assn 5, s-anim 50, s-footik 9, s-stride 9, s-turnlock 11, s-rigfik 14, s-npcstride 17,
 s-npclock 21, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-dragonik 12, s-undead 16, s-ui 7, s-perf)
 
 > **Branch warning — still the biggest problem.** Every run gets its own `ccr-70a30f22-*` branch, nothing has been merged into
@@ -23,7 +23,7 @@ _None of the seven routine features is finished yet._
 
 | # | Feature | Status | What's still open |
 |---|---|---|---|
-| 1 | High-quality male protagonist | **Mostly done — armor redesign now on the main line (run 12).** Kael is a sculpted SDF model (~21k tris, 58 bones, PBR material channels, cape bones, greatsword). Run 12: helm with real glowing eye slits + brow ledge, V-taper breastplate with raised pectoral plates, bronze rims, keel and crescent-moon crest, riveted flared faulds, crimson tabard, combed fur mantle, two-lame rerebraces, swelling vambraces with spine/band/rivets, articulated cuisses with bronze rim. | Pauldrons still the old shape; gauntlet fingers are mittens; no distance LOD; no user sign-off on the look. |
+| 1 | High-quality male protagonist | **Nearly done — armor redesign on the main line (runs 12–13).** Kael is a sculpted SDF model (~21k tris, 58 bones, PBR material channels, cape bones, greatsword). Run 12: helm with glowing eye slits + brow ledge, V-taper breastplate with raised pectorals, bronze rims, keel and crescent crest, flared faulds, crimson tabard, combed fur mantle, two-lame rerebraces, vambraces, articulated cuisses. **Run 13: articulated gauntlet fingers (15 rigid segments, one per finger bone) and new pauldrons (domed cop + medial ridge, three rolled-edge lames, bronze bottom lame, haute-piece, one small spike).** | No distance LOD; knuckle bosses/talons are mostly flattened by the 21k-triangle decimation; no user sign-off on the look. |
 | 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. No stride lock for croc and dragon. Directional hit reactions exist only on unmerged branches (`-em2gpp`, `-jmfw5r`). Sword tip can graze the ground in clip B/C/sprint attack. |
 | 3 | Integration of submitted GLB models | **In progress.** Dragon (own clips), elf body (queen), hair GLB, Quaternius clip GLBs (`hero_anims1/2.glb`), skeleton proportions from berserk_armor/kawaiope/aldrich. | gwyndolin (Snake Priestess) unused; `fox.glb` only in `yaban.html`. NC/ND files can't be used. |
 | 4 | Multiple animals and creatures | **In progress.** Wolves, goblins (melee/archer/chief), crocodile, dragon, Veyra, skeleton warriors + archers. | Spider, golem, wraith; deer/birds; White Wolf; port species from `yaban.html`. |
@@ -32,6 +32,30 @@ _None of the seven routine features is finished yet._
 | 7 | Android performance and mobile controls | **Partial.** PlayStation-style touch layout, landscape/portrait, outlines culled past 30 m, auto quality step-down, perf test. | No real-device test, no graphics menu, no HUD editor, no LOD (a quality-preset branch `-fxpjiv` exists, unmerged). |
 
 ## Run log
+
+### Run 13 — 2026-11-30 — articulated gauntlets + new pauldrons (feature 1)
+- **Repo review:** clean tree. This run's branch (`-bhs3pc`) was cut from `main` again; fast-forwarded it to the newest line
+  `-tfmuxi` (run 12, 12:34 UTC today), which already contains `-ul9yx5`/PRs #4–#5. No issues; PRs #4 and #5 still open.
+- **Why feature 1:** top item, and run 12 listed exactly these as its last pieces (pauldrons, mitten gauntlets, LOD).
+- **Gauntlets** (`tools/sculpt/models/hero.mjs`): the four mitten slabs (one per segment, weights smeared across all four fingers
+  by a Gaussian in z) are gone. Each finger segment (index, middle, ring, little, thumb × 3) is now its own rigid piece on its own
+  bone: leather core that starts just behind the joint (the knuckle stays closed when it bends), a steel lame over the back,
+  a knuckle boss on the proximal lame and a short talon past the fingertip. Lames are clipped to 80 % of the finger width.
+  Measured with the SDF: the gap between neighbouring fingers went from fused (−0.7 mm, touching) to **+2.2 mm field = ≈4.4 mm gap**
+  on all 9 neighbour pairs × 3 points. In-game the curled sword grip now bends per joint (`hr-grip` close-up).
+- **Pauldrons:** smaller domed cop (front closed — the old one showed a hollow C from the front), raised medial ridge,
+  three lames stepping down and out, each with a rolled bottom bead (the third one bronze), a low upright haute-piece on the
+  neck side (weighted 75 % shoulder so it doesn't rise into the helm), rivets snapped onto the plates. The two big horn spikes
+  became one small swept spike at the back (r 0.024 → 0.015).
+  A first try that also cut the lames' front open looked broken from the front; it was reverted before commit.
+- Mesh: 20 950 triangles, 10 044 vertices (budget 21 000 unchanged); `data/models.js` 2138 → 2135 KB; build 8.52 MB.
+- `test/s-hero.js`: two new look-dev shots, `hr-pauldron` and `hr-grip` (camera on the right hand's world position).
+- **Tests:** `s-mech` 47/47, `s-anim` 50/50, `s-loop` 71/71, `s-stance` 11/11, `s-perf` OK (logic 0.10–0.24 ms/frame, village draw
+  prep 1.99 ms). `s-ui` 4/7 — the same three touch tests (hold ATTACK, hold BLOCK, JUMP) fail identically on the untouched base
+  build in this container (checked side by side), so not caused by this change.
+- Checked by eye: viewer close-ups (pauldron front/side/back, hand) and in-game `s-hero` shots. Small details (knuckle bosses,
+  talons, medial ridge) are mostly lost to decimation at this budget; the finger separation and lame layering do survive.
+  Not watched in motion.
 
 ### Run 12 — 2026-11-30 — armor redesign brought onto the live line + arm/leg plates (feature 1)
 - **Repo review:** clean tree; the run's branch (`-tfmuxi`) was cut from `main` again. Fast-forwarded it to the newest combined
@@ -141,15 +165,13 @@ _None of the seven routine features is finished yet._
 - Not done: watched in motion by eye; crouch-walk (its contact is mostly double support) keeps the old cadence.
 
 ## Next priorities
-1. **Housekeeping (needs the user):** merge `ccr-70a30f22-tfmuxi` into `main` (it contains run 11's `-ygwg42` plus the armor) so
-   runs stop restarting from old code. The other armor branches are now superseded — don't redo the chest/helm again.
-2. Protagonist, last pieces: reshape the pauldrons (layered lames with a rolled edge, smaller spikes), articulated gauntlet
-   fingers instead of mittens, a ~8k-triangle distance LOD. Then ask the user to sign off and mark feature 1 complete.
-3. Fix or de-flake the 3 failing `s-ui` touch tests (fail on the base build too).
-4. Animation: merge the directional hit-reaction branch (`-jmfw5r`); clips for heavy / jump attacks and side/back dodges;
-   stride lock for croc and dragon; sword-tip ground clearance.
-5. GLB: Snake Priestess boss on the gwyndolin skeleton. Creatures: spider, golem; taming in Ay Kılıççısı.
-6. Android: quality presets (`-fxpjiv`), graphics menu, real-device feedback.
+1. **Housekeeping (needs the user):** merge `ccr-70a30f22-bhs3pc` (this run; contains run 12 `-tfmuxi` and everything before it)
+   into `main`, so runs stop restarting from old code. Don't redo the chest/helm/pauldrons/gauntlets on another branch.
+2. Protagonist, last piece: a ~8k-triangle distance LOD (the engine draws the hero with CPU skinning; swap meshes past ~25 m).
+   Then ask the user to sign off on the look and mark feature 1 complete.
+3. Fix or de-flake the 3 failing `s-ui` touch tests (they fail on the base build too).
+4. Animations: directional hit reactions (unmerged `-em2gpp`/`-jmfw5r` need porting onto this line), stride lock for croc/dragon.
+5. GLB: Snake Priestess boss on the gwyndolin skeleton. Creatures: spider, golem.
 
 ## Earlier run logs (kept from the merged lines)
 

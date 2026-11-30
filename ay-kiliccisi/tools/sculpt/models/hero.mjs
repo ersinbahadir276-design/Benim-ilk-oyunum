@@ -1,5 +1,5 @@
 // Kael "Kara Zırh" — blackened plate with bronze trim, a beaked great helm with a burning T-slit and swept horns,
-// wolf-fur mantle, layered pauldrons, mitten gauntlets and a tattered crimson cape. Built on the game's T-pose
+// wolf-fur mantle, layered pauldrons, articulated gauntlets and a tattered crimson cape. Built on the game's T-pose
 // skeleton (proportions measured from berserk_armor's bones; every surface here is our own design).
 import { v3, rot, sphere, cone, tube, ellipsoid, box, plane, horn, U, Sub, I, shell, grow, disp, mirrorX, symX, fbm, noise } from '../sdf.mjs';
 
@@ -10,7 +10,6 @@ export default function hero(ALL) {
   const slab = (y0, y1) => I(0, plane([0, y1, 0], [0, 1, 0]), plane([0, y0, 0], [0, -1, 0]));
   const zcut = (z0, dir) => plane([0, 0, z0], [0, 0, dir]); // dir=-1 keeps z>z0, dir=1 keeps z<z0
   const xcut = (x0, dir) => plane([x0, 0, 0], [dir, 0, 0]);
-  const fingerW = (seg) => (x, y, z) => ['Index', 'Middle', 'Ring', 'Little'].map((f) => { const zf = B['left' + f + 'Proximal'][2]; return ['left' + f + seg, Math.exp(-Math.pow((z - zf) / 0.016, 2)) + 1e-4]; });
 
   // ------------------------------------------------------------ under-layer (only seen at the joints)
   C({ name: 'torso', mat: 'mail', bone: 'Chest', tau: 0.05, sdf: U(0.06, ellipsoid([0, 1.42, 0], [0.19, 0.27, 0.135]), ellipsoid([0, 1.57, 0], [0.23, 0.12, 0.145])) });
@@ -76,18 +75,26 @@ export default function hero(ALL) {
   C({ name: 'fur', mat: 'fur', bone: 'UpperChest', tau: 0.012, k: 0.02, sdf: Sub(0.01, fur, cone([0, 1.6, 0.0], [0, 1.85, 0.03], 0.082, 0.078)) });
 
   // ------------------------------------------------------------ pauldrons
+  // a domed cop over the shoulder with a raised medial ridge, three lames stepping down and out over the upper arm (each with a
+  // rolled lower edge, the last one bronze), a low upright haute-piece on the neck side and one small swept spike at the back.
   const shJ = [0.235, 1.665, 0], tilt = rot.z(-0.45);
-  const pd = (s, dy, dx) => ellipsoid(v3.add(shJ, [0.035 + dx, dy, 0]), [0.135 * s, 0.11 * s, 0.14 * s], tilt);
-  const cutDome = plane(v3.add(shJ, [0, -0.03, 0]), [-0.45, -1, 0]);
-  const dome = I(0.006, shell(pd(1, 0.025, 0), 0.011), cutDome, xcut(0.135, -1), zcut(0.115, 1));
-  const lame1 = I(0.006, shell(pd(1.08, -0.035, 0.02), 0.01), slab(1.54, 1.645), xcut(0.17, -1));
-  const lame2 = I(0.006, shell(pd(1.15, -0.095, 0.04), 0.01), slab(1.48, 1.58), xcut(0.2, -1));
+  const pd = (s, dy, dx) => ellipsoid(v3.add(shJ, [0.035 + dx, dy, 0]), [0.128 * s, 0.104 * s, 0.135 * s], tilt);
+  const cutDome = plane(v3.add(shJ, [0, -0.03, 0]), [-0.45, -1, 0]), inner = xcut(0.135, -1);
+  const dome = I(0.006, shell(pd(1, 0.025, 0), 0.0105), cutDome, inner);
+  // lames: lame i is a band of a slightly larger, lower ellipsoid; its bottom edge carries a rolled bead (a fat rim, rounded by the shell)
+  const LM = [[1.07, -0.03, 0.018, 1.575, 1.65], [1.14, -0.085, 0.036, 1.52, 1.595], [1.21, -0.14, 0.054, 1.468, 1.54]];
+  const lameN = LM.map(([sc, dy, dx, y0, y1], i) => I(0.005, shell(pd(sc, dy, dx), 0.0095), slab(y0, y1), xcut(0.17 + i * 0.02, -1)));
+  const bead = ([sc, dy, dx, y0], i) => I(0.004, shell(pd(sc, dy, dx), 0.0135), slab(y0, y0 + 0.014), xcut(0.17 + i * 0.02, -1));
+  const medial = I(0.004, grow(pd(1, 0.025, 0), 0.026), box(v3.add(shJ, [0.06, 0.07, -0.005]), [0.11, 0.07, 0.0055], tilt, 0.004), cutDome, inner);
+  const haute = I(0.004, shell(cone(v3.add(shJ, [0.008, 0.03, 0.0]), v3.add(shJ, [0.0, 0.12, -0.01]), 0.115, 0.1), 0.006), xcut(0.205, 1), xcut(0.188, -1), slab(1.7, 1.775), zcut(0.085, 1), zcut(-0.1, -1));
   const pFn = () => [['leftUpperArm', 0.62], ['leftShoulder', 0.38]];
-  L({ name: 'pauldron', mat: 'plate', boneFn: pFn, rigid: true, k: 0.004, sdf: U(0.004, dome, lame1, lame2) });
-  L({ name: 'pauldronTrim', mat: 'trim', boneFn: pFn, rigid: true, k: 0.003, sdf: U(0, I(0.004, shell(pd(1.0, 0.025, 0), 0.015), cutDome, plane(v3.add(shJ, [0, -0.008, 0]), [0.45, 1, 0]), xcut(0.135, -1)),
-    I(0.004, shell(pd(1.15, -0.095, 0.04), 0.014), slab(1.48, 1.495), xcut(0.2, -1))) });
-  L({ name: 'pauldronSpikes', mat: 'plate', boneFn: pFn, rigid: true, k: 0.012, sdf: U(0.006, horn([[0.29, 1.76, -0.02], [0.33, 1.83, -0.05], [0.36, 1.9, -0.1]], 0.024), horn([[0.33, 1.73, 0.05], [0.38, 1.78, 0.07], [0.43, 1.82, 0.07]], 0.019)) });
-  L({ name: 'pauldronRivets', mat: 'rivet', boneFn: pFn, rigid: true, k: 0, sdf: U(0, ...[0, 1, 2, 3, 4].map((i) => { const a = -1 + i * 0.5; return sphere(v3.add(shJ, [0.05 + 0.115 * Math.cos(a), 0.035, 0.12 * Math.sin(a)]), 0.0095); })) });
+  L({ name: 'pauldron', mat: 'plate', boneFn: pFn, rigid: true, k: 0.004, sdf: U(0.004, dome, medial, ...lameN, bead(LM[0], 0), bead(LM[1], 1)) });
+  L({ name: 'haute', mat: 'plate', boneFn: () => [['leftShoulder', 0.75], ['leftUpperArm', 0.25]], rigid: true, k: 0.004, sdf: haute });
+  L({ name: 'pauldronTrim', mat: 'trim', boneFn: pFn, rigid: true, k: 0.003, sdf: U(0, I(0.004, shell(pd(1.0, 0.025, 0), 0.0145), cutDome, plane(v3.add(shJ, [0, -0.008, 0]), [0.45, 1, 0]), inner),
+    bead(LM[2], 2), I(0.003, shell(cone(v3.add(shJ, [0.008, 0.03, 0.0]), v3.add(shJ, [0.0, 0.12, -0.01]), 0.115, 0.1), 0.0085), xcut(0.207, 1), xcut(0.186, -1), slab(1.763, 1.777), zcut(0.085, 1), zcut(-0.1, -1))) });
+  L({ name: 'pauldronSpike', mat: 'plate', boneFn: pFn, rigid: true, k: 0.008, sdf: horn([[0.3, 1.755, -0.055], [0.33, 1.8, -0.08], [0.345, 1.84, -0.115]], 0.015, 0.002) });
+  L({ name: 'pauldronRivets', mat: 'rivet', boneFn: pFn, rigid: true, k: 0, sdf: U(0, ...[0, 1, 2, 3, 4].map((i) => { const a = -1 + i * 0.5; return sphere(snap(dome, v3.add(shJ, [0.05 + 0.108 * Math.cos(a), 0.035, 0.112 * Math.sin(a)]), 0.002), 0.0088); }),
+    ...[0, 1].map((i) => sphere(snap(lameN[i], v3.add(shJ, [0.125 + i * 0.025, -0.045 - i * 0.055, 0.0]), 0.002), 0.0075))) });
 
   // ------------------------------------------------------------ arms: rerebrace, couter + fan, vambrace, mitten gauntlet
   const el = B.leftLowerArm;
@@ -109,13 +116,27 @@ export default function hero(ALL) {
   L({ name: 'palm', mat: 'leather', bone: 'leftHand', rigid: true, k: 0.01, sdf: box([0.81, 1.646, 0.0], [0.052, 0.023, 0.047], null, 0.016) });
   L({ name: 'handPlate', mat: 'plate', bone: 'leftHand', rigid: true, k: 0.005, sdf: U(0.006, I(0.004, shell(ellipsoid([0.8, 1.64, 0], [0.07, 0.046, 0.058]), 0.008), slab(1.656, 1.7)),
     cone([0.855, 1.672, 0.046], [0.855, 1.672, -0.046], 0.011, 0.011)) });
-  const kx = [B.leftMiddleProximal[0], B.leftMiddleIntermediate[0], B.leftMiddleDistal[0], B.leftMiddleDistal[0] + 0.028];
-  ['Proximal', 'Intermediate', 'Distal'].forEach((seg, s) => {
-    L({ name: 'mitt' + seg, mat: 'plate', boneFn: fingerW(seg), rigid: false, tau: 0.004, k: 0.004, sdf: U(0.004, box([(kx[s] + kx[s + 1]) / 2, 1.648, -0.001], [(kx[s + 1] - kx[s]) / 2 + 0.002, 0.016 - s * 0.001, 0.046 - s * 0.002], null, 0.013),
-      I(0.003, box([(kx[s] + kx[s + 1]) / 2 - 0.004, 1.652, -0.001], [(kx[s + 1] - kx[s]) / 2 + 0.003, 0.018, 0.048 - s * 0.002], null, 0.014), slab(1.655, 1.7))) }); });
-  const th = ['Proximal', 'Intermediate', 'Distal'].map((s) => B['leftThumb' + s]), tt = v3.add(th[2], v3.mul(v3.norm(v3.sub(th[2], th[1])), 0.03));
-  [[th[0], th[1], 'Proximal'], [th[1], th[2], 'Intermediate'], [th[2], tt, 'Distal']].forEach(([a, b, s]) => L({ name: 'thumb' + s, mat: 'plate', bone: 'leftThumb' + s, rigid: true, k: 0.004, sdf: cone(a, b, 0.016, 0.014) }));
-
+  // articulated gauntlet fingers: every finger segment is its own rigid piece on its own bone (leather core, a steel lame over the
+  // back, a knuckle boss on the proximal lame, a short talon past the fingertip), so a curled grip bends at each joint instead of
+  // smearing one mitten across four fingers. Radii leave >= one voxel between neighbouring fingers so they never fuse.
+  const FING = { Index: [0.0092, 0.024], Middle: [0.0095, 0.026], Ring: [0.009, 0.024], Little: [0.0081, 0.02], Thumb: [0.0108, 0.026] };
+  for (const [F, [r0, tipL]] of Object.entries(FING)) {
+    const J = ['Proximal', 'Intermediate', 'Distal'].map((s) => B['left' + F + s]), dir = v3.norm(v3.sub(J[2], J[1])), tip = v3.add(J[2], v3.mul(dir, tipL));
+    [[J[0], J[1]], [J[1], J[2]], [J[2], tip]].forEach(([a, b], s) => {
+      const bone = 'left' + F + ['Proximal', 'Intermediate', 'Distal'][s], ra = r0 * (1 - s * 0.07), rb = ra * 0.93, d = v3.norm(v3.sub(b, a)), len = v3.len(v3.sub(b, a)), lat = v3.norm(v3.cross(d, [0, 1, 0]));
+      // the core starts a little behind the joint so the knuckle stays closed when the segment bends
+      const a0 = v3.sub(a, v3.mul(d, s ? 0.004 : 0.006)), core = cone(a0, b, ra, rb);
+      L({ name: 'fing' + F + s, mat: 'leather', bone, rigid: true, k: 0.002, sdf: core });
+      // steel lame: the upper skin of the finger, its back edge rolled up and tucked under the lame before it
+      const lame = I(0.002, shell(cone(v3.add(a, v3.mul(d, 0.002)), v3.sub(b, v3.mul(d, s === 2 ? 0 : 0.003)), ra + 0.0022, rb + 0.0022), 0.0026), plane(v3.add(a, [0, -0.0035, 0]), [0, -1, 0]),
+        plane(v3.add(a, v3.mul(lat, ra * 0.8)), lat), plane(v3.sub(a, v3.mul(lat, ra * 0.8)), v3.mul(lat, -1))); // no wider than the finger
+      const parts = [lame];
+      if (s === 0) parts.push(ellipsoid(v3.add(a, v3.add(v3.mul(d, 0.008), [0, ra + 0.0035, 0])), [0.0075, 0.0045, 0.0062], rot.frameY([0, 1, 0], d)));
+      if (s === 2) parts.push(horn([v3.sub(b, v3.mul(d, 0.008)), v3.add(b, v3.add(v3.mul(d, 0.006), [0, -0.002, 0])), v3.add(b, v3.add(v3.mul(d, 0.014), [0, -0.006, 0]))], rb * 0.9, 0.0015));
+      L({ name: 'fingPlate' + F + s, mat: 'plate', bone, rigid: true, k: 0.002, sdf: U(0.003, ...parts) });
+      if (len < 0.01) console.warn('short finger segment', F, s);
+    });
+  }
   // ------------------------------------------------------------ legs
   const kn = B.leftLowerLeg, an = B.leftFoot, toe = B.leftToes;
   L({ name: 'cuisse', mat: 'plate', bone: 'leftUpperLeg', rigid: true, k: 0.006, sdf: U(0.004, I(0.005, shell(cone([0.099, 0.99, 0.005], [0.099, 0.71, 0.01], 0.112, 0.088), 0.0095), zcut(-0.035, -1), slab(0.71, 0.99)),
