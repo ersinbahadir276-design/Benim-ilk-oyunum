@@ -27,12 +27,26 @@ export default function hero(ALL) {
   const taper = symX(plane([0.285, 1.66, 0], [0.36, -0.13, 0]));
   const neckHole = cone([0, 1.6, 0.02], [0, 1.9, 0.04], 0.098, 0.13), armHoles = symX(sphere([0.315, 1.645, 0], 0.1));
   const cuirSolid = I(0.012, lens, bodyE, taper, slab(1.3, 1.69));
-  const engr = U(0, symX(tube([[0.02, 1.62, 0.2], [0.11, 1.52, 0.17], [0.15, 1.4, 0.13]], () => 0.0055)), symX(tube([[0.05, 1.36, 0.19], [0.13, 1.33, 0.15]], () => 0.005)));
+  const surfZ = (x, y, off) => { let z = 0.32; while (z > 0 && cuirSolid.d(x, y, z) > off) z -= 0.0005; return z; };
+  // gothic fluting: grooves fanning from the collar over each pectoral (deeper than the old hairline engraving)
+  const onS = (x, y) => [x, y, surfZ(x, y, 0)];
+  const engr = U(0, ...[[0.035, 0.1, 0.0075], [0.07, 0.15, 0.0065], [0.105, 0.19, 0.0055]].map(([x0, x1, r]) => symX(tube([onS(x0, 1.6), onS(x0 + (x1 - x0) * 0.5, 1.53), onS(x1, 1.45)], () => r))));
   const cuirass = Sub(0.008, cuirSolid, neckHole, armHoles, engr);
   C({ name: 'cuirass', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.006, sdf: cuirass });
+  // plackart: a second plate riding over the belly, rising to a point under the sternum -> heroic V-taper silhouette
+  const vTop = symX(plane([0, 1.465, 0], [0.55, 0.835, 0])), front = zcut(0.04, -1);
+  const plackSkin = I(0.004, shell(grow(cuirSolid, 0.009), 0.0065), vTop, front, slab(1.3, 1.48));
+  C({ name: 'plackart', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.003, sdf: plackSkin });
+  // trim along the V edge: a tube laid on the plackart surface (a plane-band intersection came out jagged)
+  const vEdge = [0, 0.03, 0.06, 0.09, 0.12, 0.15, 0.18, 0.205].map((x) => { const y = 1.465 - x * 0.55 / 0.835; return [x, y, surfZ(x, y, 0.016)]; });
+  C({ name: 'plackTrim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: symX(tube(vEdge, () => 0.0065, 0.004)) });
+  C({ name: 'plackRivets', mat: 'rivet', bone: 'UpperChest', rigid: true, k: 0, sdf: symX(U(0, ...[[0.05, 1.405], [0.11, 1.365], [0.165, 1.33]].map(([x, y]) => sphere([x, y, surfZ(x, y, 0.014)], 0.0085)))) });
+  // crescent-moon emblem (the "Ay" of Ay Kılıççısı) embossed on the sternum, conforming to the plate's curve
+  const moonCut = I(0, Sub(0.002, ellipsoid([0, 1.52, 0.2], [0.046, 0.046, 0.2]), ellipsoid([0.022, 1.532, 0.2], [0.04, 0.041, 0.3])), zcut(0.1, -1));
+  C({ name: 'moon', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.002, sdf: I(0.002, moonCut, grow(cuirSolid, 0.016)) });
   C({ name: 'cuirRim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.004, U(0, I(0.004, grow(cuirSolid, 0.006), slab(1.3, 1.322)), I(0.004, grow(cuirSolid, 0.006), shell(neckHole, 0.012))), neckHole, armHoles) });
   for (let i = 0; i < 3; i++) { const y1 = 1.315 - i * 0.05;
-    C({ name: 'lame' + i, mat: 'plate', bone: i < 2 ? 'Spine' : 'Hips', rigid: true, k: 0.004, sdf: I(0.006, ellipsoid([0, 1.21, 0.005], [0.2 + i * 0.006, 0.23, 0.162 + i * 0.006]), slab(y1 - 0.056, y1)) }); }
+    C({ name: 'lame' + i, mat: 'plate', bone: i < 2 ? 'Spine' : 'Hips', rigid: true, k: 0.004, sdf: I(0.006, ellipsoid([0, 1.21, 0.005], [0.196 - i * 0.002, 0.23, 0.16 + i * 0.002]), slab(y1 - 0.056, y1)) }); }
   const beltE = ellipsoid([0, 1.13, 0.005], [0.212, 0.12, 0.172]);
   C({ name: 'belt', mat: 'leather', bone: 'Hips', rigid: true, k: 0.004, sdf: I(0.004, beltE, slab(1.103, 1.153)) });
   C({ name: 'buckle', mat: 'trim', bone: 'Hips', rigid: true, k: 0.003, sdf: Sub(0.003, box([0, 1.128, 0.178], [0.046, 0.034, 0.014], null, 0.008), box([0, 1.128, 0.19], [0.026, 0.015, 0.02], null, 0.004)) });
