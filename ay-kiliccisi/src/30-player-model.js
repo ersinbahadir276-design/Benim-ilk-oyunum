@@ -53,3 +53,33 @@ function armIK(side,target,pole,axisDown,w){const H=HB,U=H[side+'UpperArm'],Lo=H
  SK.R[U]=r3m(r3t(PG),Gu);SK.R[Lo]=r3m(r3t(Gu),Gl);
  if(axisDown&&side==='right'){skUpdate();const g=SK.GR[Hd],cur=r3v(g,SK.gripAx),Gh=r3m(fromTo(vnorm(cur),axisDown),g);SK.R[Hd]=r3m(r3t(Gl),Gh)}
  skUpdate()}
+// generic two-bone IK (same solver as armIK, any chain): root bone U -> mid Lo -> end Hd reaches `target` (model space), mid bends towards `pole`
+function limbIK(U,Lo,Hd,target,pole,w){const B=PLD.bones,S=SK.GP[U],L1=Math.hypot(...vsub(B[Lo].r,B[U].r)),L2=Math.hypot(...vsub(B[Hd].r,B[Lo].r));
+ let T=target;if(w<1){const cur=SK.GP[Hd];T=vadd(cur,vmul(vsub(target,cur),w))}
+ const st=vsub(T,S),d=cl(Math.hypot(...st),.05,L1+L2-.002),u=vnorm(st),pv=vsub(pole,vmul(u,vdot(pole,u))),v=vnorm(Math.hypot(...pv)>1e-4?pv:[0,0,1]);
+ const ca=cl((L1*L1+d*d-L2*L2)/(2*L1*d),-1,1),sa=Math.sqrt(1-ca*ca),E=vadd(S,vadd(vmul(u,L1*ca),vmul(v,L1*sa)));
+ const PG=SK.GR[SK.par[U]],Gu=r3m(fromTo(r3v(SK.GR[U],vnorm(vsub(B[Lo].r,B[U].r))),vnorm(vsub(E,S))),SK.GR[U]);
+ const Gl=r3m(fromTo(r3v(Gu,vnorm(vsub(B[Hd].r,B[Lo].r))),vnorm(vsub(vadd(S,vmul(u,d)),E))),Gu);
+ SK.R[U]=r3m(r3t(PG),Gu);SK.R[Lo]=r3m(r3t(Gu),Gl)}
+// ---------- foot planting on uneven ground
+// The pose generator assumes flat ground. On slopes each ankle is moved by the terrain height under it: the pelvis drops
+// by the lower foot's depth, the other leg bends (two-bone IK, knee forward) and both soles tilt to the slope.
+// Off on flat ground (no-op), in the air, while lying/rolling, during takedowns, on bridges/floors and in deep water.
+const FOOT_IK_ST={move:1,land:1,attack:1,charge:1,heavy:1,block:1,parry:1,gbreak:1,exec:1,shoot:1,drink:1,skill:1,hurt:1,runatk:1,assn:1};
+function footPlant(dt){const F=P.fp||(P.fp={L:0,R:0,pL:0,pR:0,rL:0,rR:0,w:0,drop:0});
+ const ok=!P.noFootIK&&!P.air&&FOOT_IK_ST[P.st]&&P.rag.ang<.02&&Math.abs(P.y-hAt(P.x,P.z))<.06&&depthAt(P.x,P.z)<.35;
+ const k=dt>0?Math.min(1,dt*14):1;F.w+=((ok?1:0)-F.w)*(dt>0?Math.min(1,dt*8):1);if(F.w<.005){F.drop=0;return}
+ const H=HB,M=mtrs([P.x,P.y,P.z],[0,P.yaw,0]),o=mpt(M,[0,0,0]),fw=vsub(mpt(M,[0,0,1]),o),sd=vsub(mpt(M,[1,0,0]),o),e=.11;
+ const side={},A={};
+ for(const[S,s]of[['L','left'],['R','right']]){const ft=H[s+'Foot'];A[S]=SK.GP[ft].slice();const w=mpt(M,A[S]),h=(x,z)=>hAt(x,z);
+  const dh=cl(h(w[0],w[2])-P.y,-.38,.38),pitch=cl(Math.atan2(h(w[0]+fw[0]*e,w[2]+fw[2]*e)-h(w[0]-fw[0]*e,w[2]-fw[2]*e),2*e),-.55,.55),
+   roll=cl(Math.atan2(h(w[0]+sd[0]*e*.6,w[2]+sd[2]*e*.6)-h(w[0]-sd[0]*e*.6,w[2]-sd[2]*e*.6),1.2*e),-.45,.45);
+  F[S]+=(dh-F[S])*k;F['p'+S]+=(pitch-F['p'+S])*k;F['r'+S]+=(roll-F['r'+S])*k;side[S]=s}
+ const W=F.w,drop=Math.min(0,F.L,F.R)*W;F.drop=drop;
+ const gf={L:SK.GR[H.leftFoot],R:SK.GR[H.rightFoot]};
+ SK.root=[SK.root[0],SK.root[1]+drop,SK.root[2]];skUpdate();
+ for(const S of['L','R']){const s=side[S],U=H[s+'UpperLeg'],Lo=H[s+'LowerLeg'],Ft=H[s+'Foot'],T=[A[S][0],A[S][1]+F[S]*W,A[S][2]];
+  limbIK(U,Lo,Ft,T,[0,0,1],1);skUpdate();
+  // sole: keep the animated foot orientation, tilted by the ground slope under it (model frame: pitch about x, roll about z)
+  const tilt=r3m(rX(-F['p'+S]*W),rZ(F['r'+S]*W)),G=r3m(tilt,gf[S]);SK.R[Ft]=r3m(r3t(SK.GR[Lo]),G)}
+ skUpdate()}
