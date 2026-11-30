@@ -30,9 +30,13 @@ Hiçbir özellik henüz "tamamlandı" olarak işaretlenmedi.
   düz ileri saplanıyor; sağ kol IK ile hedefe uzanır, bıçak ekseni tam ileri döner (`armIK` + yeni `thr/thrE` kanalları, `src/30-player-model.js`).
 - Motor: `applyPose` leğen dönüşü/yana yatma (`pelY`, `pelZ`) ve ayak bileği ek açısı (`LftX`, `RftX`) kanalları.
 - Yeni test: `ay-kiliccisi/test/s-anim.js` (6 test + 4 ekran görüntüsü).
+- Test sonuçları: s-anim 6/6, s-mech 47/47, s-stance 11/11, s-loop 71/71, s-save 1/1, s-assn 5/5, s-bow 4/4.
+  s-ui 6/7 ya da 5/7: «SALDIR basılı tut» ve «kayıt + yeniden yükleme» testleri gerçek zamanlı beklemeye bağlı ve
+  **eski sürümde de** ara ara düşüyor (önceden var olan kararsızlık, bu değişiklikten değil). s-perf hiç test raporlamıyor.
 
 ## Sıradaki öncelikler
 1. Animasyon (özellik 2) devamı: eğimli zeminde ayak IK'sı (ayaklar yokuşta zemine otursun), diğer duruşlara özgü pozlar
    (Ay: geniş tepeden savuruş, Su: hızlı kısa kesikler), kombo bitirici efektleri, savunma/sendeleme geçişleri, düşmanlarda aynı yürüyüş iyileştirmeleri.
 2. Özellik 1: kahraman zırhı yeniden tasarımı (kullanıcıdan referans/yön bekleniyor).
-3. Özellik 4: geyik ve kuşlar (çevre canlıları), sonra zindan yaratıkları (iskelet, örümcek).
+3. Test altyapısı: s-ui'deki zamanlamaya bağlı iki testi oyun saatiyle (step) çalışır hale getir, s-perf'in ölçüm raporlamasını düzelt.
+4. Özellik 4: geyik ve kuşlar (çevre canlıları), sonra zindan yaratıkları (iskelet, örümcek).
