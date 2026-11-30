@@ -41,12 +41,62 @@ function updateCroc(c,dt){c.t+=dt;c.flash=Math.max(0,c.flash-dt*6);c.cd-=dt;cons
  case'stagger':c.spd=0;c.jaw=0;c.hyaw=Math.sin(c.t*12)*.5*(1-c.t/1.9);if(c.t>1.9){c.st='rush';c.t=0;c.hyaw=0}break;
  case'hurt':c.spd=0;if(c.t>.35){c.st='rush';c.t=0}break}
  if(!inSwamp&&!c.hostile()&&c.st!=='return'){c.st='return';c.t=0}
- c.y=crocY(c.x,c.z);if(c.spd>.1)c.ph+=c.spd*dt*2.6}
-function crocPose(c,time){const r=[],a=cl(c.spd/4,0,1),ph=c.ph,sw=Math.sin(ph)*.25*a+(c.st==='idle'?Math.sin(time*.8+c.hx)*.05:0);
- r[0]=eul(0,sw*.5,0);r[1]=eul(0,-sw*.6,0);r[2]=eul(-c.jaw*.25,c.hyaw-sw*.3,0);r[3]=eul(c.jaw*.95,0,0);
- r[4]=eul(0,-sw*.8,0);r[5]=eul(0,-sw*1.1,0);r[6]=eul(0,-sw*1.3,0);r[7]=eul(0,-sw*1.5,0);
+ c.y=crocY(c.x,c.z);if(c.spd>.1)c.ph+=c.spd*dt*crocRate(c.spd)}
+// ---- sprawl gait + foot locking (TGAIT). The gait phase advances with distance (r rad per metre, walk below 4 m/s, run
+// above). Each foot is planted for a duty fraction d of its cycle and sweeps back along the body linearly by exactly the
+// distance the body covers (the upper leg yaws about the shoulder: forward offset = -R·sin(yaw)), then swings forward with
+// a lift. On top of that, crocFit pins each planted foot in world space (turns, speed changes, turning in place, the
+// rush→stop) by yawing the leg about the shoulder until the foot points at the pin again; when the leg would have to
+// yaw or stretch too far the pin is released and the foot steps back to its nominal spot (a short lifted re-step).
+// TGAIT.lock=0 = old sine gait (feet skate).
+const TGAIT={lock:1,cal:null,walk:{r:8.5,d:.65,lift:.42},run:{r:4.4,d:.3,lift:.55},B0:[-.45,-.45,-.3,-.3],maxYaw:.75,maxA:.6,maxB:.7,maxRad:.04,rel:0};
+const crocRate=spd=>TGAIT.lock?(spd>4?TGAIT.run.r:TGAIT.walk.r):2.6;
+// nominal foot offset along the body (metres in local units) + lift (rad) for leg phase ph
+function crocPaw(ph,run,sc){const g=run?TGAIT.run:TGAIT.walk,A=g.d*PI/(g.r*sc),u=((ph/(2*PI))%1+1)%1;
+ if(u<g.d)return{st:1,f:A*(1-2*u/g.d),lift:0,v:0,A};const v=(u-g.d)/(1-g.d);return{st:0,f:-A+2*A*sst(0,1,v),lift:Math.sin(PI*v)*g.lift,v,A}}
+// per-leg calibration (once): rest reach R (horizontal shoulder→foot, local units) and its slope k per radian of elbow yaw
+function crocCal(c){if(TGAIT.cal)return TGAIT.cal;const def=c.R.def,tmp=new Float32Array(MAXB*12),r=[],out=[];
+ CFOOT.forEach(([u,l,s],n)=>{r[u]=eul(0,0,s*-.25);r[l]=eul(0,s*TGAIT.B0[n],s*.35)});
+ const rad=(u,l,s)=>{rigFK(def,r,[0,0,0],0,1,tmp,null);const F=boneW(def,l,crocFootLocal(l,s),1),S=def.WP[u];return Math.hypot(F[0]-S[0],F[2]-S[2])};
+ CFOOT.forEach(([u,l,s],n)=>{const R0=rad(u,l,s),L0=r[l];r[l]=r3m(rY(.1),L0);const k=(rad(u,l,s)-R0)/.1;r[l]=L0;out.push({R:R0,k:Math.abs(k)<.02?(k<0?-.02:.02):k})});
+ return TGAIT.cal=out}
+function crocPose(c,time){const r=[],a=cl(c.spd/4,0,1),ph=c.ph,sm=Math.sin(ph)*.25*a,si=c.st==='idle'?Math.sin(time*.8+c.hx)*.05:0,sw=sm+si;
+ // with foot locking the shoulders and hips stay steady while walking (the legs are planted); that undulation lives in the head and tail
+ const lk=TGAIT.lock&&c.st!=='dead',sr=lk?sm*.12+si*.5:sw*.5,sn=lk?sm*.12+si*.6:sw*.6;
+ r[0]=eul(0,sr,0);r[1]=eul(0,-sn,0);r[2]=eul(-c.jaw*.25,c.hyaw-sw*.3-(lk?sm*.15:0),0);r[3]=eul(c.jaw*.95,0,0);
+ r[4]=eul(0,-sw*.8-(lk?sm*.2:0),0);r[5]=eul(0,-sw*1.1,0);r[6]=eul(0,-sw*1.3,0);r[7]=eul(0,-sw*1.5,0);
  const leg=(i,ph2,side)=>{const s=Math.sin(ph2),lift=Math.max(0,Math.cos(ph2))*.5*a;r[i]=eul(0,s*.6*a*side,side*(-.25+lift));r[i+1]=eul(0,0,side*(.35-lift*.6))};
- leg(8,ph,1);leg(10,ph+PI,-1);leg(12,ph+PI,1);leg(14,ph,-1);if(c.st==='dead')for(let i=8;i<16;i++)r[i]=eul(0,0,(i%4<2?1:-1)*.8);return r}
+ if(!TGAIT.lock||c.st==='dead'){c.gl=null;leg(8,ph,1);leg(10,ph+PI,-1);leg(12,ph+PI,1);leg(14,ph,-1)}
+ else{const moving=c.spd>.3,run=c.spd>4,cal=crocCal(c);if(!c.pl)c.pl=[{},{},{},{}];c.gl=[];
+  [[8,ph,1],[10,ph+PI,-1],[12,ph+PI,1],[14,ph,-1]].forEach(([i,ph2,side],n)=>{const pl=c.pl[n];
+   // nominal: the foot runs along a straight line parallel to the body at lateral distance lat (radius ≈ the rest reach
+   // Rn in mid-swing of the range): shoulder yaw aims it, elbow yaw sets the radius √(lat²+f²)
+   let g=moving?crocPaw(ph2,run,c.sc):{st:1,f:0,lift:0,v:0,A:0},Rn=cal[n].R,lat=(4*Rn*Rn-g.A*g.A)/(4*Rn),
+    ya=-Math.atan2(g.f,lat)*side,eb=cl((Math.hypot(lat,g.f)-Rn)/cal[n].k,-.5,.5),lift=g.lift;
+   if(!g.st){// swing: leave the pin, blend from where the foot was released to the nominal swing path
+    if(pl.on||pl.skip){pl.on=0;pl.skip=0;pl.s0=pl.sa||0;pl.b0=pl.eb||0;pl.sa=pl.eb=0}const k=1-sst(0,1,g.v);ya+=(pl.s0||0)*k;eb+=(pl.b0||0)*k}
+   else if(!moving&&pl.on&&Math.abs(pl.sa)+Math.abs(pl.eb)>.3&&!c.pl.some(q=>q.skip)){pl.on=0;pl.skip=1;ya+=pl.sa;eb+=pl.eb;lift=.15}// stopped twisted: settle step
+   else if(pl.skip){// forced re-step: the residual yaw decays with a small lift; re-pins once the foot is home
+    ya+=pl.sa;eb+=pl.eb;lift=Math.max(lift,Math.min(.3,(Math.abs(pl.sa)+Math.abs(pl.eb))*.9));pl.sa*=.72;pl.eb*=.72;if(Math.abs(pl.sa)+Math.abs(pl.eb)<.03){pl.skip=0;pl.sa=pl.eb=0}}
+   r[i]=eul(0,ya,side*(-.25+lift));r[i+1]=eul(0,side*TGAIT.B0[n]+eb,side*(.35-lift*.6));c.gl.push(g)})}
+ if(c.st==='dead')for(let i=8;i<16;i++)r[i]=eul(0,0,(i%4<2?1:-1)*.8);return r}
+// world-space pin for leg n (upper bone u, lower l). A planar 2-bone solve in the horizontal plane: the elbow yaws
+// (about the upper bone's up axis) until the foot is as far from the shoulder as the pin, then the shoulder yaws (about
+// its parent's up axis) until the foot points at the pin; two rounds. ap/ab = yaw already applied this frame. Releases
+// (re-step) when the shoulder or elbow would turn too far or the reach can't be matched; returns false then.
+function crocPin(c,def,rot,n,u,l,s,sc,fk,ap,ab){const pl=c.pl[n],foot=()=>{fk();return boneW(def,l,crocFootLocal(l,s),sc)};let F=foot();
+ // a new pin is placed where the foot ends up this frame (after the height fit), i.e. on the second pass
+ if(!pl.on){pl.on=1;pl.x=null;pl.sa=pl.eb=0;return true}if(pl.x===null){if(ap!==null){pl.x=F[0];pl.z=F[2]}return true}
+ const S=def.WP[u],Rp=def.WR[def[u].p],ax=[Rp[1],Rp[4],Rp[7]],pj=v=>{const d=v[0]*ax[0]+v[1]*ax[1]+v[2]*ax[2];return[v[0]-ax[0]*d,v[1]-ax[1]*d,v[2]-ax[2]*d]},
+  hv=F=>pj([F[0]-S[0],F[1]-S[1],F[2]-S[2]]),t=pj([pl.x-S[0],F[1]-S[1],pl.z-S[2]]),lt=Math.hypot(...t);let sa=ap||0,eb=ab,e=0;
+ for(let it=0;it<2;it++){let v=hv(F),lv=Math.hypot(...v);e=lt-lv;
+  if(Math.abs(e)>.002*sc){const L0=rot[l]||R3I,pr=.08;rot[l]=r3m(rY(pr),L0);const k=(Math.hypot(...hv(foot()))-lv)/pr;let db=Math.abs(k)>.01*sc?cl(e/k,-.3,.3):0;
+   rot[l]=r3m(rY(db),L0);eb+=db;F=foot();v=hv(F);lv=Math.hypot(...v);e=lt-lv}
+  const cx=v[1]*t[2]-v[2]*t[1],cy=v[2]*t[0]-v[0]*t[2],cz=v[0]*t[1]-v[1]*t[0],al=Math.atan2(cx*ax[0]+cy*ax[1]+cz*ax[2],v[0]*t[0]+v[1]*t[1]+v[2]*t[2]);
+  if(Math.abs(al)>TGAIT.maxYaw){e=9;break}rot[u]=r3m(rY(al),rot[u]||R3I);sa+=al;if(it<1)F=foot()}
+ pl.sa=cl(sa,-TGAIT.maxA,TGAIT.maxA);pl.eb=cl(eb,-TGAIT.maxB,TGAIT.maxB);
+ if(Math.abs(sa)>TGAIT.maxA||Math.abs(eb)>TGAIT.maxB||Math.abs(e)>TGAIT.maxRad*sc){pl.on=0;pl.skip=1;TGAIT.rel++;return false}
+ return true}
 // ---- terrain fit for the crocodile (16-bone sprawl rig). The body pitches and rolls with the ground under its
 // shoulders/hips, the neck and the three tail segments each bend so the next joint keeps its rest height above the
 // ground (no head or tail sunk into a bank), and each leg swings its upper bone up/down (splay) so the foot keeps
@@ -62,7 +112,7 @@ function crocFit(c,rot,x,y,z,sc){if(c.gp===undefined){c.gp=0;c.gr=0}
  if(on){const e=.6*sc,w=.3*sc,hf=gnd(x+fx*e,z+fz*e),hb=gnd(x-fx*e,z-fz*e),hr=gnd(x+rx*w,z+rz*w),hl=gnd(x-rx*w,z-rz*w);
   tp=-cl(Math.atan2(hf-hb,2*e),-CFIK.maxP,CFIK.maxP);tr=cl(Math.atan2(hr-hl,2*w),-CFIK.maxR,CFIK.maxR)}
  const k=CFIK.k;c.gp+=(tp-c.gp)*k;c.gr+=(tr-c.gr)*k;if(Math.abs(c.gp)<1e-4&&!tp)c.gp=0;if(Math.abs(c.gr)<1e-4&&!tr)c.gr=0;
- const extra=(c.gp||c.gr)?r3m(rX(c.gp),rZ(c.gr)):null;if(!on){CFIK.last={p:c.gp,r:c.gr,on:0};return extra}
+ const extra=(c.gp||c.gr)?r3m(rX(c.gp),rZ(c.gr)):null;if(!on){if(c.pl)for(const pl of c.pl){pl.on=0;pl.skip=0;pl.sa=0;pl.s0=0}CFIK.last={p:c.gp,r:c.gr,on:0};return extra}
  // rest heights above the ground (flat ground, no pitch): joints sit at the root's height + their offset
  const y0=.24*sc,fk=()=>rigFK(def,rot,[x,y,z],c.yaw,sc,tmp,extra),bend=[],h0=[];
  // flat-ground foot heights for this pose (before any bending)
@@ -71,9 +121,14 @@ function crocFit(c,rot,x,y,z,sc){if(c.gp===undefined){c.gp=0;c.gr=0}
  for(const[i,j,dir]of[[1,2,1],[4,5,-1],[5,6,-1],[6,7,-1]]){fk();const J=WP[j],want=gnd(J[0],J[2])+y0+(i===1?.05*sc:0),dy=want-J[1],len=Math.hypot(...def[j].o)*sc;
   {const a=cl(Math.atan2(dy,len),-CFIK.maxB,CFIK.maxB);if(Math.abs(a)>1e-4){rot[i]=r3m(rX(-dir*a),rot[i]||R3I);bend.push(+a.toFixed(3))}}}
  // legs: splay the upper bone up/down (and counter-rotate the lower one) until the foot is at its flat height
- const legs=[];CFOOT.forEach(([u,l,s],n)=>{let d=0;for(let it=0;it<3;it++){fk();const F=boneW(def,l,crocFootLocal(l,s),sc),dy=gnd(F[0],F[2])+h0[n]-F[1];
+ const pin=TGAIT.lock&&c.gl&&c.pl;
+ if(pin)CFOOT.forEach(([u,l,s],n)=>{const g=c.gl[n],pl=c.pl[n];if(g.st&&!pl.skip)crocPin(c,def,rot,n,u,l,s,sc,fk,null,0)});
+ const legs=[0,0,0,0],hfit=(n,its)=>{const[u,l,s]=CFOOT[n];let d=legs[n];for(let it=0;it<its;it++){fk();const F=boneW(def,l,crocFootLocal(l,s),sc),dy=gnd(F[0],F[2])+h0[n]-F[1];
   const S=WP[u],reach=Math.max(.08*sc,Math.hypot(F[0]-S[0],F[2]-S[2])),a=cl(s*Math.atan2(dy,reach),-CFIK.maxL-d,CFIK.maxL-d);if(Math.abs(a)<1e-4)break;d+=a;
-  rot[u]=r3m(rot[u]||R3I,rZ(a));rot[l]=r3m(rZ(-a),rot[l]||R3I)}legs.push(+d.toFixed(3))});
+  rot[u]=r3m(rot[u]||R3I,rZ(a));rot[l]=r3m(rZ(-a),rot[l]||R3I)}legs[n]=+d.toFixed(3)};
+ for(let n=0;n<4;n++)hfit(n,3);
+ // the splay swings the foot about the shoulder too: one more pin pass + height pass keeps the planted feet on their spots
+ if(pin)CFOOT.forEach(([u,l,s],n)=>{const pl=c.pl[n];if(pl.on&&crocPin(c,def,rot,n,u,l,s,sc,fk,pl.sa,pl.eb)&&pl.x!==null)hfit(n,2)});
  CFIK.last={p:c.gp,r:c.gr,bend,legs,on:1};return extra}
 // ===== directional hit reaction (CREACT): the crocodile recoils along the push instead of a silent 0.35 s pause =====
 // c.hurt stores the push direction in the croc's own frame (hrF: +forward, hrS: +right) and a strength; the draw adds a

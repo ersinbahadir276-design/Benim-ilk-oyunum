@@ -17,9 +17,10 @@ module.exports = async ({ page, shot, G, log }) => {
   // place crocodile 0 at (x,z) facing yaw, draw it a number of frames; return foot / head / tail heights above ground
   const meas = (x, z, yaw, on, spd = 0) => G(([x, z, yaw, on, spd]) => {
     const g = __G, c = g.CROCS[0]; g.CFIK.on = on;
-    Object.assign(c, { x, z, y: g.crocY(x, z), yaw, st: spd ? 'drift' : 'idle', spd, dead: 0, jaw: 0, hyaw: 0, gp: undefined, gr: undefined });
+    Object.assign(c, { x, z, y: g.crocY(x, z), yaw, st: spd ? 'drift' : 'idle', spd, dead: 0, jaw: 0, hyaw: 0, gp: undefined, gr: undefined, pl: undefined });
     g.P.x = x + 4; g.P.z = z + 4; let nan = false;
-    for (let f = 0; f < 30; f++) { if (spd) c.ph += .15; g.drawCrocs(f / 30); }
+    // 60 frames: the body pitch converges and, standing still, the planted feet take their settle steps (TGAIT)
+    for (let f = 0; f < 60; f++) { if (spd) c.ph += .15; g.drawCrocs(f / 30); }
     const d = c.R.def, sc = c.sc, h = (p) => { if (p.some((v) => !isFinite(v))) nan = true; return +(p[1] - g.crocY(p[0], p[2])).toFixed(3); };
     const feet = [[9, 1], [11, -1], [13, 1], [15, -1]].map(([l, s]) => h(g.boneW(d, l, g.crocFootLocal(l, s), sc)));
     const joints = [2, 5, 6, 7].map((i) => h(d.WP[i]));
