@@ -1031,6 +1031,52 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
   SK.R[f]=r3m(r3t(SK.GR[Lo]),r3m(fromTo([0,1,0],tn),Gf0));skUpdate();
   L.err=SK.GP[f][1]-T[1]}
  FIK.dbg=legs}
+// ---- 33-cape.js
+// ===================== Kael's cape: secondary motion on the three cape bones =====================
+// The sculpted cape (tools/sculpt/models/hero.mjs) is skinned to CapeA/B/C, but nothing ever rotated those bones,
+// so the cloth hung like a board glued to the back. Each bone is now a damped spring (pitch back/forward + a shared
+// sideways swing) driven by the body's measured velocity, acceleration, fall speed, side-step and turn rate.
+// Collision: no segment may swing forward of where the torso/hips carry it, nor into the thighs, knees, shins or heels.
+// Runs after applyPose + footIK (step() in 60-game.js) and in story frames (dt=0: re-applies the last state).
+// Ported from the stale routine branch -axnkbd (run "Kahraman: hareketli pelerin") onto the main line.
+// CAPE.on=false: old rigid cape.
+const CAPE={on:true,init:false,th:[0,0,0],om:[0,0,0],ps:0,pw:0,px:0,pz:0,pyaw:0,vf:0,vs:0,af:0,yr:0,clear:[0,0,0]};
+function vlerp(a,b,t){return[lp(a[0],b[0],t),lp(a[1],b[1],t),lp(a[2],b[2],t)]}
+function capeReset(){CAPE.init=false}
+function capeSim(dt){const H=HB;if(!H||H.capeA===undefined||!CAPE.on)return;const B=PLD.bones,ids=[H.capeA,H.capeB,H.capeC];
+ const ends=[B[H.capeB].r,B[H.capeC].r,[0,.5,B[H.capeC].r[2]-.03]];   // the hem sits at y≈0.5 under CapeC
+ const restDir=ids.map((b,i)=>vnorm(vsub(ends[i],B[b].r))),len=ids.map((b,i)=>Math.hypot(...vsub(ends[i],B[b].r)));
+ const h=dt>0?Math.min(dt,1/30):0;
+ // body motion in the model frame (measured from position, so lunges, knock-backs and dodges count too)
+ if(h>0){let vx=(P.x-CAPE.px)/h,vz=(P.z-CAPE.pz)/h;if(Math.hypot(vx,vz)>14||!CAPE.init){vx=0;vz=0}   // teleport / first frame
+  const cy=Math.cos(P.yaw),sy=Math.sin(P.yaw),vf=vx*sy+vz*cy,vs=vx*cy-vz*sy,kk=Math.min(1,h*10);
+  CAPE.af=lp(CAPE.af,cl((vf-CAPE.vf)/h,-30,30),kk);CAPE.vf=lp(CAPE.vf,vf,kk);CAPE.vs=lp(CAPE.vs,vs,kk);
+  CAPE.yr=lp(CAPE.yr,CAPE.init?cl(angd(P.yaw,CAPE.pyaw)/h,-12,12):0,kk);
+  CAPE.px=P.x;CAPE.pz=P.z;CAPE.pyaw=P.yaw}
+ const t=GT.time,run=cl(CAPE.vf/6.6,0,1),fall=P.air?cl(-(P.vy||0)*.07,0,.7):0;
+ // target pitch (rad, + = hem swings back/up): speed drag, acceleration kick, updraft when falling, slow idle breathing
+ const base=.05+Math.atan(.1*Math.max(0,CAPE.vf))+cl(CAPE.af*.012,-.08,.2)+fall+.025*Math.sin(t*1.3);
+ const tgt=[base,base*.9+.05*run*Math.sin(t*9.5),base*.8+.09*run*Math.sin(t*9.5+1.4)];   // lower segments ripple when running
+ const psiT=cl(-.06*CAPE.vs+.07*CAPE.yr,-.45,.45);                                         // sideways swing
+ const kS=[70,50,38],cD=[10,8,6.5];
+ if(!CAPE.init){CAPE.th=tgt.slice();CAPE.om=[0,0,0];CAPE.ps=psiT;CAPE.pw=0;CAPE.px=P.x;CAPE.pz=P.z;CAPE.pyaw=P.yaw;CAPE.init=true}
+ if(h>0){for(let i=0;i<3;i++){CAPE.om[i]+=(kS[i]*(tgt[i]-CAPE.th[i])-cD[i]*CAPE.om[i])*h;CAPE.th[i]+=CAPE.om[i]*h}
+  CAPE.pw+=(40*(psiT-CAPE.ps)-8*CAPE.pw)*h;CAPE.ps+=CAPE.pw*h}
+ const thOf=d=>Math.atan2(-d[2],-d[1]);
+ // obstacles [point, radius]: thighs, knees, shins and heels, tested against each cape segment in the y/z plane
+ const legs=[];for(const S of['left','right']){const u=SK.GP[H[S+'UpperLeg']],k=SK.GP[H[S+'LowerLeg']],f=SK.GP[H[S+'Foot']];
+  legs.push([vlerp(u,k,.5),.1],[k,.085],[vlerp(k,f,.5),.07],[f,.07])}
+ for(let i=0;i<3;i++){const b=ids[i],Gp=SK.GR[SK.par[b]],O=SK.GP[b];
+  // never inside the body: not forward of where the torso (A) or the hips (B, C) carry the cloth
+  const carrier=i===0?Gp:SK.GR[H.hips],minBody=thOf(r3v(carrier,restDir[i]))-.03;let need=minBody;
+  for(const[p,r]of legs){const dy=p[1]-O[1],dz=p[2]-O[2],dist=Math.hypot(dy,dz);if(dy>-.02||dist>len[i]+r||Math.abs(p[0]-O[0])>.34)continue;
+   need=Math.max(need,Math.atan2(-dz,-dy)+Math.asin(Math.min(1,r/Math.max(dist,r))))}
+  if(i>0)need=Math.max(need,CAPE.th[i-1]-.35);              // no sharp fold back toward the body
+  CAPE.clear[i]=need;if(CAPE.th[i]<need){CAPE.th[i]=need;if(CAPE.om[i]<0)CAPE.om[i]=0}
+  if(i>0&&CAPE.th[i]>CAPE.th[i-1]+1.1){CAPE.th[i]=CAPE.th[i-1]+1.1;if(CAPE.om[i]>0)CAPE.om[i]=0}
+  CAPE.th[i]=cl(CAPE.th[i],-.3,1.75);
+  const th=CAPE.th[i],ps=CAPE.ps*(1+i*.25),d=vnorm([Math.sin(ps),-Math.cos(th)*Math.cos(ps),-Math.sin(th)*Math.cos(ps)]),c=r3v(Gp,restDir[i]);
+  SK.R[b]=r3m(r3t(Gp),r3m(fromTo(c,d),Gp));skUpdate()}}
 // ---- 40-wolves.js
 // ===================== wolves: model, perception, behaviour =====================
 const WG={},wolves=[],wslots=[],WSLOTS=9,W_UP=.32,W_LO=.3;
@@ -2879,7 +2925,7 @@ function chooseFate(free){SYS.veyraFate=free?'freed':'killed';const V=VEYRA;if(f
 // panels render at a fixed size (same framing in portrait and landscape); eye/at heights are above the ground unless abs
 function shot(st,h){const rel=(p)=>st.abs?p:[p[0],p[1]+hAt(p[0],p[2]),p[2]],eye=rel(st.eye),at=rel(st.at),fov=(st.fov||50)*PI/180,CW=cv.width,CH=cv.height;cv.width=720;cv.height=Math.round(720*(h||.7));const save={x:P.x,z:P.z,y:P.y,yaw:P.yaw,ps:P.ps,rag:Object.assign({},P.rag),lift:P.lift};
  try{if(st.hero){P.x=st.hero.x;P.z=st.hero.z;P.y=hAt(P.x,P.z);P.yaw=st.hero.yaw;P.ps=Object.assign({},POSE0,st.hero.pose||{});P.rag.ang=st.hero.lie||0;P.rag.fx=0;P.rag.fz=-1}
-  applyPose(P.ps);PM=playerMatrix(0);if(st.hero&&st.hero.lie)PM[13]+=.12;for(const o of pObjs){o.M=PM;o.flash=0;o.vis=!st.noHero}heroLod(eye,[PM[12],PM[13],PM[14]]);
+  applyPose(P.ps);capeSim(0);PM=playerMatrix(0);if(st.hero&&st.hero.lie)PM[13]+=.12;for(const o of pObjs){o.M=PM;o.flash=0;o.vis=!st.noHero}heroLod(eye,[PM[12],PM[13],PM[14]]);
   if(st.setup)st.setup();streamForest(at[0],at[2],99);
   const L=mlook(eye,at,[0,1,0]),VP=mmul(mpersp(fov,cv.width/cv.height,.25,620),L.m),env=Object.assign({fogC:[.6,.72,.85],sun:[1,1,1],fog:[60,300],focus:at},st.env||{}),light=vnorm(vadd(vadd(vmul(L.r,-.45),vmul(L.u,.62)),vmul(L.f,-.62)));
   skinAll();drawWolves(P,GT.time);drawGobs(GT.time);drawNpcs(GT.time);drawCrocs(GT.time);drawDragon();drawVeyra(GT.time);drawKing();drawAll(VP,eye,light,GT.time,env);
@@ -3072,7 +3118,7 @@ function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);
   updateLoot(dt);updateChests(dt);updatePosture(dt);updateRage(dt);updateLock(dt);updateBosses(dt);updateVeyra(dt);updateStory(dt);foeTicks(dt);updateBag(GT.time);updateSeals(GT.time);updateRings(dt);updateArrows(dt);checkStances();if(P.counterT>0)P.counterT-=dt;
   const lv=regionLevel(P.x,P.z);if(lv!==GT.lastLv){if(lv>SYS.lv+3)note('[!] Tehlikeli bölge: düşmanlar Sv.'+lv+' (sen Sv.'+SYS.lv+')','red');GT.lastLv=lv}
   const z=zoneAt(P.x,P.z);if(z!==lastZone){if(lastZone)note('Bölge: '+ZNAME[z]);lastZone=z}}
- poseTarget();applyPose(P.ps);PM=playerMatrix(dt);footIK(PM,dt);
+ poseTarget();applyPose(P.ps);PM=playerMatrix(dt);footIK(PM,dt);capeSim(dt);
  if(P.pinBy){const w=P.pinBy,b=mpt(PM,SK.GP[w.part.bone]),ty=Math.atan2(b[0]-w.x,b[2]-w.z);w.yaw+=angd(ty,w.yaw)*.25;const gx=b[0]-Math.sin(w.yaw)*.95*w.sc,gz=b[2]-Math.cos(w.yaw)*.95*w.sc;w.x=lp(w.x,gx,.25);w.z=lp(w.z,gz,.25);w.y=hAt(w.x,w.z)}
  queueTelegraphs()}
 // enemies' visible tells on the ground
@@ -3164,7 +3210,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={CAPE,capeSim,capeReset,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

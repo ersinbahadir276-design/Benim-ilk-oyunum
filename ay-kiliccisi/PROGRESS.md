@@ -140,6 +140,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 
 - [x] Tur 15 (zamanlanmış): yönlü vuruş tepkileri ana hatta — kahraman (öndense Hit_Chest klibi, yandan/arkadan prosedürel sarsılma + klip üstüne eklemeli irkilme), goblin, iskelet, kurt (WREACT), timsah (CREACT). Testler: s-hitreact 12, s-wolfreact 11, s-crocreact 13.
 
+- [x] Tur 19 (zamanlanmış): Kael'in pelerini artık hareket ediyor (`src/33-cape.js`). Heykel pelerini CapeA/B/C kemiklerine bağlıydı ama hiçbir kod bu kemikleri döndürmüyordu. Her kemik sönümlü yay: hız, ivme, düşüş, yan adım, dönüş; gövde/kalça/uyluk/diz/baldır/topuğa çarpışma sınırı. Eski `-axnkbd` dalından ana hatta taşındı (o dalın ayak IK'sı burada zaten var). `CAPE.on=false` eski katı pelerin. Test `s-cape.js` 11/11.
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.

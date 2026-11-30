@@ -7,11 +7,13 @@ Detailed design notes, the roadmap and the per-session game log are in `ay-kilic
 Build: `cd ay-kiliccisi && python3 tools/build.py && cp dist/ay-kiliccisi.html ../index.html`
 Tests: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/<scenario>.js`
 (s-hero = look-dev shots incl. pauldron + grip close-up, s-herolod 11, s-mech 47, s-loop 71, s-stance 11, s-assn 5, s-anim 50, s-footik 9, s-stride 9, s-turnlock 11, s-rigfik 14, s-npcstride 17,
-s-npclock 21, s-hitreact 12, s-wolfreact 11, s-crocreact 13, s-dragonreact 13, s-veyrareact 10, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-crocstride 13, s-dragonstride 12, s-dragonik 12, s-undead 16, s-ui 7, s-perf)
+s-npclock 21, s-hitreact 12, s-wolfreact 11, s-crocreact 13, s-dragonreact 13, s-veyrareact 10, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-crocstride 13, s-dragonstride 12, s-dragonik 12, s-undead 16, s-cape 11, s-ui 7, s-perf)
 
 > **Branch warning — still the biggest problem.** Every run gets its own `ccr-70a30f22-*` branch, nothing has been merged into
 > `main` since PR #3, and most runs restart from `main` (≈160 branches; the armor pass alone was redone ~20 times).
-> **Run 18 fast-forwarded `-s2esfx` (run 17) into `ccr-70a30f22-9uzk6c`.** Start the next run from `-9uzk6c`.
+> **Run 19 fast-forwarded `-9uzk6c` (run 18) into `ccr-70a30f22-17wflg`.** Start the next run from `-17wflg`.
+> `-axnkbd` (22:32, a restart from `main`: hero cape springs + hero foot IK) was not merged as a branch; its cape code was ported here (foot IK already existed).
+> **Run 18 fast-forwarded `-s2esfx` (run 17) into `ccr-70a30f22-9uzk6c`.**
 > Two stale line-A restarts from today (`-ei08mu`, `-wjlewh`: NPC stride gait again) were left out; that work is already here.
 > **Run 17 fast-forwarded `-xt7rsa` (run 16) into `ccr-70a30f22-s2esfx`.**
 > **Run 16 fast-forwarded `-khyde0` (run 15) into `ccr-70a30f22-xt7rsa`.**
