@@ -5,6 +5,7 @@ Teslim edilen oyun: `dist/ay-kiliccisi.html` (tek HTML). Kaynak: `src/` + `data/
 Testler (Playwright + yazılımsal WebGL): `NODE_PATH=$(npm root -g) node test/harness.js test/<senaryo>.js`
 - `s-mech.js` → aşama 1 mekanikleri (47 test, `mech-tests.js`)
 - `s-loop.js` → aşama 2 oynanış döngüsü (71 test, `loop-tests.js`)
+- `s-anim.js` → kahraman animasyon katmanı (ayak IK, yürüyüş, yatma, bekleme; 9 test)
 - `s-ui.js`, `s-save.js`, `s-portrait.js`, `s-perf.js` → dokunmatik, kayıt, dikey ekran, performans
 - `s-p2shots.js`, `s-p2portrait.js` → ekran görüntüleri (`test/out/`)
 Hikâye ve karakterler: `SENARYO.md`. Yayın: claude.ai artifact XSyZ8dWNspYrNFxSMeMqp4 (aynı adrese güncellenir).
@@ -130,6 +131,7 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - Oturum 2: tasarım belgesi, PROGRESS.md, SENARYO.md; Kara Zırh kahramanı; ganimet, sunak, sandık, duruş/İNFAZ,
   öfke, yetenekler, hedef kilidi, bölge seviyeleri, bosslar, Veyra, hikâye modülleri yazıldı.
 - Oturum 4: kullanıcı modelleri çok kötü buldu → SDF heykel hattı; kahraman, 8 insan, goblinler, kurt, Veyra, timsah, Şeytan Kral, kılıç yeniden yapıldı; yeni ışık.
+- Oturum 8 (zamanlanmış görev, 2026-11-30): 32-anim.js — kahraman animasyon katmanı: arazi ayak IK'sı (iki kemik, eğime dönen taban, leğen iner), yürüyüş ayrıntısı (leğen dönmesi/düşmesi, parmak ucu itme, topuk vuruşu, sabit baş), dönüşe/ivmeye yatma, beklemede ağırlık aktarımı + nefes + bakınma. Test s-anim.js 9/9.
 - Oturum 3: hepsi birleştirildi ve test edildi. Yeni düğmeler (İKSİR, YETENEK, HEDEF, ÖFKE) + yatay/dikey yerleşim,
   öfke çubuğu, boss adı + duruş çubuğu, hızlı yolculuk, manhwa görünümü (sabit oranlı paneller, sıra kuyruğu),
   görev pusulası, yeni sesler. Düzeltilenler: açılış sırası (Veyra/hikâye), kese ve mühür toplama artık oyun
