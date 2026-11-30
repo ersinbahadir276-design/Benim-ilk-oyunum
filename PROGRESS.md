@@ -7,10 +7,11 @@ Detailed design notes, the roadmap and the per-session game log are in `ay-kilic
 Build: `cd ay-kiliccisi && python3 tools/build.py && cp dist/ay-kiliccisi.html ../index.html`
 Tests: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/<scenario>.js`
 (s-hero = look-dev shots incl. pauldron + grip close-up, s-herolod 11, s-mech 47, s-loop 71, s-stance 11, s-assn 5, s-anim 50, s-footik 9, s-stride 9, s-turnlock 11, s-rigfik 14, s-npcstride 17,
-s-npclock 21, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-dragonik 12, s-undead 16, s-ui 7, s-perf)
+s-npclock 21, s-hitreact 12, s-wolfreact 11, s-crocreact 13, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-dragonik 12, s-undead 16, s-ui 7, s-perf)
 
 > **Branch warning — still the biggest problem.** Every run gets its own `ccr-70a30f22-*` branch, nothing has been merged into
 > `main` since PR #3, and most runs restart from `main` (≈160 branches; the armor pass alone was redone ~20 times).
+> **Run 15 fast-forwarded `-ina96r` (run 14) into `ccr-70a30f22-khyde0`.** Start the next run from `-khyde0`.
 > **Run 14 fast-forwarded `-bhs3pc` (run 13) into `ccr-70a30f22-ina96r`.** `-22f3e5` (a stale line-A run, NPC stride gait) was left out:
 > the same work is already here from `-1gmszg`.
 > **Run 12 continued on `-ygwg42`'s line (fast-forward) into `ccr-70a30f22-tfmuxi`** and folded two armor branches into it.
@@ -26,7 +27,7 @@ _None of the seven routine features is finished yet._
 | # | Feature | Status | What's still open |
 |---|---|---|---|
 | 1 | High-quality male protagonist | **Nearly done. Everything is built; it waits only on the user's sign-off on the look.** Kael is a sculpted SDF model (~21k tris, 58 bones, PBR material channels, cape bones, greatsword). Runs 12–13 redesigned the armour: helm with glowing eye slits, V-taper breastplate, crest, tabard, fur mantle, rerebraces, vambraces, cuisses, articulated gauntlet fingers, layered pauldrons. **Run 14 added a 7.9k-triangle LOD (`heroLod`), used past 14 m and on quality tiers 2–3. Only the drawn mesh is CPU-skinned.** | User sign-off on the look. Knuckle bosses and talons are mostly lost to decimation at the 21k budget. |
-| 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. No stride lock for croc and dragon. Directional hit reactions exist only on unmerged branches (`-em2gpp`, `-jmfw5r`). Sword tip can graze the ground in clip B/C/sprint attack. |
+| 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. **Directional hit reactions (run 15): hero, goblins, skeletons, wolves, crocodiles.** | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. No stride lock for croc and dragon.No directional hit reaction yet for NPCs, Veyra, bosses or the dragon. Sword tip can graze the ground in clip B/C/sprint attack. |
 | 3 | Integration of submitted GLB models | **In progress.** Dragon (own clips), elf body (queen), hair GLB, Quaternius clip GLBs (`hero_anims1/2.glb`), skeleton proportions from berserk_armor/kawaiope/aldrich. | gwyndolin (Snake Priestess) unused; `fox.glb` only in `yaban.html`. NC/ND files can't be used. |
 | 4 | Multiple animals and creatures | **In progress.** Wolves, goblins (melee/archer/chief), crocodile, dragon, Veyra, skeleton warriors + archers. | Spider, golem, wraith; deer/birds; White Wolf; port species from `yaban.html`. |
 | 5 | Creature taming and AI | **Partial.** Vision cones, group alerts, hearing, utility-AI companion (Veyra), wolf feeding. | Real taming in Ay Kılıççısı (only in `yaban.html`); pet upgrade tree. |
@@ -34,6 +35,30 @@ _None of the seven routine features is finished yet._
 | 7 | Android performance and mobile controls | **Partial.** PlayStation-style touch layout, landscape/portrait, outlines culled past 30 m, auto quality step-down, perf test. | No real-device test, no graphics menu, no HUD editor, no LOD (a quality-preset branch `-fxpjiv` exists, unmerged). |
 
 ## Run log
+
+### Run 15 — 2026-11-30 — directional hit reactions on the live line (feature 2)
+- **Repo review:** clean tree. This run's branch (`-khyde0`) was cut from `main` again; fast-forwarded it to the newest line
+  `-ina96r` (run 14, 15:31 UTC). No newer routine branch. No open issues; PRs #4/#5 are still open and superseded.
+- **Why feature 2:** feature 1 waits only on the user's sign-off on the look. Run 14's list put porting the directional hit
+  reactions next. They existed only on the stale branches `-em2gpp`/`-jmfw5r` (2026-11-23), cut before the motion-clip layer.
+- **Ported as-is (applied cleanly):** wolves (`WREACT`: front hit → rears up; from behind → rump shoved; side → rolls and
+  slides, head and tail swing), crocodiles (`CREACT`: head thrown up / tail lifted / C-bend), goblins and skeletons (`gobHurtPose`).
+- **Hero, reworked for the clip layer** (`src/55-player.js`, `src/30-player-model.js`):
+  - On the live line every hit played the Hit_Chest clip, which always recoils backwards, even for a hit from behind.
+  - `hitReact` stores the push in the hero's frame. In `hurt` the Hit_Chest clip weight is now `sst(.55,.9,-f)`: full for a hit
+    from the front, fading to 0 from the side or behind. The rest is a procedural recoil toward the push: torso bend/twist,
+    hip roll (`pelZ`, new), a stagger step with the leg on the push side, and arms lagging.
+  - When a hit doesn't interrupt (berserk, `knock:'none'`, mid-attack), an additive flinch (`fX/fY/fZ`) is applied *after* the clip
+    layer in `applyPose`. A procedural offset alone would have been overwritten by the clips that own the torso.
+  - `HREACT.on=0` restores the old behaviour.
+- **Tests:** ported `s-hitreact` (11) + one new check (flinch during a clip-driven sword swing: head +5.2 cm toward the push, clip
+  weight 1.00, attack continues) = **12/12**. Ported `s-wolfreact` 11/11 and `s-crocreact` 13/13.
+  - Hero head travel along the push: front 15.2 cm, behind 25.9 cm (the old code moved −3.3 cm, i.e. the wrong way), left 8.6, right 9.3 cm.
+  - Feet stay on the ground; no NaN.
+- **Regressions:** `s-mech` 47/47, `s-anim` 50/50, `s-stance` 11/11, `s-wolfik` 11/11, `s-wolfstride` 10/10, `s-crocik` 14/14,
+  `s-undead` 16/16, `s-footik` 9/9, `s-perf` OK (village draw prep 1.69 ms). `s-loop` 70/71 with 8 suites running in parallel
+  (Gölge Adımı dash = 0 m, the known load flake from run 2), then 71/71 run alone.
+- Checked by eye: one screenshot of a hit from the left (Kael leans and steps away from the hit). Not watched in motion.
 
 ### Run 14 — 2026-11-30 — hero distance / low-quality LOD (feature 1)
 - **Repo review:** clean tree. This run's branch (`-ina96r`) was cut from `main` again. Fast-forwarded it to the newest main line
@@ -198,11 +223,11 @@ _None of the seven routine features is finished yet._
 - Not done: watched in motion by eye; crouch-walk (its contact is mostly double support) keeps the old cadence.
 
 ## Next priorities
-1. **Housekeeping (needs the user):** merge `ccr-70a30f22-ina96r` (this run; contains runs 1–14) into `main`, so runs stop
+1. **Housekeeping (needs the user):** merge `ccr-70a30f22-khyde0` (run 15; contains runs 1–15) into `main`, so runs stop
    restarting from old code. Close PRs #4/#5, which this branch supersedes.
 2. **Protagonist (needs the user):** sign-off on Kael's look. After that, mark feature 1 complete. Don't redo the armour on another branch.
 3. Fix or de-flake the `s-ui` touch tests (hold ATTACK, JUMP). They fail on the base build too, so the cause is wall-clock timing.
-4. Animations: port the directional hit reactions (unmerged `-em2gpp`/`-jmfw5r`) onto this line; stride lock for the croc and the dragon.
+4. Animations: stride lock for the croc and the dragon; hit reactions for NPC rigs/Veyra/bosses/dragon; clip-based heavy attack and side/back dodges.
 5. GLB: Snake Priestess boss on the gwyndolin skeleton. Creatures: spider, golem.
 6. Android: the quality-preset branch `-fxpjiv` (graphics menu) could now pick the hero LOD tier explicitly.
 

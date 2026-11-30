@@ -137,6 +137,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 
 - [x] Oturum 14 (zamanlanmış): kahraman için LOD — aynı heykel 7,9k üçgen (`tools/sculpt/models/heroLod.mjs`); 14 m ötesinde veya kalite kademesi ≥ 2 iken çizilir, yalnızca çizilen ağ CPU'da derilenir (`HLOD`, `heroLod` 31-hero.js). Test `s-herolod.js` 11/11.
 
+- [x] Tur 15 (zamanlanmış): yönlü vuruş tepkileri ana hatta — kahraman (öndense Hit_Chest klibi, yandan/arkadan prosedürel sarsılma + klip üstüne eklemeli irkilme), goblin, iskelet, kurt (WREACT), timsah (CREACT). Testler: s-hitreact 12, s-wolfreact 11, s-crocreact 13.
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.
