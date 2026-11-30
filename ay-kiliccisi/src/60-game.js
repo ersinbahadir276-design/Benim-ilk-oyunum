@@ -83,6 +83,9 @@ function interact(){const v=tdTarget(1.9);if(v&&!isWolf(v)){if(v.big){note('Büy
  if(wolves.filter(w=>w.tame).length>=5){note('En fazla 5 yoldaşın olabilir');return}
  SYS.meat--;b.trust=Math.min(100,b.trust+34);b.calm=9;b.aware=0;b.st='idle';b.t=0;
  if(b.trust>=100){b.tame=true;b.hp=b.max=Math.round(b.max*.75);SYS.tamed++;note('[Sistem] Kurt evcilleşti! Yoldaş gücü %75.','gold');addXP(40,P)}else note('Kurt eti kabul etti. Güven %'+b.trust);save(P)}
+// terrain leg IK only while standing upright on solid ground (not airborne, rolling, lying, wading or in a takedown)
+const IK_STATES=new Set(['move','land','attack','charge','heavy','runatk','block','parry','gbreak','exec','assn','shoot','drink','skill','hurt']);
+function legIKOn(){return!P.air&&IK_STATES.has(P.st)&&!(P.st==='skill'&&P.air)&&P.rag.ang<.05&&!P.pinBy&&P.y<=hAt(P.x,P.z)+.02&&QUAL.legIK!==0}
 // ---------- one simulation step
 let lastZone='';
 function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);
@@ -92,7 +95,7 @@ function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);
   updateLoot(dt);updateChests(dt);updatePosture(dt);updateRage(dt);updateLock(dt);updateBosses(dt);updateVeyra(dt);updateStory(dt);foeTicks(dt);updateBag(GT.time);updateSeals(GT.time);updateRings(dt);updateArrows(dt);checkStances();if(P.counterT>0)P.counterT-=dt;
   const lv=regionLevel(P.x,P.z);if(lv!==GT.lastLv){if(lv>SYS.lv+3)note('[!] Tehlikeli bölge: düşmanlar Sv.'+lv+' (sen Sv.'+SYS.lv+')','red');GT.lastLv=lv}
   const z=zoneAt(P.x,P.z);if(z!==lastZone){if(lastZone)note('Bölge: '+ZNAME[z]);lastZone=z}}
- poseTarget();applyPose(P.ps);PM=playerMatrix(dt);
+ poseTarget();applyPose(P.ps,{x:P.x,y:P.y,z:P.z,yaw:P.yaw,dt,on:legIKOn()});PM=playerMatrix(dt);
  if(P.pinBy){const w=P.pinBy,b=mpt(PM,SK.GP[w.part.bone]),ty=Math.atan2(b[0]-w.x,b[2]-w.z);w.yaw+=angd(ty,w.yaw)*.25;const gx=b[0]-Math.sin(w.yaw)*.95*w.sc,gz=b[2]-Math.cos(w.yaw)*.95*w.sc;w.x=lp(w.x,gx,.25);w.z=lp(w.z,gz,.25);w.y=hAt(w.x,w.z)}
  queueTelegraphs()}
 // enemies' visible tells on the ground

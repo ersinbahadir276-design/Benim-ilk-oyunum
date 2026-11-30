@@ -671,20 +671,38 @@ function buildPlayer(TX){PLD=heroBuild();skInit();
  heroMesh(TX)}
 // ---------- pose application (procedural joint angles) + optional arm IK targets
 const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0};
-function applyPose(q){const R=SK.R,H=HB;
+function applyPose(q,ik){const R=SK.R,H=HB;
  R[H.hips]=rX(q.pel);R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
  R[H.leftUpperLeg]=r3m(rX(q.LthX),rZ(q.LthZ));R[H.rightUpperLeg]=r3m(rX(q.RthX),rZ(q.RthZ));R[H.leftLowerLeg]=rX(q.Lkn);R[H.rightLowerLeg]=rX(q.Rkn);
- R[H.leftFoot]=rX(cl(-(q.pel+q.LthX+q.Lkn),-.9,.9));R[H.rightFoot]=rX(cl(-(q.pel+q.RthX+q.Rkn),-.9,.9));
+ let LthX=q.LthX,Lkn=q.Lkn,RthX=q.RthX,Rkn=q.Rkn,fL=0,fR=0,drop=0;
+ if(ik){const r=legIK(q,ik);if(r){({LthX,Lkn,RthX,Rkn,fL,fR,drop}=r);R[H.leftUpperLeg]=r3m(rX(LthX),rZ(q.LthZ));R[H.rightUpperLeg]=r3m(rX(RthX),rZ(q.RthZ));R[H.leftLowerLeg]=rX(Lkn);R[H.rightLowerLeg]=rX(Rkn)}}
+ R[H.leftFoot]=rX(cl(-(q.pel+LthX+Lkn)+fL,-.9,.9));R[H.rightFoot]=rX(cl(-(q.pel+RthX+Rkn)+fR,-.9,.9));
  R[H.leftUpperArm]=r3m(rY(q.LaY),r3m(rX(q.LaX),rZ(-q.LaZ)));R[H.leftLowerArm]=rY(-q.Lel);R[H.leftHand]=r3m(rX(q.LwX),rY(q.LwY));
  R[H.rightUpperArm]=r3m(rY(q.RaY),r3m(rX(q.RaX),rZ(q.RaZ)));R[H.rightLowerArm]=rY(q.Rel);R[H.rightHand]=r3m(rX(q.RwX),r3m(rY(q.RwY),rZ(q.RwZ)));
  const e=(th,kn)=>SK.L1*Math.cos(q.pel+th)+SK.L2*Math.cos(q.pel+th+kn);
- SK.root=[0,-(SK.L1+SK.L2-Math.max(e(q.LthX,q.Lkn),e(q.RthX,q.Rkn)))+q.hipY,0];skUpdate();
+ SK.root=[0,-(SK.L1+SK.L2-Math.max(e(q.LthX,q.Lkn),e(q.RthX,q.Rkn)))+q.hipY+drop,0];skUpdate();
  // reverse grip (blade tip down, both hands): right hand to a point in front of the chest, blade axis turned straight down
  if(q.rev>.02){const h=lp(1.02,.82,cl(q.revDn||0,0,1));armIK('right',[-.02,h,.27],[-.6,.2,-.5],[0,-1,0],q.rev)}
  // left hand joins the grip (two-handed swings, charged heavy attack, guard, reverse grip)
  if(q.two>.02||q.rev>.02){const rh=HB.rightHand,g=SK.GR[rh],gp=vadd(SK.GP[rh],r3v(g,vsub(SK.gripRest,PLD.bones[rh].r))),ax=r3v(g,SK.gripAx),t=vsub(gp,vmul(ax,.085));armIK('left',t,[.6,.1,-.5],null,Math.max(q.two,q.rev))}
  // choke hold: both forearms around a neck in front of the chest
  if(q.choke>.02){const h=q.chokeH||.84;armIK('right',[.04,h,.3],[-.7,-.1,-.4],null,q.choke);armIK('left',[-.03,h+.04,.33],[.7,-.1,-.4],null,q.choke)}}
+// ---------- terrain leg IK: feet stand on the real slope instead of the flat plane under the hips.
+// Sagittal two-bone solve per leg (rX(a) sends the down vector to (0,-cos a,-sin a); +z is forward):
+// the hips drop to reach the lower foot, each foot rises by its own ground offset, knee and thigh are re-solved
+// from the law of cosines, and the sole pitches to the slope. ik={x,y,z,yaw,dt,on}; ground offsets are smoothed.
+const LIK={gL:0,gR:0,drop:0,w:0};
+function legIK(q,ik){const H=HB,B=PLD.bones,L1=SK.L1,L2=SK.L2,k=Math.min(1,(ik.dt||0)*14);
+ LIK.w+=((ik.on?1:0)-LIK.w)*(ik.dt>0?Math.min(1,ik.dt*8):1);if(LIK.w<.002){LIK.gL=LIK.gR=LIK.drop=0;return null}
+ const sy=Math.sin(ik.yaw),cy=Math.cos(ik.yaw),fk=(th,kn)=>{const a=q.pel+th,b=a+kn;return[-L1*Math.cos(a)-L2*Math.cos(b),-L1*Math.sin(a)-L2*Math.sin(b)]};
+ const hipZ=B[H.leftUpperLeg].r[2],leg=(S,th,kn)=>{const x=B[H[S+'Foot']].r[0]+Math.sin(S==='left'?q.LthZ:q.RthZ)*(L1+L2)*.5,z=hipZ+fk(th,kn)[1],wx=ik.x+cy*x+sy*z,wz=ik.z-sy*x+cy*z,g=hAt(wx,wz)-ik.y;
+  const m=(hAt(wx+sy*.15,wz+cy*.15)-hAt(wx-sy*.15,wz-cy*.15))/.3;return[cl(g,-.38,.38),cl(m,-1.2,1.2)]};
+ const[gl,ml]=leg('left',q.LthX,q.Lkn),[gr,mr]=leg('right',q.RthX,q.Rkn);
+ LIK.gL+=(gl-LIK.gL)*k;LIK.gR+=(gr-LIK.gR)*k;const w=LIK.w,drop=Math.max(-.32,Math.min(LIK.gL,LIK.gR,0))*w;LIK.drop=drop;
+ const solve=(th,kn,rise)=>{if(rise<1e-4)return[th,kn];const T=fk(th,kn),ty=T[0]+rise,tz=T[1],D=cl(Math.hypot(ty,tz),Math.abs(L1-L2)+.02,L1+L2-1e-4),
+   phi=Math.atan2(-tz,-ty),kn2=PI-Math.acos(cl((L1*L1+L2*L2-D*D)/(2*L1*L2),-1,1)),al=Math.acos(cl((L1*L1+D*D-L2*L2)/(2*L1*D),-1,1));return[phi-al-q.pel,kn2]};
+ const[LthX,Lkn]=solve(q.LthX,q.Lkn,LIK.gL*w-drop),[RthX,Rkn]=solve(q.RthX,q.Rkn,LIK.gR*w-drop);
+ return{LthX,Lkn,RthX,Rkn,drop,fL:-Math.atan(ml)*.8*w,fR:-Math.atan(mr)*.8*w}}
 // rotation taking unit vector a onto unit vector b (Rodrigues), row-major 3x3
 function fromTo(a,b){const v=vcross(a,b),c=cl(vdot(a,b),-1,1),s=Math.hypot(v[0],v[1],v[2]);if(s<1e-6){if(c>0)return R3I.slice();const p=Math.abs(a[0])<.9?[1,0,0]:[0,1,0],ax=vnorm(vcross(a,p));return axisAng(ax,PI)}return axisAng(vmul(v,1/s),Math.atan2(s,c))}
 function axisAng(k,t){const c=Math.cos(t),s=Math.sin(t),C=1-c,[x,y,z]=k;return[c+x*x*C,x*y*C-z*s,x*z*C+y*s,y*x*C+z*s,c+y*y*C,y*z*C-x*s,z*x*C-y*s,z*y*C+x*s,c+z*z*C]}
@@ -2339,6 +2357,9 @@ function interact(){const v=tdTarget(1.9);if(v&&!isWolf(v)){if(v.big){note('Büy
  if(wolves.filter(w=>w.tame).length>=5){note('En fazla 5 yoldaşın olabilir');return}
  SYS.meat--;b.trust=Math.min(100,b.trust+34);b.calm=9;b.aware=0;b.st='idle';b.t=0;
  if(b.trust>=100){b.tame=true;b.hp=b.max=Math.round(b.max*.75);SYS.tamed++;note('[Sistem] Kurt evcilleşti! Yoldaş gücü %75.','gold');addXP(40,P)}else note('Kurt eti kabul etti. Güven %'+b.trust);save(P)}
+// terrain leg IK only while standing upright on solid ground (not airborne, rolling, lying, wading or in a takedown)
+const IK_STATES=new Set(['move','land','attack','charge','heavy','runatk','block','parry','gbreak','exec','assn','shoot','drink','skill','hurt']);
+function legIKOn(){return!P.air&&IK_STATES.has(P.st)&&!(P.st==='skill'&&P.air)&&P.rag.ang<.05&&!P.pinBy&&P.y<=hAt(P.x,P.z)+.02&&QUAL.legIK!==0}
 // ---------- one simulation step
 let lastZone='';
 function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);
@@ -2348,7 +2369,7 @@ function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);
   updateLoot(dt);updateChests(dt);updatePosture(dt);updateRage(dt);updateLock(dt);updateBosses(dt);updateVeyra(dt);updateStory(dt);foeTicks(dt);updateBag(GT.time);updateSeals(GT.time);updateRings(dt);updateArrows(dt);checkStances();if(P.counterT>0)P.counterT-=dt;
   const lv=regionLevel(P.x,P.z);if(lv!==GT.lastLv){if(lv>SYS.lv+3)note('[!] Tehlikeli bölge: düşmanlar Sv.'+lv+' (sen Sv.'+SYS.lv+')','red');GT.lastLv=lv}
   const z=zoneAt(P.x,P.z);if(z!==lastZone){if(lastZone)note('Bölge: '+ZNAME[z]);lastZone=z}}
- poseTarget();applyPose(P.ps);PM=playerMatrix(dt);
+ poseTarget();applyPose(P.ps,{x:P.x,y:P.y,z:P.z,yaw:P.yaw,dt,on:legIKOn()});PM=playerMatrix(dt);
  if(P.pinBy){const w=P.pinBy,b=mpt(PM,SK.GP[w.part.bone]),ty=Math.atan2(b[0]-w.x,b[2]-w.z);w.yaw+=angd(ty,w.yaw)*.25;const gx=b[0]-Math.sin(w.yaw)*.95*w.sc,gz=b[2]-Math.cos(w.yaw)*.95*w.sc;w.x=lp(w.x,gx,.25);w.z=lp(w.z,gz,.25);w.y=hAt(w.x,w.z)}
  queueTelegraphs()}
 // enemies' visible tells on the ground
