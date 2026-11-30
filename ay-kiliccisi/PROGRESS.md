@@ -131,6 +131,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 
 - [x] Zamanlanmış tur 10: kahramanın ayakları yerinde dönerken, savunup yan adım atarken ve ağır saldırı yüklerken yerde kalıyor (PLANT, 32-footik.js; basan ayak dünyadaki yönünü korur); çömelerek yürüme adımı yeniden yazıldı (CGAIT, iki kemikli IK, adım boyu gövdenin aldığı yola eşit). Kayma: dönüş 0,28→0,02 m/rad, çömelme 0,99→0,08 m/m, savunma yan adımı 1,0→0,09 m/m. Test s-turnlock.js 11/11.
 
+- [x] Oturum 11 (zamanlanmış): IK/ayak kilidi hattı (run 1–10) ile hareket klibi hattı (Quaternius, koşu saldırısı dahil) tek dalda birleşti (`ccr-70a30f22-ygwg42`). Çömelerek yürüme artık gerçek klip + temas tabanlı ayak kilidi (kayma 0,36 → 0,012 m/m); prosedürel çömelme `CRG.on=1` ile geri gelir. s-turnlock 11/11, s-anim 50/50, s-loop 71/71, s-mech 47/47.
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.
