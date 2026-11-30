@@ -160,6 +160,29 @@ function humanPose(q){const r=[];r[0]=eul(q.hipP||0,q.hipY||0,q.roll||0);r[1]=eu
 function gaitPose(q,ph,a,run){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.35),B=a*(.9+run*.6);q.LhX=(q.LhX||0)-s*A;q.RhX=(q.RhX||0)+s*A;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
  q.LfX=(q.LfX||0)-Math.max(0,-c)*.25*a;q.RfX=(q.RfX||0)-Math.max(0,c)*.25*a;q.LsX=(q.LsX||0)+s*A*.8;q.RsX=(q.RsX||0)-s*A*.8;q.LeX=(q.LeX||0)-.25-run*.9*a;q.ReX=(q.ReX||0)-.25-run*.9*a;
  q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-Math.abs(s)*(.02+run*.04)*a;return q}
+// ---------- stride gait for humanoid rigs (no foot skating). The phase advances with the distance actually travelled
+// (rigStep); each foot is on the ground for a duty fraction D and sweeps back by exactly the distance the body covers
+// in that time, so a planted foot stays put in the world. Swing = smoothstep return with a sine lift. Each leg is solved
+// analytically in the hip's sagittal plane; the pelvis drops just enough for the stance foot to reach the ground
+// (lowest at double support, highest at mid-stance), fading in/out over the ends of the swing so it never jumps.
+// rigFootIK then fits the result to the terrain. RGAIT.on=0 restores the old sine gait.
+const RGAIT={on:1,walk:1.5,run:3.2,dW:.6,dR:.36,last:null};
+const rigLegs=def=>def.LL||(def.LL=[Math.hypot(...def[10].o),Math.hypot(...def[11].o)]);
+const strideCyc=(def,run)=>{const[a,b]=rigLegs(def);return(a+b)*lp(RGAIT.walk,RGAIT.run,run)};// unscaled metres per cycle
+// advance e.ph by the distance moved since the last call (teleports ignored); returns the distance
+function rigStep(e,def,run,sc){const d=e._px===undefined?0:Math.hypot(e.x-e._px,e.z-e._pz);e._px=e.x;e._pz=e.z;if(d<1)e.ph+=d*2*PI/(strideCyc(def,run)*sc);return d}
+const wrapA=a=>a-2*PI*Math.round(a/(2*PI));
+function strideLeg(a,b,y,z){const L=a+b,Lr=cl(Math.hypot(y,z),Math.abs(a-b)+.01,L*.999),kx=Math.max(0,PI-Math.acos(cl((a*a+b*b-Lr*Lr)/(2*a*b),-1,1)));
+ return[wrapA(Math.atan2(z,y)-Math.atan2(-b*Math.sin(kx),-a-b*Math.cos(kx))),kx]}
+function strideGait(q,ph,w,run,def,sc){const base={};for(const n of['LhX','RhX','LkX','RkX','LfX','RfX'])base[n]=q[n]||0;gaitPose(q,ph,w,run);if(!RGAIT.on||!(w>0))return q;w=sst(0,.2,w);// the stride length comes from the distance, so any walking speed gets the full stride; w only fades start/stop
+
+ const[a,b]=rigLegs(def),L=a+b,D=lp(RGAIT.dW,RGAIT.dR,run),S=D*strideCyc(def,run),Lm=L*.985,need=o=>L-Math.sqrt(Math.max(0,Lm*Lm-o*o)),clear=L*(.1+.22*run);
+ const legs=[];let drop=0;
+ for(const[k,g]of[['L',ph],['R',ph+PI]]){let u=((g-PI/2)/(2*PI))%1;if(u<0)u+=1;let off,lift=0,wt=1,st=u<D;
+  if(st)off=S*(.5-u/D);else{const v=(u-D)/(1-D);off=S*(-.5+v*v*(3-2*v));lift=Math.sin(PI*v)*clear;wt=1-sst(0,.15,v)+sst(.85,1,v)}
+  legs.push({k,off,lift,st});drop=Math.max(drop,need(off)*wt)}
+ for(const l of legs){const[hx,kx]=strideLeg(a,b,-L+drop+l.lift,l.off);q[l.k+'hX']=base[l.k+'hX']+hx*w;q[l.k+'kX']=base[l.k+'kX']+lp(.08,kx,w);q[l.k+'fX']=base[l.k+'fX']-(hx+kx)*w}
+ q.bob=-drop*sc*w;RGAIT.last={drop,legs,S,D};return q}
 function lerpPose(p,q,k){for(const n in q){if(n in p)p[n]+=(q[n]-p[n])*k;else p[n]=q[n]}for(const n in p)if(!(n in q))p[n]+=(0-p[n])*k;return p}
 // ---------- terrain foot IK for humanoid rigs (goblins, skeletons, villagers, guards, Veyra)
 // rot = humanPose() output (edited in place). One FK pass finds where the ankles land; each ankle is moved by the
