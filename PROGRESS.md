@@ -32,7 +32,7 @@ _None of the seven routine features is finished yet._
 
 | # | Feature | Status | What's still open |
 |---|---|---|---|
-| 1 | High-quality male protagonist | **Nearly done. Everything is built; it waits only on the user's sign-off on the look.** Kael is a sculpted SDF model (~21k tris, 58 bones, PBR material channels, cape bones, greatsword). Runs 12–13 redesigned the armour: helm with glowing eye slits, V-taper breastplate, crest, tabard, fur mantle, rerebraces, vambraces, cuisses, articulated gauntlet fingers, layered pauldrons. **Run 14 added a 7.9k-triangle LOD (`heroLod`), used past 14 m and on quality tiers 2–3. Only the drawn mesh is CPU-skinned.** | User sign-off on the look. Knuckle bosses and talons are mostly lost to decimation at the 21k budget. |
+| 1 | High-quality male protagonist | **Nearly done. Everything is built; it waits only on the user's sign-off on the look.** Kael is a sculpted SDF model (~21k tris, 58 bones, PBR material channels, cape bones, greatsword). Runs 12–13 redesigned the armour: helm with glowing eye slits, V-taper breastplate, crest, tabard, fur mantle, rerebraces, vambraces, cuisses, articulated gauntlet fingers, layered pauldrons. **Run 14 added a 7.9k-triangle LOD (`heroLod`), used past 14 m and on quality tiers 2–3. Only the drawn mesh is CPU-skinned. Run 19: the cape now moves (spring-driven cape bones with leg collision; it was rigid before).** | User sign-off on the look. Knuckle bosses and talons are mostly lost to decimation at the 21k budget. |
 | 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. **Directional hit reactions (run 15): hero, goblins, skeletons, wolves, crocodiles. Run 16: the dragon (spring-driven neck/tail/wing recoil on top of its GLB clips) and Veyra (stagger slide, recoil, foot re-step).** | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. **Run 17: crocodile sprawl gait + world-space foot lock (planted-foot slide −95%).** **Run 18: dragon stride lock (walk cadence follows ground speed, planted feet/hands pinned in world space, stand + re-step when turning in place; planted slide −98 %).** No directional hit reaction yet for villagers/guards or the queen; bosses use their base species' reaction (Kül Yele = wolf, Kırık Diş = big goblin) — not checked by a test. Sword tip can graze the ground in clip B/C/sprint attack. |
 | 3 | Integration of submitted GLB models | **In progress.** Dragon (own clips), elf body (queen), hair GLB, Quaternius clip GLBs (`hero_anims1/2.glb`), skeleton proportions from berserk_armor/kawaiope/aldrich. | gwyndolin (Snake Priestess) unused; `fox.glb` only in `yaban.html`. NC/ND files can't be used. |
 | 4 | Multiple animals and creatures | **In progress.** Wolves, goblins (melee/archer/chief), crocodile, dragon, Veyra, skeleton warriors + archers. | Spider, golem, wraith; deer/birds; White Wolf; port species from `yaban.html`. |
@@ -41,6 +41,28 @@ _None of the seven routine features is finished yet._
 | 7 | Android performance and mobile controls | **Partial.** PlayStation-style touch layout, landscape/portrait, outlines culled past 30 m, auto quality step-down, perf test. | No real-device test, no graphics menu, no HUD editor, no LOD (a quality-preset branch `-fxpjiv` exists, unmerged). |
 
 ## Run log
+
+### Run 19 — 2026-11-30 — Kael's cape moves (feature 1 + 2)
+- **Repo review:** clean tree. This run's branch (`-17wflg`) was cut from `main` again; fast-forwarded it to run 18 (`-9uzk6c`).
+  Newest branch `-axnkbd` (22:32) restarted from `main` again and rebuilt hero foot IK (already here) plus a cape spring sim (not here).
+  Open PRs #4/#5 are still unmerged and superseded. No open issues.
+- **Why this:** feature 1 still waits on the user's sign-off on the look, but one real flaw was left in the protagonist. The sculpted cape
+  is skinned to `CapeA/B/C`, and `31-hero.js` says those bones are "driven procedurally", yet no code on the main line ever rotated them
+  (`grep capeA` found nothing outside the rig builder). So the cape hung like a rigid board glued to the back, even when sprinting or falling.
+- **Code** (new `ay-kiliccisi/src/33-cape.js`, ported from `-axnkbd` onto the main line; called after `footIK` in `step()` and with dt=0 in story frames):
+  - Each cape bone is a damped spring (pitch + a shared sideways swing). It's driven by the body's measured forward speed, acceleration,
+    fall speed, side-step and turn rate. The lower segments ripple when running, and the cape breathes slowly at idle.
+  - Collision: no segment swings forward of where the torso (top) or hips (lower) carry it, nor into the thighs, knees, shins or heels.
+    There's also a fold limit between segments.
+  - Teleports (>14 m/s) and the first frame don't kick the cape. `CAPE.on=false` restores the rigid cape.
+- **New test `ay-kiliccisi/test/s-cape.js`: 11/11.** Cape pitch: idle 0.39 → 1.07 rad when sprinting (hem 20 cm further back), back to 0.30 when stopped.
+  0.71 rad while falling from a jump. Side-step swing 0.21 rad. Worst leg clearance during sprint, walk and crouch-walk is +8.4 cm (never inside the legs).
+  No NaN through a dodge and a teleport. Cost 0.015 ms per frame.
+- **Regressions:** `s-mech` 47/47, `s-loop` 71/71, `s-anim` 50/50, `s-footik` 9/9, `s-stride` 9/9, `s-turnlock` 11/11, `s-hitreact` 12/12,
+  `s-herolod` 11/11, `s-stance` 11/11, `s-perf` OK (village draw prep 1.44 ms per frame).
+- **Checked by eye:** side-view screenshots of sprint and idle (`test/out/cape-sprint.jpg`, `cape-idle.jpg`). When sprinting, the cape streams
+  back clear of the legs; at idle it hangs behind the hips. I haven't watched it in motion.
+  Known limits: it doesn't collide with the greatsword when the sword is on the back; there's no wind and no cloth self-collision.
 
 ### Run 18 — 2026-11-30 — dragon stride lock (feature 2)
 - **Repo review:** clean tree. This run's branch (`-9uzk6c`) was cut from `main` again; fast-forwarded it to the newest main line,
@@ -329,11 +351,11 @@ _None of the seven routine features is finished yet._
 - Not done: watched in motion by eye; crouch-walk (its contact is mostly double support) keeps the old cadence.
 
 ## Next priorities
-1. **Housekeeping (needs the user):** merge `ccr-70a30f22-9uzk6c` (run 18; contains runs 1–18) into `main`, so runs stop
+1. **Housekeeping (needs the user):** merge `ccr-70a30f22-17wflg` (run 19; contains runs 1–19) into `main`, so runs stop
    restarting from old code. Close PRs #4/#5, which this branch supersedes.
 2. **Protagonist (needs the user):** sign-off on Kael's look. After that, mark feature 1 complete. Don't redo the armour on another branch.
 3. Fix or de-flake the `s-ui` touch tests (hold ATTACK, JUMP). They fail on the base build too, so the cause is wall-clock timing.
-4. Animations: a hit-reaction test for the bosses (Kül Yele, Kırık Diş) and the queen; dragon reaction while airborne (only the ground pose is tested); clip-based heavy attack and side/back dodges.
+4. Animations: cape vs. greatsword collision and wind; a hit-reaction test for the bosses (Kül Yele, Kırık Diş) and the queen; dragon reaction while airborne (only the ground pose is tested); clip-based heavy attack and side/back dodges.
 5. GLB: Snake Priestess boss on the gwyndolin skeleton. Creatures: spider, golem.
 6. Android: the quality-preset branch `-fxpjiv` (graphics menu) could now pick the hero LOD tier explicitly.
 
