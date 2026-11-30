@@ -7,11 +7,13 @@ Detailed design notes, the roadmap and the per-session game log are in `ay-kilic
 Build: `cd ay-kiliccisi && python3 tools/build.py && cp dist/ay-kiliccisi.html ../index.html`
 Tests: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/<scenario>.js`
 (s-hero = look-dev shots incl. pauldron + grip close-up, s-herolod 11, s-mech 47, s-loop 71, s-stance 11, s-assn 5, s-anim 50, s-footik 9, s-stride 9, s-turnlock 11, s-rigfik 14, s-npcstride 17,
-s-npclock 21, s-hitreact 12, s-wolfreact 11, s-crocreact 13, s-dragonreact 13, s-veyrareact 10, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-crocstride 13, s-dragonik 12, s-undead 16, s-ui 7, s-perf)
+s-npclock 21, s-hitreact 12, s-wolfreact 11, s-crocreact 13, s-dragonreact 13, s-veyrareact 10, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-crocstride 13, s-dragonstride 12, s-dragonik 12, s-undead 16, s-ui 7, s-perf)
 
 > **Branch warning — still the biggest problem.** Every run gets its own `ccr-70a30f22-*` branch, nothing has been merged into
 > `main` since PR #3, and most runs restart from `main` (≈160 branches; the armor pass alone was redone ~20 times).
-> **Run 17 fast-forwarded `-xt7rsa` (run 16) into `ccr-70a30f22-s2esfx`.** Start the next run from `-s2esfx`.
+> **Run 18 fast-forwarded `-s2esfx` (run 17) into `ccr-70a30f22-9uzk6c`.** Start the next run from `-9uzk6c`.
+> Two stale line-A restarts from today (`-ei08mu`, `-wjlewh`: NPC stride gait again) were left out; that work is already here.
+> **Run 17 fast-forwarded `-xt7rsa` (run 16) into `ccr-70a30f22-s2esfx`.**
 > **Run 16 fast-forwarded `-khyde0` (run 15) into `ccr-70a30f22-xt7rsa`.**
 > **Run 15 fast-forwarded `-ina96r` (run 14) into `ccr-70a30f22-khyde0`.**
 > **Run 14 fast-forwarded `-bhs3pc` (run 13) into `ccr-70a30f22-ina96r`.** `-22f3e5` (a stale line-A run, NPC stride gait) was left out:
@@ -29,7 +31,7 @@ _None of the seven routine features is finished yet._
 | # | Feature | Status | What's still open |
 |---|---|---|---|
 | 1 | High-quality male protagonist | **Nearly done. Everything is built; it waits only on the user's sign-off on the look.** Kael is a sculpted SDF model (~21k tris, 58 bones, PBR material channels, cape bones, greatsword). Runs 12–13 redesigned the armour: helm with glowing eye slits, V-taper breastplate, crest, tabard, fur mantle, rerebraces, vambraces, cuisses, articulated gauntlet fingers, layered pauldrons. **Run 14 added a 7.9k-triangle LOD (`heroLod`), used past 14 m and on quality tiers 2–3. Only the drawn mesh is CPU-skinned.** | User sign-off on the look. Knuckle bosses and talons are mostly lost to decimation at the 21k budget. |
-| 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. **Directional hit reactions (run 15): hero, goblins, skeletons, wolves, crocodiles. Run 16: the dragon (spring-driven neck/tail/wing recoil on top of its GLB clips) and Veyra (stagger slide, recoil, foot re-step).** | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. **Run 17: crocodile sprawl gait + world-space foot lock (planted-foot slide −95%).** No stride lock for the dragon.No directional hit reaction yet for villagers/guards or the queen; bosses use their base species' reaction (Kül Yele = wolf, Kırık Diş = big goblin) — not checked by a test. Sword tip can graze the ground in clip B/C/sprint attack. |
+| 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. **Directional hit reactions (run 15): hero, goblins, skeletons, wolves, crocodiles. Run 16: the dragon (spring-driven neck/tail/wing recoil on top of its GLB clips) and Veyra (stagger slide, recoil, foot re-step).** | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. **Run 17: crocodile sprawl gait + world-space foot lock (planted-foot slide −95%).** **Run 18: dragon stride lock (walk cadence follows ground speed, planted feet/hands pinned in world space, stand + re-step when turning in place; planted slide −98 %).** No directional hit reaction yet for villagers/guards or the queen; bosses use their base species' reaction (Kül Yele = wolf, Kırık Diş = big goblin) — not checked by a test. Sword tip can graze the ground in clip B/C/sprint attack. |
 | 3 | Integration of submitted GLB models | **In progress.** Dragon (own clips), elf body (queen), hair GLB, Quaternius clip GLBs (`hero_anims1/2.glb`), skeleton proportions from berserk_armor/kawaiope/aldrich. | gwyndolin (Snake Priestess) unused; `fox.glb` only in `yaban.html`. NC/ND files can't be used. |
 | 4 | Multiple animals and creatures | **In progress.** Wolves, goblins (melee/archer/chief), crocodile, dragon, Veyra, skeleton warriors + archers. | Spider, golem, wraith; deer/birds; White Wolf; port species from `yaban.html`. |
 | 5 | Creature taming and AI | **Partial.** Vision cones, group alerts, hearing, utility-AI companion (Veyra), wolf feeding. | Real taming in Ay Kılıççısı (only in `yaban.html`); pet upgrade tree. |
@@ -37,6 +39,37 @@ _None of the seven routine features is finished yet._
 | 7 | Android performance and mobile controls | **Partial.** PlayStation-style touch layout, landscape/portrait, outlines culled past 30 m, auto quality step-down, perf test. | No real-device test, no graphics menu, no HUD editor, no LOD (a quality-preset branch `-fxpjiv` exists, unmerged). |
 
 ## Run log
+
+### Run 18 — 2026-11-30 — dragon stride lock (feature 2)
+- **Repo review:** clean tree. This run's branch (`-9uzk6c`) was cut from `main` again; fast-forwarded it to the newest main line,
+  `-s2esfx` (run 17). Newer branches `-ei08mu` (20:35) and `-wjlewh` (19:30) are stale line-A restarts (NPC stride gait, already
+  here as `s-npcstride`/`s-npclock`) and were not merged. Open PRs #4/#5 are still unmerged and superseded. No open issues.
+- **Why this:** feature 1 still waits on the user's sign-off; run 17 left "stride lock for the dragon" as the next animation item.
+  Measured first: the walk clip (submitted Tarisland GLB) is authored in place and its planted limbs sweep back at ≈2.40 m per
+  clip-second, but the game played it at a fixed 1.1× (2.6 m/s of sweep) under a 3.6 m/s body, so planted feet skated forward.
+- **Code** (`DLOCK`, `dGaitCal`, `dStance`, `dLimbShift`, `dLock` in `ay-kiliccisi/src/49-dragon.js`, after `dFit`):
+  - `dGaitCal` samples the walk clip once (96 steps) and marks each limb's stance phases (end within 12 cm of its lowest point and
+    not moving forward): hind feet 52–53 %, hands 61–64 % of the cycle. It also measures the mean sweep speed.
+  - Cadence: while the walk clip plays, its speed is the real ground speed ÷ sweep (clamped 0.5–1.9). At the approach speed
+    that is 1.50× instead of 1.1×; the slower `return` walk now also gets a matching cadence.
+  - Lock: at touchdown the limb end's world spot is pinned. Each frame the existing two-bone `dLimbIK` pulls it back onto the pin,
+    keeping the height the terrain fit gave it above the local ground. It is let go at lift-off and the leftover offset blends out.
+    If a pin gets more than 0.75 m away or the limb would pass 98.5 % reach, it is released into a short lifted re-step (0.32 s, 32 cm lift).
+  - In the `stand` clip every limb counts as planted, so the dragon turning in place keeps its feet down and steps when twisted.
+  - The approach state now stops and plays `stand` when it is close (it used to play `walk` on the spot), with hysteresis:
+    stop at 7.5 m, start again past 8.3 m. Claw/stomp ranges are unchanged.
+  - Off in the air (same ground weight as the fit), when dead, during attack/roar/landing clips, beyond `DFIK.dist`, and on a
+    teleport. `DLOCK.on=0` restores the old behaviour.
+- **New test `ay-kiliccisi/test/s-dragonstride.js`: 12/12.** Planted-limb slide per metre walked, lock off → on:
+  flat 3.6 m/s 0.101 → 0.001; 2.2 m/s 0.130 → 0.006; walking while turning 1.1 rad/s 0.273 → 0.002; uphill on a 0.18 slope
+  0.108 → 0.002; side slope 0.097 → 0.002. No limb sinks (lowest ankle 0.62 m, same as before). Reach ≤ 0.927.
+  Turning in place for 3 s: limb slide while on the ground 29.7 m → 1.4 m (the feet now travel by lifted re-steps).
+  Live path: the dragon stands when close (never walks on the spot) and still claws. Cost 0.014 ms/frame.
+- **Regressions:** `s-dragonik` 12/12, `s-dragonreact` 13/13, `s-mech` 47/47, `s-loop` 71/71, `s-anim` 50/50, `s-perf` OK
+  (dragon area draw prep 1.72 ms).
+- **Checked by eye:** one side-view screenshot of the walking dragon (`test/out/dragonstride.jpg`); the mesh holds together.
+  Not watched in motion. Known limits: the claw/stomp/landing clips have no lock (they are mostly in place); the hands' stance
+  ends with a small lift-off pop when the pin offset is largest (blended over 0.32 s).
 
 ### Run 17 — 2026-11-30 — crocodile stride gait and foot lock (feature 2)
 - **Repo review:** clean tree. This run's branch (`-s2esfx`) was cut from `main` again. Fast-forwarded it to the newest line,
@@ -294,11 +327,11 @@ _None of the seven routine features is finished yet._
 - Not done: watched in motion by eye; crouch-walk (its contact is mostly double support) keeps the old cadence.
 
 ## Next priorities
-1. **Housekeeping (needs the user):** merge `ccr-70a30f22-s2esfx` (run 17; contains runs 1–17) into `main`, so runs stop
+1. **Housekeeping (needs the user):** merge `ccr-70a30f22-9uzk6c` (run 18; contains runs 1–18) into `main`, so runs stop
    restarting from old code. Close PRs #4/#5, which this branch supersedes.
 2. **Protagonist (needs the user):** sign-off on Kael's look. After that, mark feature 1 complete. Don't redo the armour on another branch.
 3. Fix or de-flake the `s-ui` touch tests (hold ATTACK, JUMP). They fail on the base build too, so the cause is wall-clock timing.
-4. Animations: stride lock for the dragon (the croc got it in run 17); a hit-reaction test for the bosses (Kül Yele, Kırık Diş) and the queen; dragon reaction while airborne (only the ground pose is tested); clip-based heavy attack and side/back dodges.
+4. Animations: a hit-reaction test for the bosses (Kül Yele, Kırık Diş) and the queen; dragon reaction while airborne (only the ground pose is tested); clip-based heavy attack and side/back dodges.
 5. GLB: Snake Priestess boss on the gwyndolin skeleton. Creatures: spider, golem.
 6. Android: the quality-preset branch `-fxpjiv` (graphics menu) could now pick the hero LOD tier explicitly.
 

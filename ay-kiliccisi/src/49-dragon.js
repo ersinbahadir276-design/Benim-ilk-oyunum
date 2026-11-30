@@ -78,7 +78,7 @@ function dLimbIK(G,L,dv){const H=gpos(G,L.h),K=gpos(G,L.k),A=gpos(G,L.e),T=vadd(
  gRot(G,L.subE,r3T(Rt),gpos(G,L.e));return vlen(vsub(T,H))/(a+b)}
 function dFit(d,dt){const D=DRG,G=d.G,Ls=dLimbs(),pel=G[D.pelvis*16+13]*DS,on=DFIK.on&&!d.dead&&Math.hypot(d.x-P.x,d.z-P.z)<DFIK.dist;
  // ground weight: 1 while standing/walking, fades out as the pelvis rises (take-off, hover) or the body falls (death)
- const gw=on?cl((4.1-pel)/.9,0,1):0;let tp=0,tr=0,ts=0;const M0=dMatrix(d),wp=Ls.map(L=>mpt(M0,gpos(G,L.e))),gh=wp.map(p=>hAt(p[0],p[2]));
+ const gw=on?cl((4.1-pel)/.9,0,1):0;d.gw=gw;let tp=0,tr=0,ts=0;const M0=dMatrix(d),wp=Ls.map(L=>mpt(M0,gpos(G,L.e))),gh=wp.map(p=>hAt(p[0],p[2]));
  if(gw>0){const mz=Ls.map(L=>G[L.e*16+14]*DS),mx=Ls.map(L=>G[L.e*16+12]*DS),hf=(gh[2]+gh[3])/2,hb=(gh[0]+gh[1])/2,zf=(mz[2]+mz[3])/2,zb=(mz[0]+mz[1])/2;
   if(Math.abs(zf-zb)>.3)tp=-Math.atan((hf-hb)/(zf-zb));const hl=(gh[0]+gh[2])/2,hr=(gh[1]+gh[3])/2,xl=(mx[0]+mx[2])/2,xr=(mx[1]+mx[3])/2;if(Math.abs(xl-xr)>.3)tr=Math.atan((hl-hr)/(xl-xr));
   tp=cl(tp,-DFIK.maxP,DFIK.maxP)*gw;tr=cl(tr,-DFIK.maxR,DFIK.maxR)*gw}
@@ -92,6 +92,45 @@ function dFit(d,dt){const D=DRG,G=d.G,Ls=dLimbs(),pel=G[D.pelvis*16+13]*DS,on=DF
  if(gw>0)Ls.forEach((L,i)=>{if(Math.abs(r[i])<1e-4){reach.push(0);return}const wv=[0,r[i]/DS,0],mv=r3v(r3T(R),wv);reach.push(+dLimbIK(G,L,mv).toFixed(3))});
  if(Math.abs(d.gp)<1e-5&&!tp)d.gp=0;if(Math.abs(d.gr)<1e-5&&!tr)d.gr=0;if(Math.abs(d.gs)<1e-5&&!ts)d.gs=0;
  DFIK.last={on:1,gw:+gw.toFixed(2),p:+d.gp.toFixed(3),r:+d.gr.toFixed(3),sink:+d.gs.toFixed(3),res:r.map(v=>+v.toFixed(3)),reach};return M}
+// ---- stride lock (planted feet/hands stay put in the world) ----
+// The walk clip is authored in place: a planted limb end sweeps backwards at a fixed rate (≈2.35 m per clip-second).
+// 1) Cadence: while the walk clip plays, its speed follows the dragon's real ground speed, so the sweep matches
+//    the distance covered (the old fixed 1.1× played 2.6 m/s of sweep under a 3.6 m/s body → feet skated forward).
+// 2) Lock: each limb's stance phases come from the clip (end low and moving back). At touchdown the end's world
+//    spot is pinned; every frame the two-bone IK (dLimbIK) pulls the end back onto the pin, keeping the height the
+//    terrain fit gave it relative to the ground. The pin is let go at lift-off; the leftover offset blends out over
+//    the swing. In the stand clip every limb counts as planted, so turning in place keeps the feet still; when a limb
+//    gets too twisted/stretched it is released and makes a short lifted re-step. Off in the air, when dead, during
+//    attack/roar/landing clips and beyond DFIK.dist. DLOCK.on=0 = old behaviour (fixed cadence, no lock).
+const DLOCK={on:1,maxD:.75,maxReach:.985,T:.32,lift:.32,thr:.12,last:null};
+function dGaitCal(){const D=DRG;if(D.gait)return D.gait;const c=D.clipData.walk,N=96,Ls=dLimbs(),nb=D.par.length;
+ const s={clip:'walk',ct:0,speed:0,fade:1,prev:null,pt:0,fadeT:.3,L:new Float32Array(nb*10),L2:new Float32Array(nb*10),G:new Float32Array(nb*16)};
+ const Y=Ls.map(()=>[]),Z=Ls.map(()=>[]);for(let k=0;k<N;k++){s.ct=c.len*k/N;dSample(s,0);Ls.forEach((L,i)=>{Y[i].push(s.G[L.e*16+13]*DS);Z[i].push(s.G[L.e*16+14]*DS)})}
+ const dtc=c.len/N,st=[];let sw=0,ns=0;
+ Ls.forEach((L,i)=>{const mn=Math.min(...Y[i]),m=[];for(let k=0;k<N;k++){const v=(Z[i][(k+1)%N]-Z[i][(k+N-1)%N])/(2*dtc);const on=Y[i][k]<mn+DLOCK.thr&&v<.3;m.push(on?1:0);if(on&&v<0){sw-=v;ns++}}st.push(m)});
+ D.gait={N,st,sweep:sw/Math.max(1,ns),len:c.len};return D.gait}
+function dStance(d,i){if(d.clip==='stand')return 1;if(d.clip!=='walk')return 0;const g=dGaitCal(),u=((d.ct%g.len)+g.len)%g.len/g.len;return g.st[i][Math.floor(u*g.N)%g.N]}
+// move limb i's end by a world-space horizontal offset (dx,dz) plus a lift, keeping its height above the local ground
+function dLimbShift(d,i,q,dx,dz,lift){const L=dLimbs()[i],M=d.M,dy=hAt(q[0]+dx,q[2]+dz)-hAt(q[0],q[2])+lift,dv=[dx,dy,dz],s=DS*DS;
+ const mv=[0,1,2].map(j=>(M[j*4]*dv[0]+M[j*4+1]*dv[1]+M[j*4+2]*dv[2])/s);return dLimbIK(d.G,L,mv)}
+function dLock(d,dt){const g=dGaitCal(),Ls=dLimbs();if(!d.lk)d.lk=Ls.map(()=>({pin:null,off:null,ot:0,re:0}));
+ // real ground speed (also drives the walk cadence)
+ const mvd=d.lx===undefined?0:Math.hypot(d.x-d.lx,d.z-d.lz),jump=mvd>3;d.lx=d.x;d.lz=d.z;
+ if(dt>0&&!jump)d.vs=(d.vs||0)+(mvd/dt-(d.vs||0))*(1-Math.exp(-dt*8));
+ if(DLOCK.on&&d.clip==='walk')d.speed=cl((d.vs||0)/g.sweep,.5,1.9);
+ const near=Math.hypot(d.x-P.x,d.z-P.z)<DFIK.dist,okClip=(d.clip==='walk'||d.clip==='stand')&&(d.fade>=1||d.prev==='walk'||d.prev==='stand');
+ const act=DLOCK.on&&near&&!d.dead&&(d.gw||0)>.5&&okClip;let slip=0;const info=[];
+ Ls.forEach((L,i)=>{const k=d.lk[i];if(jump||!near){k.pin=null;k.off=null;info.push('-');return}
+  const q=mpt(d.M,gpos(d.G,L.e)),st=act?dStance(d,i):0;
+  if(k.pin&&!st){k.off=[k.pin[0]-q[0],k.pin[1]-q[2]];k.ot=0;k.re=0;k.pin=null}
+  if(st&&!k.pin&&!(k.off&&k.re)){k.pin=[q[0],q[2]];k.off=null}
+  if(k.pin){let dx=k.pin[0]-q[0],dz=k.pin[1]-q[2];const l=Math.hypot(dx,dz);
+   if(l>DLOCK.maxD){k.off=[dx,dz];k.ot=0;k.re=1;k.pin=null}
+   else{const r=dLimbShift(d,i,q,dx,dz,0);slip+=l;info.push(+r.toFixed(3));if(r>DLOCK.maxReach){k.off=[dx,dz];k.ot=0;k.re=1;k.pin=null}return}}
+  if(k.off){k.ot+=dt;const u=Math.min(1,k.ot/DLOCK.T),w=1-u*u*(3-2*u),lift=k.re?Math.sin(Math.PI*u)*DLOCK.lift:0;
+   if(u>=1){k.off=null;k.re=0;info.push('·');return}dLimbShift(d,i,q,k.off[0]*w,k.off[1]*w,lift);info.push('r');return}
+  info.push('·')});
+ DLOCK.last={act:act?1:0,speed:+d.speed.toFixed(3),vs:+(d.vs||0).toFixed(3),info}}
 // ---- directional hit reaction (on top of the clip + terrain fit) ----
 // A hit pushes along (dx,dz). Two damped springs in the body's horizontal plane: the neck chain (Neck1→Neck2→Head)
 // is thrown toward the push (front hit → head up and back, from behind → head dips, side hit → neck swings away from
@@ -126,7 +165,7 @@ function dMouth(d){const h=dBone(d,DRG.headBone),n=dBone(d,DRG.bones.neck),f=vno
 function dWake(d){d.st='roar';d.t=0;dPlay(d,'taitou',.35,1.4);sfx.roar(1);CAM.shake=Math.max(CAM.shake,.5);note('[!] EJDERHA UYANDI! Saldırı düzenini izle: pençeyi kaldırınca, havada nefes alınca kaç.','red');alertGroup(d,P,0,[])}
 function dFace(d,tx,tz,dt,rate){d.yaw+=cl(angd(Math.atan2(tx-d.x,tz-d.z),d.yaw),-rate*dt,rate*dt)}
 function updateDragon(d,dt){if(!d)return;d.t+=dt;d.flash=Math.max(0,d.flash-dt*4);const dist=Math.hypot(P.x-d.x,P.z-d.z),fromLair=Math.hypot(P.x-d.spawn[0],P.z-d.spawn[1]);
- if(dist<260){dSample(d,dt);d.M=dFit(d,dt);dReact(d,dt);dSkinMats(d)}
+ if(dist<260){dSample(d,dt);d.M=dFit(d,dt);dLock(d,dt);dReact(d,dt);dSkinMats(d)}
  d.y=hAt(d.x,d.z);if(d.dead){d.st='dead';return}
  const sees=senseTick(d,P,dt,58,1.15);
  if(d.st==='sleep'){if(fillAware(d,P,sees,dt,58)||d.aware>=.8||(P.noise>0&&dist<P.noise*2))dWake(d);if(d.ct>3)dPlay(d,'stand',.3,.6);return}
@@ -134,8 +173,9 @@ function updateDragon(d,dt){if(!d)return;d.t+=dt;d.flash=Math.max(0,d.flash-dt*4
  switch(d.st){
  case'return':{dFace(d,d.spawn[0],d.spawn[1],dt,1.2);const dd=Math.hypot(d.spawn[0]-d.x,d.spawn[1]-d.z);if(dd>2){d.x+=Math.sin(d.yaw)*3*dt;d.z+=Math.cos(d.yaw)*3*dt}else{d.st='sleep';d.t=0;d.hp=Math.min(d.max,d.hp+400);d.aware=0;dPlay(d,'stand',.4,.6)}break}
  case'roar':if(d.t>2.2){d.st='approach';d.t=0;d.claws=0;dPlay(d,'walk',.4,1.1)}break;
- case'approach':{dFace(d,P.x,P.z,dt,1.1);const fa=Math.abs(angd(Math.atan2(P.x-d.x,P.z-d.z),d.yaw));if(dist>7.5){const p=collide(d.x+Math.sin(d.yaw)*3.6*dt,d.z+Math.cos(d.yaw)*3.6*dt,2.2);d.x=p[0];d.z=p[1]}
-  if(d.clip!=='walk')dPlay(d,'walk',.3,1.1);if(dist<4.6&&d.t>.4&&!(d.stompCd>GT.clock)){d.st='stomp';d.t=0;d.hitDone=false;d.stompCd=GT.clock+4;dangerRing(d.x,d.z,6.2,1.15);dPlay(d,'taitou',.25);sfx.roar(.8);break}
+ case'approach':{dFace(d,P.x,P.z,dt,1.1);const fa=Math.abs(angd(Math.atan2(P.x-d.x,P.z-d.z),d.yaw)),go=dist>(d.clip==='walk'||!DLOCK.on?7.5:8.3);if(go){const p=collide(d.x+Math.sin(d.yaw)*3.6*dt,d.z+Math.cos(d.yaw)*3.6*dt,2.2);d.x=p[0];d.z=p[1]}
+  // close in: stop and stand (planted feet, turning in place) instead of walking on the spot
+  if(go||!DLOCK.on){if(d.clip!=='walk')dPlay(d,'walk',.3,1.1)}else if(d.clip==='walk')dPlay(d,'stand',.4,.8);if(dist<4.6&&d.t>.4&&!(d.stompCd>GT.clock)){d.st='stomp';d.t=0;d.hitDone=false;d.stompCd=GT.clock+4;dangerRing(d.x,d.z,6.2,1.15);dPlay(d,'taitou',.25);sfx.roar(.8);break}
   if(dist<9.5&&fa<.45&&d.t>.6){d.st='claw';d.t=0;d.hitDone=false;dPlay(d,'attack01',.25,1);sfx.roar(.7)}
   if(d.t>9&&d.claws<2){d.st='claw';d.t=0;d.hitDone=false;dPlay(d,'attack01',.25,1)}break}
  // standing under the dragon is not safe: it rears and stamps (red ring, jump to avoid)
