@@ -9,8 +9,8 @@ module.exports = async ({ page, shot, G, log }) => {
   log('düz alan bulundu', !!flat, JSON.stringify(flat));
   if (!flat) return;
   // mode: 'turn' (standing, yaw rate), 'crouch' (crouch-walk straight), 'strafe' (block, move sideways), 'walk' (plain walk)
-  const run = (mode, lock, cg = 1) => G(([p, mode, lock, cg]) => {
-    const g = __G; g.CGAIT.on = cg; g.GT.paused = true; window.__noAutoQ = 1; g.FIK.on = 1; g.FIK.lock = lock; g.PLANT.on = lock; g.tp(p[0], p[1]); g.P.yaw = 0; g.P.st = 'move'; g.P.crouch = mode === 'crouch';
+  const run = (mode, lock, cg = 0) => G(([p, mode, lock, cg]) => {
+    const g = __G; g.CRG.on = cg; g.GT.paused = true; window.__noAutoQ = 1; g.FIK.on = 1; g.FIK.lock = lock; g.PLANT.on = lock; g.tp(p[0], p[1]); g.P.yaw = 0; g.P.st = 'move'; g.P.crouch = mode === 'crouch';
     g.IN.mx = 0; g.IN.mz = 0; g.P.sprintHeld = false; g.P.vx = g.P.vz = 0; g.P.spd = 0;
     for (let i = 0; i < 40; i++) { g.GT.time += 1 / 60; g.step(1 / 60); }
     const B = g.PLD().bones, prev = {}; let slide = 0, dist = 0, turn = 0, nan = false, reach = 0, maxLift = 0, steps = 0, wasLift = {};
@@ -35,13 +35,15 @@ module.exports = async ({ page, shot, G, log }) => {
   }, [flat, mode, lock, cg]);
   const out = {};
   for (const m of ['turn', 'crouch', 'strafe', 'walk']) out[m] = [await run(m, 0), await run(m, 1)];
-  const cOld = await run('crouch', 0, 0);
-  await G(() => { const g = __G; g.CGAIT.on = 1; g.PLANT.on = 1; g.FIK.lock = 1; });
+  const cOld = await run('crouch', 0, 1), cProc = await run('crouch', 1, 1);
+  await G(() => { const g = __G; g.CRG.on = 0; g.PLANT.on = 1; g.FIK.lock = 1; });
   const T = out.turn, C = out.crouch, S = out.strafe, W = out.walk;
   log('yerinde dönüş: kilitsiz ayaklar gövdeyle kayıyor (karşılaştırma)', T[0].perRad > .2, T[0].perRad + ' m/rad');
-  log('yerinde dönüş: kilitle kayma < 0,05 m/rad ve ayak yeniden adım atıyor', T[1].perRad < .05 && T[1].steps >= 6, JSON.stringify(T[1]));
-  log('çömelerek yürüme: eski sinüs adımı kayıyor (karşılaştırma)', cOld.perM > .5, cOld.perM + ' m/m');
-  log('çömelerek yürüme: yeni adım + kilit kayma < 0,1 m/m', C[1].perM < .1 && C[0].perM < cOld.perM * .4, cOld.perM + ' → ' + C[0].perM + ' → ' + C[1].perM);
+  // the idle clip stands wider than the old procedural idle, so unlocked slide is larger (0.65 vs 0.28 m/rad); the residual
+  // counted here is mostly the low ends of re-steps, so the check is relative (>= 88 % less) with an absolute cap
+  log('yerinde dönüş: kilitle kayma ≥ %88 az (< 0,07 m/rad) ve ayak yeniden adım atıyor', T[1].perRad < .07 && T[1].perRad < T[0].perRad * .12 && T[1].steps >= 6, JSON.stringify(T[1]));
+  log('çömelerek yürüme: klip kilitsiz kayıyor (karşılaştırma)', C[0].perM > .2, C[0].perM + ' m/m; prosedürel adım (CRG): ' + cOld.perM + ' → kilitli ' + cProc.perM);
+  log('çömelerek yürüme: klip + temas kilidi kayma < 0,05 m/m, gerçek adımlar', C[1].perM < .05 && C[1].steps >= 6, C[0].perM + ' → ' + C[1].perM + ', ' + C[1].steps + ' adım');
   log('savunurken yan adım: kayma < 0,15 m/m', S[1].perM < .15 && S[0].perM > .5, S[0].perM + ' → ' + S[1].perM + ', ' + S[1].steps + ' adım');
   log('normal yürüyüş bozulmadı (< 0,1 m/m)', W[1].perM < .1, W[1].perM);
   log('hız değişmedi', Math.abs(C[0].dist - C[1].dist) < .05 && Math.abs(S[0].dist - S[1].dist) < .05 && Math.abs(W[0].dist - W[1].dist) < .05, [C[0].dist, C[1].dist, S[0].dist, S[1].dist].join(' '));
