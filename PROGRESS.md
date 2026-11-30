@@ -103,7 +103,7 @@ No feature is marked complete in the routine's sense yet.
   - Measured on flat ground in a straight line, planted-foot slide per metre (old → new): villager 0.23 → 0, guard 0.27 → 0, goblin walk 0.90 → 0, goblin run 0.14 → 0.02, skeleton 0.78 → 0, big goblin 0.16 → 0, Veyra walk 0.56 → 0, Veyra run 0.06 → 0.005. The lower foot stays within ±1 cm of the ground, and leg reach stays ≤ 0.999.
   - New test `ay-kiliccisi/test/s-npcstride.js`: 17/17 pass. One in-game screenshot of a guard mid-stride was checked by eye. Grass hides the feet, but the stride pose looks natural.
   - Limits: there's no world-space foot lock for NPCs yet (unlike the hero and wolves), so turning on the spot, speed changes and being pushed can still slide a little. Cadence follows from leg length, so goblins take quick, short steps (about 2.3 cycles/s at 1.5 m/s).
-REGRESSIONS
+  - Regressions: `s-rigfik` 14/14, `s-undead` 16/16, `s-mech` 47/47, `s-loop` 71/71, `s-perf` OK (village draw prep 2.36 ms per frame, was 2.15–2.24 ms).
 
 ## Next priorities
 1. Housekeeping first: merge this branch (`ccr-70a30f22-wwnslf`, which contains PR #5) into `main`, or tell the routine which branch to start from.
