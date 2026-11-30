@@ -135,6 +135,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 
 - [x] Oturum 11 (zamanlanmış): IK/ayak kilidi hattı (run 1–10) ile hareket klibi hattı (Quaternius, koşu saldırısı dahil) tek dalda birleşti (`ccr-70a30f22-ygwg42`). Çömelerek yürüme artık gerçek klip + temas tabanlı ayak kilidi (kayma 0,36 → 0,012 m/m); prosedürel çömelme `CRG.on=1` ile geri gelir. s-turnlock 11/11, s-anim 50/50, s-loop 71/71, s-mech 47/47.
 
+- [x] Oturum 14 (zamanlanmış): kahraman için LOD — aynı heykel 7,9k üçgen (`tools/sculpt/models/heroLod.mjs`); 14 m ötesinde veya kalite kademesi ≥ 2 iken çizilir, yalnızca çizilen ağ CPU'da derilenir (`HLOD`, `heroLod` 31-hero.js). Test `s-herolod.js` 11/11.
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.

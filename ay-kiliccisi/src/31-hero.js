@@ -10,9 +10,20 @@ function heroBuild(){const RIG=makeHumanRig(heroProportions());
 // palette: blackened steel, worn edges, oxblood, old bronze, leather
 const KC={iron:[.17,.18,.21],mid:[.25,.26,.3],edge:[.42,.43,.49],dark:[.08,.08,.1],red:[.5,.07,.08],bronze:[.42,.32,.18],leather:[.22,.15,.11],fur:[.16,.15,.15],bone:[.62,.58,.5]};
 // sculpted hero (tools/sculpt/models/hero.mjs): one CPU-skinned mesh with gloss/metal/glow channels
-function heroMesh(TX){const m=MODEL.hero;if(!m)return heroMeshOld(TX);const nv=m.nv,J=new Uint8Array(nv*4);for(let i=0;i<nv*4;i++)J[i]=m.J[i];
- const ob=addSkin({P:m.P,N:m.N,C:m.C,M:m.M,U:new Float32Array(nv*2),W:new Float32Array(nv),I:m.I},J,m.K,{out:.0035,outCol:[.03,.03,.045],shade:1,pbr:1});
- HERO.armor=ob;HERO.cape=null;HERO.glow={set col(v){ob.em=v},get col(){return ob.em}}}
+// LOD (tools/sculpt/models/heroLod.mjs: the same sculpt at ~7.9k tris instead of ~21k) is drawn when the camera is more than
+// HLOD.far m away or the quality tier is >= HLOD.ql (auto step-down on slow phones). Only the drawn mesh is CPU-skinned.
+// HLOD.force: -1 auto, 0 always full, 1 always LOD. HLOD.on: the LOD is drawn this frame.
+const HLOD={far:14,back:12,ql:2,force:-1,on:0};
+function heroMesh(TX){const m=MODEL.hero;if(!m)return heroMeshOld(TX);
+ const mk=m=>{const nv=m.nv,J=new Uint8Array(nv*4);for(let i=0;i<nv*4;i++)J[i]=m.J[i];
+  const ob=addSkin({P:m.P,N:m.N,C:m.C,M:m.M,U:new Float32Array(nv*2),W:new Float32Array(nv),I:m.I},J,m.K,{out:.0035,outCol:[.03,.03,.045],shade:1,pbr:1});return[ob,skins[skins.length-1]]};
+ const[ob,sk]=mk(m);HERO.armor=ob;HERO.skin=sk;HERO.cape=null;HERO.lod=null;
+ if(MODEL.heroLod){const[lo,ls]=mk(MODEL.heroLod);HERO.lod=lo;HERO.lodSkin=ls;ls.off=1;lo.vis=false}
+ HERO.glow={set col(v){ob.em=v;if(HERO.lod)HERO.lod.em=v},get col(){return ob.em}}}
+// pick the hero mesh for this frame (after the pObjs visibility/flash pass, before skinAll); hp = hero position
+function heroLod(eye,hp){if(!HERO.lod)return;const a=HERO.armor,l=HERO.lod,d=Math.hypot(eye[0]-hp[0],eye[1]-hp[1],eye[2]-hp[2]);
+ const on=HLOD.force>=0?HLOD.force:((typeof QUAL!=='undefined'&&QUAL.QL>=HLOD.ql)||d>(HLOD.on?HLOD.back:HLOD.far))?1:0;HLOD.on=on;HLOD.d=d;
+ l.M=a.M;l.col=a.col;l.tintM=a.tintM;l.em=a.em;l.flash=a.flash;const vis=a.vis;a.vis=vis&&!on;l.vis=vis&&!!on;HERO.skin.off=on;HERO.lodSkin.off=!on}
 function heroMeshOld(TX){const B=PLD.bones,H=HB,P=i=>B[i].r,parts={armor:[],cape:[],glow:[]};
  // weights: fn(x,y,z) -> [[bone,w],...]
  const W=(g,fn)=>{const nv=g.P.length/3,J=new Uint8Array(nv*4),Wt=new Float32Array(nv*4);for(let i=0;i<nv;i++){const l=fn(g.P[i*3],g.P[i*3+1],g.P[i*3+2]);for(let k=0;k<l.length&&k<4;k++){J[i*4+k]=l[k][0];Wt[i*4+k]=l[k][1]}}g.J4=J;g.W4=Wt;return g};

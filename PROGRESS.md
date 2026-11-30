@@ -6,11 +6,13 @@ Detailed design notes, the roadmap and the per-session game log are in `ay-kilic
 
 Build: `cd ay-kiliccisi && python3 tools/build.py && cp dist/ay-kiliccisi.html ../index.html`
 Tests: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/<scenario>.js`
-(s-hero = look-dev shots incl. pauldron + grip close-up, s-mech 47, s-loop 71, s-stance 11, s-assn 5, s-anim 50, s-footik 9, s-stride 9, s-turnlock 11, s-rigfik 14, s-npcstride 17,
+(s-hero = look-dev shots incl. pauldron + grip close-up, s-herolod 11, s-mech 47, s-loop 71, s-stance 11, s-assn 5, s-anim 50, s-footik 9, s-stride 9, s-turnlock 11, s-rigfik 14, s-npcstride 17,
 s-npclock 21, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-dragonik 12, s-undead 16, s-ui 7, s-perf)
 
 > **Branch warning — still the biggest problem.** Every run gets its own `ccr-70a30f22-*` branch, nothing has been merged into
 > `main` since PR #3, and most runs restart from `main` (≈160 branches; the armor pass alone was redone ~20 times).
+> **Run 14 fast-forwarded `-bhs3pc` (run 13) into `ccr-70a30f22-ina96r`.** `-22f3e5` (a stale line-A run, NPC stride gait) was left out:
+> the same work is already here from `-1gmszg`.
 > **Run 12 continued on `-ygwg42`'s line (fast-forward) into `ccr-70a30f22-tfmuxi`** and folded two armor branches into it.
 > **Run 11 joined the two live lines** — the IK/foot-lock line (runs 1–10, `-7jixlx`) and the motion-clip line (`-l05675` → `-kw7h5m`)
 > — into **`ccr-70a30f22-ygwg42`**. Next run: start from this branch, or better, have someone merge it into `main`.
@@ -23,7 +25,7 @@ _None of the seven routine features is finished yet._
 
 | # | Feature | Status | What's still open |
 |---|---|---|---|
-| 1 | High-quality male protagonist | **Nearly done — armor redesign on the main line (runs 12–13).** Kael is a sculpted SDF model (~21k tris, 58 bones, PBR material channels, cape bones, greatsword). Run 12: helm with glowing eye slits + brow ledge, V-taper breastplate with raised pectorals, bronze rims, keel and crescent crest, flared faulds, crimson tabard, combed fur mantle, two-lame rerebraces, vambraces, articulated cuisses. **Run 13: articulated gauntlet fingers (15 rigid segments, one per finger bone) and new pauldrons (domed cop + medial ridge, three rolled-edge lames, bronze bottom lame, haute-piece, one small spike).** | No distance LOD; knuckle bosses/talons are mostly flattened by the 21k-triangle decimation; no user sign-off on the look. |
+| 1 | High-quality male protagonist | **Nearly done. Everything is built; it waits only on the user's sign-off on the look.** Kael is a sculpted SDF model (~21k tris, 58 bones, PBR material channels, cape bones, greatsword). Runs 12–13 redesigned the armour: helm with glowing eye slits, V-taper breastplate, crest, tabard, fur mantle, rerebraces, vambraces, cuisses, articulated gauntlet fingers, layered pauldrons. **Run 14 added a 7.9k-triangle LOD (`heroLod`), used past 14 m and on quality tiers 2–3. Only the drawn mesh is CPU-skinned.** | User sign-off on the look. Knuckle bosses and talons are mostly lost to decimation at the 21k budget. |
 | 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. No stride lock for croc and dragon. Directional hit reactions exist only on unmerged branches (`-em2gpp`, `-jmfw5r`). Sword tip can graze the ground in clip B/C/sprint attack. |
 | 3 | Integration of submitted GLB models | **In progress.** Dragon (own clips), elf body (queen), hair GLB, Quaternius clip GLBs (`hero_anims1/2.glb`), skeleton proportions from berserk_armor/kawaiope/aldrich. | gwyndolin (Snake Priestess) unused; `fox.glb` only in `yaban.html`. NC/ND files can't be used. |
 | 4 | Multiple animals and creatures | **In progress.** Wolves, goblins (melee/archer/chief), crocodile, dragon, Veyra, skeleton warriors + archers. | Spider, golem, wraith; deer/birds; White Wolf; port species from `yaban.html`. |
@@ -32,6 +34,37 @@ _None of the seven routine features is finished yet._
 | 7 | Android performance and mobile controls | **Partial.** PlayStation-style touch layout, landscape/portrait, outlines culled past 30 m, auto quality step-down, perf test. | No real-device test, no graphics menu, no HUD editor, no LOD (a quality-preset branch `-fxpjiv` exists, unmerged). |
 
 ## Run log
+
+### Run 14 — 2026-11-30 — hero distance / low-quality LOD (feature 1)
+- **Repo review:** clean tree. This run's branch (`-ina96r`) was cut from `main` again. Fast-forwarded it to the newest main line
+  `-bhs3pc` (run 13, 13:38 UTC). Also checked `-22f3e5` (14:32 UTC): it is the old line A (run 8, NPC stride gait), which is already
+  here via `-1gmszg`, so it was not merged. No open issues. Open PRs #4 and #5 are earlier routine branches and are superseded by this line.
+- **Why feature 1:** it is the top item, and run 13 named the LOD as its last technical piece.
+- **LOD mesh** (`tools/sculpt/models/heroLod.mjs`): this re-sculpts `hero.mjs` with `tris: 8000, err: 0.004`. It does not decimate the
+  finished mesh. Colours, gloss/metal/glow, normals and skin weights are baked per vertex after simplification, so nothing is smeared.
+  Output: 7 854 triangles, 3 848 vertices (full: 20 950 / 10 044), 89 s to build, +155 KB in `data/models.js` (now 2252 KB), build 8.65 MB.
+  The other 17 cached models are unchanged: the diff adds exactly one line.
+- **Game** (`src/31-hero.js` `HLOD`/`heroLod`, `src/30-player-model.js`, `src/60-game.js`, `src/58-story.js`): `heroMesh` builds both
+  skins. Each frame, `heroLod(eye, heroPos)` chooses one of them:
+  - the LOD is used when the eye is more than 14 m from the hero (back to full below 12 m, a hysteresis band so it doesn't flicker), or
+    when the quality tier is `QUAL.QL >= 2` (the auto step-down on slow phones).
+  - It copies the matrix, colour, metal tint, glow and hit flash onto the LOD, hides the other mesh, and sets `skin.off` so `skinAll`
+    skips CPU skinning of the hidden mesh.
+  - `HLOD.force` (-1 auto / 0 full / 1 LOD) is there for testing. The manhwa story panels go through the same switch.
+  - Gameplay camera: eye-to-hero is ~6 m (8 m in the dragon fight), so on QL 0–1 the full mesh is what players normally see.
+- **New test `test/s-herolod.js`: 11/11.**
+  - Checks the budget and the bone indices; every vertex's weights sum to 1.
+  - Switching: full at 4.8 m, LOD at 20 m, still LOD at 13 m, full at 10 m, LOD at QL 2, full at QL 1.
+  - Pose match: the same walking pose skinned with both meshes puts every LOD vertex on the full surface. Mean 0.27 cm, 99th percentile
+    2.3 cm, max 7.1 cm. No NaN.
+  - Frame prep (village, this CPU): full 1.80 → LOD 1.13 ms per frame.
+- **Regressions:** `s-mech` 47/47, `s-anim` 50/50, `s-loop` 71/71, `s-stance` 11/11, `s-hero` (shots, no errors), `s-perf` OK (village
+  draw prep 2.57 ms with all suites running in parallel). `s-ui`: 6/7 and 5/7 on two runs. The hold-ATTACK test also fails on the
+  untouched base build in this container (checked side by side), and the JUMP test passed on the first run. These are the known
+  wall-clock touch flakes from runs 12–13, not caused by this change.
+- Checked by eye: close-up shots of the full mesh and the LOD in the same pose (`herolod-near-full/-lod.jpg`) look nearly the same;
+  the LOD loses a little fur and gauntlet detail. The far shot at 16 m switches to the LOD automatically. Not watched in motion.
+- Feature 1 is **not** marked complete: the look still needs the user's sign-off.
 
 ### Run 13 — 2026-11-30 — articulated gauntlets + new pauldrons (feature 1)
 - **Repo review:** clean tree. This run's branch (`-bhs3pc`) was cut from `main` again; fast-forwarded it to the newest line
@@ -165,13 +198,13 @@ _None of the seven routine features is finished yet._
 - Not done: watched in motion by eye; crouch-walk (its contact is mostly double support) keeps the old cadence.
 
 ## Next priorities
-1. **Housekeeping (needs the user):** merge `ccr-70a30f22-bhs3pc` (this run; contains run 12 `-tfmuxi` and everything before it)
-   into `main`, so runs stop restarting from old code. Don't redo the chest/helm/pauldrons/gauntlets on another branch.
-2. Protagonist, last piece: a ~8k-triangle distance LOD (the engine draws the hero with CPU skinning; swap meshes past ~25 m).
-   Then ask the user to sign off on the look and mark feature 1 complete.
-3. Fix or de-flake the 3 failing `s-ui` touch tests (they fail on the base build too).
-4. Animations: directional hit reactions (unmerged `-em2gpp`/`-jmfw5r` need porting onto this line), stride lock for croc/dragon.
+1. **Housekeeping (needs the user):** merge `ccr-70a30f22-ina96r` (this run; contains runs 1–14) into `main`, so runs stop
+   restarting from old code. Close PRs #4/#5, which this branch supersedes.
+2. **Protagonist (needs the user):** sign-off on Kael's look. After that, mark feature 1 complete. Don't redo the armour on another branch.
+3. Fix or de-flake the `s-ui` touch tests (hold ATTACK, JUMP). They fail on the base build too, so the cause is wall-clock timing.
+4. Animations: port the directional hit reactions (unmerged `-em2gpp`/`-jmfw5r`) onto this line; stride lock for the croc and the dragon.
 5. GLB: Snake Priestess boss on the gwyndolin skeleton. Creatures: spider, golem.
+6. Android: the quality-preset branch `-fxpjiv` (graphics menu) could now pick the hero LOD tier explicitly.
 
 ## Earlier run logs (kept from the merged lines)
 
