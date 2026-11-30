@@ -183,8 +183,17 @@ function gaitAmp(rate){const L=(SK.L1+SK.L2)*.985;return Math.asin(Math.min(.9,M
 // -1 = thigh fully forward (touchdown), +1 = fully back (lift-off)
 function gaitSweep(ph){if(!GAIT.lin)return-Math.sin(ph);const u=((ph-Math.PI/2)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
  if(u<=Math.PI)return-1+2*u/Math.PI;const v=(u-Math.PI)/Math.PI;return Math.cos(v*Math.PI)}
+// crouch-walk: the same stride-matched idea, solved with a two-bone leg IK in the pelvis plane because the crouched
+// knee is deeply bent. In stance the ankle moves back in a straight line by exactly the distance the body covers
+// (S = π / rate); in swing it returns along a smoothstep with a sine lift. Returns [thigh, knee] for one leg.
+const CGAIT={on:1,th:-1.02,kn:1.72,pel:.36,clr:.09};
+function crouchLeg(g){const L1=SK.L1,L2=SK.L2,a0=CGAIT.pel+CGAIT.th,h=L1*Math.cos(a0)+L2*Math.cos(a0+CGAIT.kn),f0=-(L1*Math.sin(a0)+L2*Math.sin(a0+CGAIT.kn)),S=Math.PI/GAIT.crouch;
+ const u=((g-Math.PI/2)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)/Math.PI;let f,v;
+ if(u<=1){f=f0+S/2-S*u;v=h}else{const w=u-1;f=f0-S/2+S*sst(0,1,w);v=h-CGAIT.clr*Math.sin(Math.PI*w)}
+ const r=Math.min(Math.hypot(f,v),(L1+L2)*.995),kn=Math.PI-Math.acos(cl((L1*L1+L2*L2-r*r)/(2*L1*L2),-1,1)),b=Math.acos(cl((L1*L1+r*r-L2*L2)/(2*L1*r),-1,1));
+ return[-Math.atan2(f,v)-b-CGAIT.pel,kn]}
 function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
- P.gaitT=(P.st==='move'&&!P.crouch&&P.spd>.25)?(P.gaitT||0)+GT.dt:0;
+ P.gaitT=(P.st==='move'&&(!P.crouch||CGAIT.on)&&P.spd>.25)?(P.gaitT||0)+GT.dt:0;
  const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;let gk=null;
   if(GAIT.lin){const am=gaitAmp(gaitRate()),k=sst(.08,.35,mv),th=g=>lp(-Math.sin(g)*A,Math.asin(gaitSweep(g)*Math.sin(am)),k);q.LthX=th(P.ph);q.RthX=th(P.ph+Math.PI);
    // heel-off late in stance (foot rolls onto the toes) and a toes-down foot early in swing
@@ -199,7 +208,9 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
   q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
-  if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
+  if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9;
+   if(CGAIT.on){const k=sst(.05,.25,mv),lg=crouchLeg(P.ph),rg=crouchLeg(P.ph+Math.PI);q.LthX=lp(CGAIT.th,lg[0],k);q.Lkn=lp(CGAIT.kn,lg[1],k);q.RthX=lp(CGAIT.th,rg[0],k);q.Rkn=lp(CGAIT.kn,rg[1],k);
+    if(mv>.05)rate=lp(14,1e3,sst(.15,.45,P.gaitT))}}
   else if(mv>.08){run(mv,P.sprinting&&P.spd>4.6);
    // a slow pose filter lags and flattens the stride cycle; once the walk has settled, follow it closely
    if(GAIT.lin)rate=lp(14,1e3,sst(.15,.45,P.gaitT))}

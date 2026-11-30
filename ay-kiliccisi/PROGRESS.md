@@ -122,6 +122,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 
 - [x] Zamanlanmış çalıştırma (2026-11-17): iskelet okçular (harabe başına 2, ruh oku), kemik takırtısı sesi. Ayrıntı: kök PROGRESS.md.
 
+- [x] Zamanlanmış tur 10: kahramanın ayakları yerinde dönerken, savunup yan adım atarken ve ağır saldırı yüklerken yerde kalıyor (PLANT, 32-footik.js; basan ayak dünyadaki yönünü korur); çömelerek yürüme adımı yeniden yazıldı (CGAIT, iki kemikli IK, adım boyu gövdenin aldığı yola eşit). Kayma: dönüş 0,28→0,02 m/rad, çömelme 0,99→0,08 m/m, savunma yan adımı 1,0→0,09 m/m. Test s-turnlock.js 11/11.
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.

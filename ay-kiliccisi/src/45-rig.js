@@ -205,10 +205,10 @@ function rigLockOffsets(e,F,st,x,z,yaw,sc){const t=GT.time,gap=Math.max(0,t-(e._
  for(let i=0;i<2;i++){const l=L[i];if(l.on)dev[i]=Math.max(Math.hypot(l.p[0]-F[i][0],l.p[1]-F[i][2])/(RLOCK.maxD*sc),Math.abs(angd(yaw,l.y))/mY,l.far?2:0)}
  for(let i=0;i<2;i++){const l=L[i],other=L[1-i];
   if(l.on&&(!st[i]||dev[i]>1.7||dev[i]>1&&!(other.r>0)&&!(other.on&&dev[1-i]>dev[i]))){// release (re-step one foot at a time)
-   l.on=0;if(st[i]){l.o=[l.p[0]-F[i][0],l.p[1]-F[i][2]];l.r=1}}
+   l.on=0;if(st[i]||e.soft){l.o=[l.p[0]-F[i][0],l.p[1]-F[i][2]];l.r=1}}
   l.far=0;if(l.r>0)l.r=Math.max(0,l.r-dt/RLOCK.relT);
   if(!l.on&&st[i]&&!(l.r>0)){l.on=1;l.p=[F[i][0],F[i][2]];l.y=yaw;l.o=[0,0]}
-  if(!st[i]){l.r=0;l.o=[0,0]}
+  if(!st[i]&&!e.soft){l.r=0;l.o=[0,0]}
   if(l.on)out.push([l.p[0]-F[i][0],l.p[1]-F[i][2],0]);
   else if(l.r>0){const k=l.r*l.r*(3-2*l.r);out.push([l.o[0]*k,l.o[1]*k,Math.sin(PI*l.r)*RLOCK.lift*sc])}
   else out.push([0,0,0])}
