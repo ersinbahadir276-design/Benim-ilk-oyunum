@@ -15,6 +15,9 @@ module.exports = async ({ page, shot, G, log }) => {
   await page.evaluate(() => { document.getElementById('winb').scrollTop = 99999; }); await shot('ui-3-system-bottom', { wait: 300 });
   await page.evaluate(() => { document.getElementById('winx').click(); });
   // touch buttons drive the actions: hold SALDIR -> charge, release -> heavy; BLOK hold -> block
+  // (the touch checks run in real time for ~8 s; at the spawn a wolf pack could reach and pin Kael before the jump check, so
+  // they run at the village spot the other suites use)
+  await G(() => { __G.tp(6, 60); __G.P.yaw = 0; });
   const box = async (id) => page.locator('#' + id).boundingBox();
   // the game fires a full charge on its own after 1.3 s of game time, so release as soon as the charge state is seen (not after a fixed wait)
   const b = await box('bAtk'); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();

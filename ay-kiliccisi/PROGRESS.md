@@ -10,6 +10,7 @@ Testler (Playwright + yazılımsal WebGL): `NODE_PATH=$(npm root -g) node test/h
 - `s-rigfik.js` → insansı rig'lerde (köylü, muhafız, goblin, iskelet, büyük goblin) eğimde ayak IK (14 test)
 - `s-anim.js` → hareket klipleri (45 test)
 - `s-veyracloth.js` → Veyra'nın saçı, eteği ve kuyruğu: sarkaç fiziği, rüzgâr, uyluk çarpışması (17 test + vcloth-* görüntüleri)
+- `s-bladeclr.js` → büyük kılıcın zemine girmemesi: düz zemin + 0,4 yokuş, kombo A/B/C, koşu saldırısı, ağır saldırı (44 test); `s-bladeshots.js` → bladeclr-on/off görüntüleri
 - `s-ui.js`, `s-save.js`, `s-portrait.js`, `s-perf.js` → dokunmatik, kayıt, dikey ekran, performans
 - `s-gfx.js` → Ayar: grafik kalitesi, 30 FPS sınırı, FPS göstergesi, kayıttan geri yükleme (8 test)
 - `s-p2shots.js`, `s-p2portrait.js` → ekran görüntüleri (`test/out/`)
@@ -181,3 +182,4 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
   görev pusulası, yeni sesler. Düzeltilenler: açılış sırası (Veyra/hikâye), kese ve mühür toplama artık oyun
   adımında, kavgada 4 m algı, Veyra'ya düşman vuruşu, Kırık Diş yere vurma halkası. s-loop.js 71/71.
 - Oturum 29 (zamanlanmış, 2026-12-01): Veyra'nın saçı, saç ucu, ön/arka etek ve kuyruğu artık sönümlü sarkaç (57b-veyracloth.js, VCLOTH): gövde ivmesi, dönüş, dünya rüzgârı; hedefler dünya ekseninde (eğilince saç sarkar); ön etek kalkan uyluğun üstüne yatar (eskiden uyluğun içine giriyordu, −17 cm → +6,5 cm). Oyun saatiyle (VCLOTH.acc) adımlanır, duraklatmada savrulmaz. VCLOTH.on=0 eski sinüs. Test: s-veyracloth.js 17/17.
+- Oturum 30 (zamanlanmış, 2026-12-01): büyük kılıç artık zemine girmiyor (32b-bladeclr.js, BCLR): ayak IK'sından sonra bıçak ucu ve 3/4 noktası zemine 10 cm'den (ağır/zıplama saldırısında 3 cm) yakınsa önce bilek döner (el yolu ve vuruş karesi aynı kalır), yetmezse göğüs geriye yaslanır. Önce/sonra: 0,4 yokuşta kombo B −57 → +10 cm, kombo C −43 → +10 cm, ağır saldırı −55 → +2 cm; düz zeminde koşu saldırısı 6 → 10 cm, ağır saldırı −8 → +3 cm. Bilinen sınır: dik yokuşta ağır saldırının çarpma karesinde uç bir karede ~2 m atlıyor (çarpınca sekme gerekir). s-ui ZIPLA hatası (kurt sürüsü kahramanı yere seriyordu) düzeltildi: dokunmatik testler köy noktasında.
