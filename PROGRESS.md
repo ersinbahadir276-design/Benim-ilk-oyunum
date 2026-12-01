@@ -11,6 +11,7 @@ s-npclock 21, s-hitreact 12, s-wolfreact 11, s-crocreact 13, s-dragonreact 13, s
 
 > **Branch warning — still the biggest problem.** Every run gets its own `ccr-70a30f22-*` branch, nothing has been merged into
 > `main` since PR #3, and most runs restart from `main` (≈160 branches; the armor pass alone was redone ~20 times).
+> **Run 21 fast-forwarded `-hj42k7` (run 20) into `ccr-70a30f22-d3g24l`.** Start the next run from `-d3g24l`.
 > **Run 20 fast-forwarded `-17wflg` (run 19) into `ccr-70a30f22-hj42k7`.** Start the next run from `-hj42k7`.
 > `-9wfytk` (2026-12-01 00:33, NPC stride lock restarted from `main` again) was left out; that work is already here.
 > **Run 19 fast-forwarded `-9uzk6c` (run 18) into `ccr-70a30f22-17wflg`.**
@@ -35,7 +36,7 @@ _None of the seven routine features is finished yet._
 | # | Feature | Status | What's still open |
 |---|---|---|---|
 | 1 | High-quality male protagonist | **Nearly done. Everything is built; it waits only on the user's sign-off on the look.** Kael is a sculpted SDF model (~21k tris, 58 bones, PBR material channels, cape bones, greatsword). Runs 12–13 redesigned the armour: helm with glowing eye slits, V-taper breastplate, crest, tabard, fur mantle, rerebraces, vambraces, cuisses, articulated gauntlet fingers, layered pauldrons. **Run 14 added a 7.9k-triangle LOD (`heroLod`), used past 14 m and on quality tiers 2–3. Only the drawn mesh is CPU-skinned. Run 19: the cape now moves (spring-driven cape bones with leg collision; it was rigid before).** | User sign-off on the look. Knuckle bosses and talons are mostly lost to decimation at the 21k budget. |
-| 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death, **interactions (kneel at chests/altars/wolves, reach-out greeting; run 20)**; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. **Directional hit reactions (run 15): hero, goblins, skeletons, wolves, crocodiles. Run 16: the dragon (spring-driven neck/tail/wing recoil on top of its GLB clips) and Veyra (stagger slide, recoil, foot re-step).** | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. **Run 17: crocodile sprawl gait + world-space foot lock (planted-foot slide −95%).** **Run 18: dragon stride lock (walk cadence follows ground speed, planted feet/hands pinned in world space, stand + re-step when turning in place; planted slide −98 %).** No directional hit reaction yet for villagers/guards or the queen; bosses use their base species' reaction (Kül Yele = wolf, Kırık Diş = big goblin) — not checked by a test. Sword tip can graze the ground in clip B/C/sprint attack. |
+| 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death, **interactions (kneel at chests/altars/wolves, reach-out greeting; run 20); chest lid and wolf feeding happen on the hand-contact frame (run 21)**; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. **Directional hit reactions (run 15): hero, goblins, skeletons, wolves, crocodiles. Run 16: the dragon (spring-driven neck/tail/wing recoil on top of its GLB clips) and Veyra (stagger slide, recoil, foot re-step).** | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. **Run 17: crocodile sprawl gait + world-space foot lock (planted-foot slide −95%).** **Run 18: dragon stride lock (walk cadence follows ground speed, planted feet/hands pinned in world space, stand + re-step when turning in place; planted slide −98 %).** No directional hit reaction yet for villagers/guards or the queen; bosses use their base species' reaction (Kül Yele = wolf, Kırık Diş = big goblin) — not checked by a test. Sword tip can graze the ground in clip B/C/sprint attack. |
 | 3 | Integration of submitted GLB models | **In progress.** Dragon (own clips), elf body (queen), hair GLB, Quaternius clip GLBs (`hero_anims1/2.glb`), skeleton proportions from berserk_armor/kawaiope/aldrich. | gwyndolin (Snake Priestess) unused; `fox.glb` only in `yaban.html`. NC/ND files can't be used. |
 | 4 | Multiple animals and creatures | **In progress.** Wolves, goblins (melee/archer/chief), crocodile, dragon, Veyra, skeleton warriors + archers. | Spider, golem, wraith; deer/birds; White Wolf; port species from `yaban.html`. |
 | 5 | Creature taming and AI | **Partial.** Vision cones, group alerts, hearing, utility-AI companion (Veyra), wolf feeding. | Real taming in Ay Kılıççısı (only in `yaban.html`); pet upgrade tree. |
@@ -43,6 +44,20 @@ _None of the seven routine features is finished yet._
 | 7 | Android performance and mobile controls | **Partial.** PlayStation-style touch layout, landscape/portrait, outlines culled past 30 m, auto quality step-down, perf test. | No real-device test, no graphics menu, no HUD editor, no LOD (a quality-preset branch `-fxpjiv` exists, unmerged). |
 
 ## Run log
+
+### Run 21 — 2026-12-01 — the chest opens when the hands touch it (feature 2)
+- **Repo review:** clean tree. This run's branch (`-d3g24l`) was cut from `main` again; fast-forwarded it to run 20 (`-hj42k7`, the newest branch). No newer runs to merge. PRs #4/#5 still open and superseded; no open issues.
+- **Why this:** next-priority item 4 from run 20. The kneel clip played, but the chest lid flew open, the loot dropped and the meat was spent on the button press, 0.6 s before Kael's hands got there.
+- **Code:**
+  - `startUse(k, face, stand, fx)` (`src/55-player.js`) takes an optional effect. It runs on the clip's reach frame (`USE[k].u`, 42 % of the kneel, when the hands are at the lid). If dodge/guard/jump/a hit cuts the motion before that, the effect is dropped and the object stays as it was, so the player can try again. If the motion can't start (airborne, mid-attack), the effect runs at once as before. It returns whether the motion started.
+  - `useBusy()`: a second ETKİLEŞ press while an effect is pending is ignored (it used to restart the kneel).
+  - Chest (`src/60-game.js`): `openChest` is now the reach-frame effect, so the lid lifts and the loot drops as the hands touch the lid.
+  - Wolf feeding: the wolf is calmed at the press, so it holds still, but the meat, the trust and taming now happen on the reach frame (`feedWolf`). A cut kneel keeps the meat. The effect re-checks that the wolf is still alive, untamed and calm.
+  - Altar rest and NPC talk stay instant: the rest/travel menu and dialogue shouldn't wait.
+- **Tests:** `s-use` 17 → **25/25**. New checks: the lid is shut on the press, opens at u = 0.42 with the hands 42 cm from the chest centre and 49 cm above the ground, and lifts only after that (0 → 1.9 rad). It opens once. A second press doesn't restart the kneel. A dodge-cut kneel leaves the chest shut, and it opens on retry. A refused motion runs the effect at once. Feeding: no meat or trust at the press, −1 meat / +34 trust at the reach; a cut feed keeps the meat.
+  `s-loop`'s chest test now waits 1.0 s instead of 0.4 s for the reach frame.
+- **Regressions:** `s-mech` 47/47, `s-loop` 71/71, `s-anim` 50/50, `s-stance` 11/11, `s-assn` 5/5, `s-cape` 11/11, `s-perf` OK (village draw prep 1.96 ms per frame).
+- **Checked by eye:** `test/out/use-kneel.jpg` (u = 0.45): one knee down, hands at the chest, lid starting to lift, "Sandık açıldı" shown. I haven't watched it in motion.
 
 ### Run 20 — 2026-12-01 — interaction animations: kneel and reach (feature 2 + 3)
 - **Repo review:** clean tree. This run's branch (`-hj42k7`) was cut from `main` again; fast-forwarded it to run 19 (`-17wflg`).
@@ -372,11 +387,11 @@ _None of the seven routine features is finished yet._
 - Not done: watched in motion by eye; crouch-walk (its contact is mostly double support) keeps the old cadence.
 
 ## Next priorities
-1. **Housekeeping (needs the user):** merge `ccr-70a30f22-17wflg` (run 19; contains runs 1–19) into `main`, so runs stop
+1. **Housekeeping (needs the user):** merge `ccr-70a30f22-d3g24l` (run 21; contains runs 1–21) into `main`, so runs stop
    restarting from old code. Close PRs #4/#5, which this branch supersedes.
 2. **Protagonist (needs the user):** sign-off on Kael's look. After that, mark feature 1 complete. Don't redo the armour on another branch.
 3. Fix or de-flake the `s-ui` touch tests (hold ATTACK, JUMP). They fail on the base build too, so the cause is wall-clock timing.
-4. Animations: open the chest lid on hand contact (delay the effect to the reach frame, update `s-loop`'s chest test); a kneel variant that sets the sword down; cape vs. greatsword collision and wind; a hit-reaction test for the bosses (Kül Yele, Kırık Diş) and the queen; dragon reaction while airborne (only the ground pose is tested); clip-based heavy attack and side/back dodges.
+4. Animations: a kneel variant that sets the sword down; cape vs. greatsword collision and wind; a hit-reaction test for the bosses (Kül Yele, Kırık Diş) and the queen; dragon reaction while airborne (only the ground pose is tested); clip-based heavy attack and side/back dodges.
 5. GLB: Snake Priestess boss on the gwyndolin skeleton. Creatures: spider, golem.
 6. Android: the quality-preset branch `-fxpjiv` (graphics menu) could now pick the hero LOD tier explicitly.
 

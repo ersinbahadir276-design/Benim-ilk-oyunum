@@ -2484,8 +2484,13 @@ function startDodge(){if(!canAct())return;spend(COST.dodge);P.st='dodge';P.t=0;P
 // The game effect happens at once (callers); this only plays the motion. Moving the stick late in it, dodging or guarding cancels it.
 const USE_T={kneel:1.5,inter:1.3},USE_ARM={RaZ:1.2,RaX:.4,RaY:0,Rel:.05,RwX:1.2,RwY:0,RwZ:0};
 // stand = distance to keep from `face` (he steps in during the first part of the motion so the hands reach it)
-function startUse(k,face,stand){if(P.air||(P.st!=='move'&&P.st!=='use'))return;P.st='use';P.t=0;P.useK=k;P.useT=USE_T[k]||1.3;P.crouch=false;P.charge=0;
- P.useAt=face&&stand?[face[0],face[1],stand]:null;if(face)P.useYaw=Math.atan2(face[0]-P.x,face[1]-P.z);else P.useYaw=P.yaw}
+// fx (optional) = the game effect, run on the reach frame (USE[k].u: the hands are at the object). If the motion is cut
+// before that (dodge, guard, jump, hit) the effect is dropped and the object stays as it was. If the motion can't start
+// (airborne, attacking…) fx runs at once, as before. Returns true when the motion started.
+function startUse(k,face,stand,fx){if(P.air||(P.st!=='move'&&P.st!=='use')){if(fx)fx();return false}P.st='use';P.t=0;P.useK=k;P.useT=USE_T[k]||1.3;P.crouch=false;P.charge=0;
+ P.useFx=fx||null;P.useFxU=(USE[k]&&USE[k].u)||.4;
+ P.useAt=face&&stand?[face[0],face[1],stand]:null;if(face)P.useYaw=Math.atan2(face[0]-P.x,face[1]-P.z);else P.useYaw=P.yaw;return true}
+const useBusy=()=>P.st==='use'&&!!P.useFx
 function startBlock(){if(P.guard<25){note('Savunma toparlanıyor…');return false}P.st='block';P.t=0;P.blockAt=GT.clock;P.crouch=false;return true}
 // --------------------------------------------------------------- damage dealing
 const ATK={light0:{r:2.75,arc:1.2,m:1,t:'hit'},light1:{r:2.75,arc:1.2,m:1.05,t:'hit'},light2:{r:2.9,arc:1.1,m:1.6,t:'big'},heavy:{r:3.2,arc:1.05,m:2.1,t:'big'},
@@ -2553,7 +2558,8 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);if(P.hr)P.hr.t+=dt;P.flash=
  case'use':{slide(14);P.yaw+=angd(P.useYaw,P.yaw)*Math.min(1,dt*10);const u=P.t/P.useT,A=P.useAt;
   // step in: at most 1.8 m/s, only before the knee goes down / the hand goes out (collision still applies)
   if(A&&u<.4){const dx=A[0]-P.x,dz=A[1]-P.z,d=Math.hypot(dx,dz),e=d-A[2];if(e>.04){const v=Math.min(1.8,e*5)/d;P.vx=dx*v;P.vz=dz*v}}
-  if(IN.blockHeld&&startBlock())break;if(take('dodge')){startDodge();break}if(take('jump')){startJump();break}
+  if(P.useFx&&u>=P.useFxU){const f=P.useFx;P.useFx=null;f()}
+  if(IN.blockHeld&&startBlock()){P.useFx=null;break}if(take('dodge')){P.useFx=null;startDodge();break}if(take('jump')){P.useFx=null;startJump();break}
   if(u>=1||(il>.3&&u>.55)){P.st='move';P.t=0}break}
  case'exec':{slide(10);if(!P.hitDone&&P.t>.45){P.hitDone=true;execHit()}if(P.t>1.05){P.st='move';P.t=0}break}
  case'shoot':updateShoot(dt);break;
@@ -3120,15 +3126,17 @@ const GS={onAggro(w){sfx.growl()},onWindup(w){sfx.snarl()},onPounce(w){sfx.noise
   if(P.hp<=0)die()},
  onKill(w,byPet){SYS.kills++;SYS.meat++;addXP(w.alpha?70:30,P);note('[Sistem] Kurt öldürüldü'+(byPet?' (yoldaşın)':'')+' · +'+(w.alpha?70:30)+' XP · +1 çiğ et');GT.stop=Math.max(GT.stop,.12);save(P)}};
 // ---------- interaction: silent choke on an unaware goblin from behind, talk, feed/tame a wolf, statue
-function interact(){const v=tdTarget(1.9);if(v&&!isWolf(v)){if(v.big){note('Büyük goblin tutulamaz, boyun kilidine alınamaz.');return}startChoke(v);return}
- const ai=nearAltar();if(ai>=0){startUse('kneel',[ALTARS[ai].x,ALTARS[ai].z],1.5);restAt(ai);return}const ci=nearChest();if(ci>=0){const c=CHESTS[ci];startUse('kneel',[c.x,c.z],.8);openChest(ci);return}
+function interact(){if(useBusy())return;const v=tdTarget(1.9);if(v&&!isWolf(v)){if(v.big){note('Büyük goblin tutulamaz, boyun kilidine alınamaz.');return}startChoke(v);return}
+ const ai=nearAltar();if(ai>=0){startUse('kneel',[ALTARS[ai].x,ALTARS[ai].z],1.5);restAt(ai);return}const ci=nearChest();if(ci>=0){const c=CHESTS[ci];startUse('kneel',[c.x,c.z],.8,()=>{if(!(SYS.chests&&SYS.chests[ci]))openChest(ci)});return}
  if(storyInteract())return;
  let n=null,nd=2.8;for(const o of NPCS){const d=Math.hypot(o.x-P.x,o.z-P.z);if(d<nd){nd=d;n=o}}if(n){startUse('inter',[n.x,n.z]);npcTalk(n);return}
  let b=null,bd=3.2;for(const w of wolves){if(w.dead||w.tame)continue;const d=Math.hypot(w.x-P.x,w.z-P.z);if(d<bd){bd=d;b=w}}
  if(!b){if(Math.hypot(P.x-10,P.z-50)<5)note('«Unutulmuş Şövalye» — güller bile onu terk etmedi.');else{const g=GOBS.find(g=>!g.dead&&Math.hypot(g.x-P.x,g.z-P.z)<2.5);note(g?(g.hostile()||g.aware>=.5?'Goblin seni fark etti: boyun kilidi olmaz':'Arkasına geç: önünden yaklaşırsan görür'):'Yakında etkileşilecek bir şey yok')}return}
  if(hostileSt(b)){note('Kurt saldırgan: önce sakinleşmesi ya da seni fark etmemesi gerek');return}if(!P.crouch){note('Yavaş ol: EĞİL ve öyle yaklaş');return}if(SYS.meat<1){note('Çiğ et yok (kurtlardan düşer, tüccardan alınır)');return}
  if(wolves.filter(w=>w.tame).length>=5){note('En fazla 5 yoldaşın olabilir');return}
- SYS.meat--;startUse('kneel',[b.x,b.z],1.05);b.trust=Math.min(100,b.trust+34);b.calm=9;b.aware=0;b.st='idle';b.t=0;
+ b.calm=9;b.aware=0;b.st='idle';b.t=0; // the wolf holds still while he kneels; the meat changes hands on the reach frame
+ startUse('kneel',[b.x,b.z],1.05,()=>feedWolf(b))}
+function feedWolf(b){if(b.dead||b.tame||SYS.meat<1||hostileSt(b))return;SYS.meat--;b.trust=Math.min(100,b.trust+34);b.calm=9;b.aware=0;b.st='idle';b.t=0;
  if(b.trust>=100){b.tame=true;b.hp=b.max=Math.round(b.max*.75);SYS.tamed++;note('[Sistem] Kurt evcilleşti! Yoldaş gücü %75.','gold');addXP(40,P)}else note('Kurt eti kabul etti. Güven %'+b.trust);save(P)}
 // ---------- one simulation step
 let lastZone='';
@@ -3231,7 +3239,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={swordTip,USE_ARM,startUse,USE,useTime,CAPE,capeSim,capeReset,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

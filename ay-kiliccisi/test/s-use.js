@@ -30,8 +30,30 @@ module.exports = async ({ page, G, log, shot }) => {
     reset(); g.startUse('kneel', null); sim(.2); IN.mz = 1; sim(.1); out.cEarly = P.st; sim(.7); out.cLate = P.st; IN.mz = 0;
     // ---- real interactions start it: chest
     reset(); const ci = g.X.CHESTS.findIndex((c, i) => !(g.SYS.chests && g.SYS.chests[i]));
-    if (ci >= 0) { const c = g.X.CHESTS[ci]; g.tp(c.x + 1.2, c.z); P.st = 'move'; sim(.3); const n0 = g.SYS.chestsOpened || 0; g.press('inter'); sim(.1); const st = P.st, k = P.useK, op = (g.SYS.chestsOpened || 0) - n0; let hMin = 9; sim(.9, () => { hMin = Math.min(hMin, Math.hypot(W('leftHand')[0] - c.x, W('leftHand')[2] - c.z), Math.hypot(W('rightHand')[0] - c.x, W('rightHand')[2] - c.z)); });
+    if (ci >= 0) { const c = g.X.CHESTS[ci]; g.tp(c.x + 1.2, c.z); P.st = 'move'; sim(.3); const n0 = g.SYS.chestsOpened || 0; g.press('inter'); sim(.1); const st = P.st, k = P.useK; let hMin = 9; sim(.9, () => { hMin = Math.min(hMin, Math.hypot(W('leftHand')[0] - c.x, W('leftHand')[2] - c.z), Math.hypot(W('rightHand')[0] - c.x, W('rightHand')[2] - c.z)); }); const op = (g.SYS.chestsOpened || 0) - n0;
       out.chest = { st, k, opened: op, d: Math.hypot(P.x - c.x, P.z - c.z), hand: hMin, face: Math.abs(((P.yaw - Math.atan2(c.x - P.x, c.z - P.z)) + 9 * Math.PI) % (2 * Math.PI) - Math.PI) }; sim(.7); out.chest.after = P.st; }
+    // ---- the lid opens on hand contact (reach frame), not on the button press; a cut kneel leaves the chest shut
+    const shut = () => g.X.CHESTS.findIndex((c, i) => !(g.SYS.chests && g.SYS.chests[i]));
+    reset(); const cj = shut();
+    if (cj >= 0) { const c = g.X.CHESTS[cj]; g.tp(c.x + Math.sin(c.yaw) * 1.3, c.z + Math.cos(c.yaw) * 1.3); P.st = 'move'; sim(.3); const n0 = g.SYS.chestsOpened || 0;
+      const opened = () => !!(g.SYS.chests && g.SYS.chests[cj]); const hand = () => Math.min(Math.hypot(W('leftHand')[0] - c.x, W('leftHand')[2] - c.z), Math.hypot(W('rightHand')[0] - c.x, W('rightHand')[2] - c.z));
+      const handY = () => Math.min(W('leftHand')[1], W('rightHand')[1]) - g.hAt(c.x, c.z);
+      g.press('inter'); sim(.05); const early = opened(), lidEarly = c.lid; let uOpen = -1, hOpen = 9, yOpen = 9, lidAtOpen = -1, lidPrev = 0;
+      g.press('inter'); sim(.05); const restart = P.t; // a second press while the kneel is pending must not restart it
+      sim(P.useT, () => { if (uOpen < 0 && opened()) { uOpen = P.t / P.useT; hOpen = hand(); yOpen = handY(); lidAtOpen = lidPrev; } lidPrev = c.lid; });
+      sim(.4); out.lid = { early, lidEarly, uOpen, hOpen, yOpen, lidAtOpen, lidEnd: c.lid, n: (g.SYS.chestsOpened || 0) - n0, restart, fxU: P.useFxU }; }
+    reset(); const ck = shut();
+    if (ck >= 0) { const c = g.X.CHESTS[ck]; g.tp(c.x + Math.sin(c.yaw) * 1.3, c.z + Math.cos(c.yaw) * 1.3); P.st = 'move'; sim(.3); P.stam = 100;
+      g.press('inter'); sim(.25); g.press('dodge'); sim(.05); const st = P.st; sim(1.2); const cut = !!(g.SYS.chests && g.SYS.chests[ck]);
+      P.st = 'move'; g.tp(c.x + Math.sin(c.yaw) * 1.3, c.z + Math.cos(c.yaw) * 1.3); sim(.3); g.press('inter'); sim(1.2); out.cut = { st, cut, retry: !!(g.SYS.chests && g.SYS.chests[ck]) }; }
+    // ---- wolf feeding: the meat changes hands on the reach frame; a cut kneel keeps the meat
+    const feedRun = (cut) => { reset(); const w = g.wolves.find((w) => !w.dead && !w.tame); if (!w) return null; const wx = P.x + 2, wz = P.z;
+      w.x = wx; w.z = wz; w.st = 'idle'; w.aware = 0; w.calm = 9; w.trust = 0; g.SYS.meat = 3; P.crouch = true; P.stam = 100; sim(.05); w.x = wx; w.z = wz;
+      const m0 = g.SYS.meat; g.interact(); const st = P.st; sim(.1); const mEarly = g.SYS.meat, tEarly = w.trust;
+      if (cut) { g.press('dodge'); sim(.05); } sim(1.6); const o = { st, mEarly: m0 - mEarly, tEarly, meat: m0 - g.SYS.meat, trust: w.trust, after: P.st }; P.crouch = false; w.trust = 0; return o; };
+    out.feed = feedRun(false); out.feedCut = feedRun(true);
+    // ---- motion refused (airborne) -> the effect still happens at once
+    reset(); { let ran = 0; P.air = true; const okS = g.startUse('kneel', null, 0, () => ran++); P.air = false; out.refused = { okS, ran, st: P.st }; }
     // ---- greeting an NPC
     reset(); const n = g.NPCS[0]; g.tp(n.x + 1.5, n.z); P.st = 'move'; sim(.1); g.press('inter'); sim(.05); out.npc = { st: P.st, k: P.useK };
     document.querySelectorAll('#dlg,#talk').forEach((e) => e.style.display = 'none');
@@ -53,6 +75,16 @@ module.exports = async ({ page, G, log, shot }) => {
   log('kaçınma etkileşimi keser', r.cDodge === 'dodge', r.cDodge);
   log('erken joystick kesmez, geç joystick keser', r.cEarly === 'use' && r.cLate === 'move', r.cEarly + '/' + r.cLate);
   log('sandık: ETKİLEŞ diz çöktürür, sandık açılır, sandığa döner, yanına adım atar, eller sandığın üstünde', r.chest && r.chest.st === 'use' && r.chest.k === 'kneel' && r.chest.opened === 1 && r.chest.face < .1 && r.chest.d < .9 && r.chest.hand < .45 && r.chest.after === 'move', JSON.stringify(r.chest));
+  const L = r.lid || {};
+  log('sandık: kapak tuşa basınca değil, el değince açılır (basınca kapalı)', L.early === false && L.lidEarly < .05, `basınca açık=${L.early} kapak=${(L.lidEarly || 0).toFixed(2)}`);
+  log('sandık: uzanma karesinde açılır, eller sandıkta ve kapak hizasında', L.uOpen > .35 && L.uOpen < .5 && L.hOpen < .5 && L.yOpen < .75, `u=${(L.uOpen || 0).toFixed(2)} el ${((L.hOpen || 0) * 100).toFixed(0)} cm uzakta, ${((L.yOpen || 0) * 100).toFixed(0)} cm yüksekte`);
+  log('sandık: kapak el değene kadar kapalı, sonra kalkar, bir kez açılır', L.lidAtOpen < .02 && L.lidEnd > 1.5 && L.n === 1, `kapak ${(L.lidAtOpen || 0).toFixed(2)}→${(L.lidEnd || 0).toFixed(2)} rad, açılış ${L.n}`);
+  log('sandık: diz çökerken ikinci basış hareketi baştan başlatmaz', L.restart > .08, 't=' + (L.restart || 0).toFixed(2));
+  log('sandık: kaçınmayla kesilen diz çökme sandığı açmaz, sonra yeniden açılabilir', r.cut && r.cut.st === 'dodge' && !r.cut.cut && r.cut.retry, JSON.stringify(r.cut));
+  log('hareket başlayamazsa (havada) etki hemen olur', r.refused.okS === false && r.refused.ran === 1, JSON.stringify(r.refused));
+  const F = r.feed, FC = r.feedCut;
+  log('kurt besleme: diz çöker, et uzanma karesinde verilir (basınca değil), güven artar', F && F.st === 'use' && F.mEarly === 0 && F.tEarly === 0 && F.meat === 1 && F.trust === 34, JSON.stringify(F));
+  log('kurt besleme: kaçınmayla kesilirse et harcanmaz, güven değişmez', FC && FC.st === 'use' && FC.meat === 0 && FC.trust === 0, JSON.stringify(FC));
   log('köylü: ETKİLEŞ ile selam (uzanma)', r.npc.st === 'use' && r.npc.k === 'inter', JSON.stringify(r.npc));
 };
 // screenshots: side view at the chest, at the deepest kneel and when the lid is open; greeting from the front

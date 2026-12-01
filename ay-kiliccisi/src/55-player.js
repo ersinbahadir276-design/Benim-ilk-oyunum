@@ -67,8 +67,13 @@ function startDodge(){if(!canAct())return;spend(COST.dodge);P.st='dodge';P.t=0;P
 // The game effect happens at once (callers); this only plays the motion. Moving the stick late in it, dodging or guarding cancels it.
 const USE_T={kneel:1.5,inter:1.3},USE_ARM={RaZ:1.2,RaX:.4,RaY:0,Rel:.05,RwX:1.2,RwY:0,RwZ:0};
 // stand = distance to keep from `face` (he steps in during the first part of the motion so the hands reach it)
-function startUse(k,face,stand){if(P.air||(P.st!=='move'&&P.st!=='use'))return;P.st='use';P.t=0;P.useK=k;P.useT=USE_T[k]||1.3;P.crouch=false;P.charge=0;
- P.useAt=face&&stand?[face[0],face[1],stand]:null;if(face)P.useYaw=Math.atan2(face[0]-P.x,face[1]-P.z);else P.useYaw=P.yaw}
+// fx (optional) = the game effect, run on the reach frame (USE[k].u: the hands are at the object). If the motion is cut
+// before that (dodge, guard, jump, hit) the effect is dropped and the object stays as it was. If the motion can't start
+// (airborne, attacking…) fx runs at once, as before. Returns true when the motion started.
+function startUse(k,face,stand,fx){if(P.air||(P.st!=='move'&&P.st!=='use')){if(fx)fx();return false}P.st='use';P.t=0;P.useK=k;P.useT=USE_T[k]||1.3;P.crouch=false;P.charge=0;
+ P.useFx=fx||null;P.useFxU=(USE[k]&&USE[k].u)||.4;
+ P.useAt=face&&stand?[face[0],face[1],stand]:null;if(face)P.useYaw=Math.atan2(face[0]-P.x,face[1]-P.z);else P.useYaw=P.yaw;return true}
+const useBusy=()=>P.st==='use'&&!!P.useFx
 function startBlock(){if(P.guard<25){note('Savunma toparlanıyor…');return false}P.st='block';P.t=0;P.blockAt=GT.clock;P.crouch=false;return true}
 // --------------------------------------------------------------- damage dealing
 const ATK={light0:{r:2.75,arc:1.2,m:1,t:'hit'},light1:{r:2.75,arc:1.2,m:1.05,t:'hit'},light2:{r:2.9,arc:1.1,m:1.6,t:'big'},heavy:{r:3.2,arc:1.05,m:2.1,t:'big'},
@@ -136,7 +141,8 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);if(P.hr)P.hr.t+=dt;P.flash=
  case'use':{slide(14);P.yaw+=angd(P.useYaw,P.yaw)*Math.min(1,dt*10);const u=P.t/P.useT,A=P.useAt;
   // step in: at most 1.8 m/s, only before the knee goes down / the hand goes out (collision still applies)
   if(A&&u<.4){const dx=A[0]-P.x,dz=A[1]-P.z,d=Math.hypot(dx,dz),e=d-A[2];if(e>.04){const v=Math.min(1.8,e*5)/d;P.vx=dx*v;P.vz=dz*v}}
-  if(IN.blockHeld&&startBlock())break;if(take('dodge')){startDodge();break}if(take('jump')){startJump();break}
+  if(P.useFx&&u>=P.useFxU){const f=P.useFx;P.useFx=null;f()}
+  if(IN.blockHeld&&startBlock()){P.useFx=null;break}if(take('dodge')){P.useFx=null;startDodge();break}if(take('jump')){P.useFx=null;startJump();break}
   if(u>=1||(il>.3&&u>.55)){P.st='move';P.t=0}break}
  case'exec':{slide(10);if(!P.hitDone&&P.t>.45){P.hitDone=true;execHit()}if(P.t>1.05){P.st='move';P.t=0}break}
  case'shoot':updateShoot(dt);break;

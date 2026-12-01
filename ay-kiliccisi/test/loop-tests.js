@@ -85,7 +85,7 @@ window.runLoop = async function () {
   await sec('sandık', async () => {
     const i = X.CHESTS.findIndex((c, k) => !(SYS.chests && SYS.chests[k]) && c.tier >= 2), c = X.CHESTS[i];
     freshP(c.x + Math.sin(c.yaw) * 1.4, c.z + Math.cos(c.yaw) * 1.4); isolate(c.x, c.z, 30); const l0 = X.LOOT.length + SYS.inv.length, n0 = SYS.chestsOpened || 0;
-    G.press('inter'); sim(.4);
+    G.press('inter'); sim(1.0);
     ok('sandık: ETKİLEŞ ile açılıyor, en az 2 eşya + altın, kapak açılıyor', SYS.chests[i] && X.LOOT.length + SYS.inv.length - l0 >= 2 && (SYS.chestsOpened || 0) === n0 + 1, { yeni_ganimet: X.LOOT.length + SYS.inv.length - l0, sandık: c.name });
     G.press('inter'); sim(.1); ok('sandık: ikinci kez açılmıyor', (SYS.chestsOpened || 0) === n0 + 1);
     ok('sandık: haritada en az 30 sandık (tasarlanmış + gizli)', X.CHESTS.length >= 30, X.CHESTS.length);

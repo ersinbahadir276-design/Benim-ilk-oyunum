@@ -162,6 +162,7 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 | tarisland dragon (yeni zip) | aynı ejderha | önceki dosyayla birebir aynı |
 
 ## Oturum günlüğü
+- Tur 21 (zamanlanmış): sandık kapağı ve kurt besleme artık el değdiği karede (diz çökme klibinin uzanma anı) gerçekleşiyor; kaçınmayla kesilirse sandık kapalı kalır, et harcanmaz. `startUse(k,face,stand,fx)`, `useBusy()`. s-use 25/25.
 - Zamanlanmış tur 16: yönlü vuruş tepkisi ejderhaya (boyun/kuyruk yayları, kanat açılması; DREACT, s-dragonreact 13/13) ve Veyra'ya (sendeleme kayması, geri tepme, ayak yeniden basışı; vHit/VREACT, s-veyrareact 10/10) eklendi. Ayrıntı: kök PROGRESS.md.
 - Oturum 2: tasarım belgesi, PROGRESS.md, SENARYO.md; Kara Zırh kahramanı; ganimet, sunak, sandık, duruş/İNFAZ,
   öfke, yetenekler, hedef kilidi, bölge seviyeleri, bosslar, Veyra, hikâye modülleri yazıldı.
