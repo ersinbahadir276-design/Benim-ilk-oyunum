@@ -183,8 +183,17 @@ function gaitAmp(rate){const L=(SK.L1+SK.L2)*.985;return Math.asin(Math.min(.9,M
 // -1 = thigh fully forward (touchdown), +1 = fully back (lift-off)
 function gaitSweep(ph){if(!GAIT.lin)return-Math.sin(ph);const u=((ph-Math.PI/2)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
  if(u<=Math.PI)return-1+2*u/Math.PI;const v=(u-Math.PI)/Math.PI;return Math.cos(v*Math.PI)}
+// crouch-walk: each foot is placed directly (sagittal two-bone solve). Stance: the foot slides back in body space by
+// exactly the distance walked (stride π/rate) at constant leg extension, so it stays put on the ground; swing: a low
+// cubic return whose body-space speed at lift-off and touchdown equals the stance speed (foot still in world space). The rest pose (thigh -1.02, knee 1.72, pelvis .36) sets the crouch height, so stealth height is kept.
+const CGAIT={th:-1.02,kn:1.72,pel:.36,clr:.1,reach:.985};
+function crouchLeg(g,k){const L1=SK.L1,L2=SK.L2,t0=CGAIT.pel+CGAIT.th,t1=t0+CGAIT.kn,f0=-(L1*Math.sin(t0)+L2*Math.sin(t1)),h0=L1*Math.cos(t0)+L2*Math.cos(t1),S=Math.PI/GAIT.crouch*k;
+ const u=((g-Math.PI/2)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);let f,h;
+ if(u<=Math.PI){f=f0+S/2-S*u/Math.PI;h=h0}else{const v=(u-Math.PI)/Math.PI;f=f0-S/2+S*v*v*(6-4*v)-S*v;h=h0-CGAIT.clr*k*Math.pow(Math.sin(Math.PI*v),.6)}
+ const d=Math.min(Math.hypot(f,h),(L1+L2)*CGAIT.reach),phi=Math.atan2(-f,h),al=Math.acos(cl((L1*L1+d*d-L2*L2)/(2*L1*d),-1,1)),kn=Math.PI-Math.acos(cl((L1*L1+L2*L2-d*d)/(2*L1*L2),-1,1));
+ return[phi-al-CGAIT.pel,kn]}
 function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
- P.gaitT=(P.st==='move'&&!P.crouch&&P.spd>.25)?(P.gaitT||0)+GT.dt:0;
+ P.gaitT=(P.st==='move'&&!P.crouch&&P.spd>.25)?(P.gaitT||0)+GT.dt:0;P.crT=(P.st==='move'&&P.crouch&&P.spd>.2)?(P.crT||0)+GT.dt:0;
  const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;let gk=null;
   if(GAIT.lin){const am=gaitAmp(gaitRate()),k=sst(.08,.35,mv),th=g=>lp(-Math.sin(g)*A,Math.asin(gaitSweep(g)*Math.sin(am)),k);q.LthX=th(P.ph);q.RthX=th(P.ph+Math.PI);
    // heel-off late in stance (foot rolls onto the toes) and a toes-down foot early in swing
@@ -199,7 +208,10 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
   q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
-  if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
+  if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9;
+   if(GAIT.lin&&mv>.02){const k=sst(.02,.2,mv),Lg=crouchLeg(P.ph,k),Rg=crouchLeg(P.ph+Math.PI,k);q.LthX=lp(q.LthX,Lg[0],k);q.Lkn=lp(q.Lkn,Lg[1],k);q.RthX=lp(q.RthX,Rg[0],k);q.Rkn=lp(q.Rkn,Rg[1],k);
+    // arms swing a little against the legs, torso sways over the stance foot
+    q.LaX=-.5+s*.18*mv;q.RaX=-.5-s*.18*mv;q.chY=s*.08*mv;q.hipY=-Math.abs(s)*.008;rate=lp(14,1e3,sst(.15,.45,P.crT))}}
   else if(mv>.08){run(mv,P.sprinting&&P.spd>4.6);
    // a slow pose filter lags and flattens the stride cycle; once the walk has settled, follow it closely
    if(GAIT.lin)rate=lp(14,1e3,sst(.15,.45,P.gaitT))}
