@@ -31,6 +31,27 @@ export default function hero(ALL) {
   const cuirass = Sub(0.008, cuirSolid, neckHole, armHoles, engr);
   C({ name: 'cuirass', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.006, sdf: cuirass });
   C({ name: 'cuirRim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.004, U(0, I(0.004, grow(cuirSolid, 0.006), slab(1.3, 1.322)), I(0.004, grow(cuirSolid, 0.006), shell(neckHole, 0.012))), neckHole, armHoles) });
+  // armor v2 (run 8): the breastplate was one smooth blob from the front. Now it reads as layered plate:
+  // raised fluting that follows the surface, a pointed-arch plackart over the belly with a bronze lip,
+  // and a sternum boss holding an ember gem (same glow as the visor slit).
+  const onCuir = (h, region) => I(0.002, grow(cuirSolid, h), region);
+  const rib = (x0, y0, x1, y1, w) => box([(x0 + x1) / 2, (y0 + y1) / 2, 0.3], [Math.hypot(x1 - x0, y1 - y0) / 2, w, 0.3], rot.z(Math.atan2(y1 - y0, x1 - x0)), w * 0.9);
+  const flute = symX(U(0.004, rib(0.035, 1.505, 0.16, 1.43, 0.0085), rib(0.06, 1.545, 0.205, 1.47, 0.007), rib(0.0, 1.47, 0.035, 1.505, 0.0085)));
+  C({ name: 'flutes', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.003, onCuir(0.006, flute), neckHole, armHoles) });
+  const arch = I(0, symX(plane([0, 1.455, 0], [0.38, 1, 0])), slab(1.3, 1.5), zcut(0.02, -1));
+  const plackE = ellipsoid([0, 1.47, -0.02], [0.278, 0.29, 0.208]);
+  const plack = I(0.004, shell(plackE, 0.008), arch, taper);
+  C({ name: 'plackart', mat: 'plate', bone: 'Spine', rigid: true, k: 0.004, sdf: plack });
+  C({ name: 'plackTrim', mat: 'trim', bone: 'Spine', rigid: true, k: 0.003, sdf: I(0.003, shell(plackE, 0.011), zcut(0.02, -1), taper, slab(1.3, 1.52), symX(plane([0, 1.455, 0], [0.38, 1, 0])), symX(plane([0, 1.437, 0], [-0.38, -1, 0]))) });
+  C({ name: 'boss', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.003, I(0.003, ellipsoid([0, 1.535, 0.2], [0.046, 0.05, 0.03]), zcut(0.19, -1)), ellipsoid([0, 1.535, 0.228], [0.021, 0.026, 0.012])) });
+  C({ name: 'gem', mat: 'glow', bone: 'UpperChest', rigid: true, k: 0, sdf: ellipsoid([0, 1.535, 0.214], [0.018, 0.023, 0.012]) });
+  // front tabard: a crimson cloth panel hanging from the belt between the tassets (matches the cape)
+  const tabFolds = (x, y, z) => { const t = Math.max(0, Math.min(1, (1.1 - y) / 0.45)); return t * 0.006 * Math.sin(x * 70 + 0.6); };
+  const tabHem = { d: (x, y, z) => (0.66 + 0.035 * Math.abs(x) / 0.08 + 0.02 * Math.max(0, noise(x * 40, 2.3, 0.5))) - y, bb: [-1, 0.6, -1, 1, 2, 1] };
+  C({ name: 'tabard', mat: 'cloth', k: 0.004, tau: 0.03, sdf: I(0.004, disp(box([0, 0.88, 0.186], [0.082, 0.24, 0.007], rot.x(0.06), 0.004), tabFolds, 0.007), tabHem, slab(0.6, 1.11)),
+    boneFn: (x, y) => { const d = Math.max(0, Math.min(1, (1.08 - y) / 0.2)); return [['Hips', 1 - d * 0.7 + 1e-3], ['leftUpperLeg', d * 0.35], ['rightUpperLeg', d * 0.35]]; } });
+  C({ name: 'tabardHem', mat: 'trim', k: 0.003, sdf: I(0.003, grow(box([0, 0.88, 0.186], [0.082, 0.24, 0.007], rot.x(0.06), 0.004), 0.003), shell(tabHem, 0.008), slab(0.6, 1.11)),
+    boneFn: () => [['Hips', 0.3], ['leftUpperLeg', 0.35], ['rightUpperLeg', 0.35]] });
   for (let i = 0; i < 3; i++) { const y1 = 1.315 - i * 0.05;
     C({ name: 'lame' + i, mat: 'plate', bone: i < 2 ? 'Spine' : 'Hips', rigid: true, k: 0.004, sdf: I(0.006, ellipsoid([0, 1.21, 0.005], [0.2 + i * 0.006, 0.23, 0.162 + i * 0.006]), slab(y1 - 0.056, y1)) }); }
   const beltE = ellipsoid([0, 1.13, 0.005], [0.212, 0.12, 0.172]);
@@ -90,6 +111,7 @@ export default function hero(ALL) {
   const kn = B.leftLowerLeg, an = B.leftFoot, toe = B.leftToes;
   L({ name: 'cuisse', mat: 'plate', bone: 'leftUpperLeg', rigid: true, k: 0.006, sdf: U(0.004, I(0.005, shell(cone([0.099, 0.99, 0.005], [0.099, 0.71, 0.01], 0.112, 0.088), 0.0095), zcut(-0.035, -1), slab(0.71, 0.99)),
     I(0.003, cone([0.099, 0.97, 0.118], [0.099, 0.74, 0.096], 0.0095, 0.008), zcut(0.08, -1))) });
+  L({ name: 'cuisseTrim', mat: 'trim', bone: 'leftUpperLeg', rigid: true, k: 0.003, sdf: I(0.003, shell(cone([0.099, 0.99, 0.005], [0.099, 0.71, 0.01], 0.115, 0.091), 0.011), zcut(-0.035, -1), slab(0.712, 0.73)) });
   L({ name: 'poleyn', mat: 'plate', boneFn: () => [['leftLowerLeg', 0.55], ['leftUpperLeg', 0.45]], rigid: true, k: 0.005, sdf: U(0.008,
     I(0.004, shell(ellipsoid(v3.add(kn, [0, 0, 0.03]), [0.077, 0.082, 0.072]), 0.0095), zcut(-0.01, -1)), I(0.004, shell(ellipsoid(v3.add(kn, [0.068, 0, 0.0]), [0.024, 0.072, 0.066]), 0.008), xcut(0.078, -1)),
     horn([v3.add(kn, [0, 0.0, 0.095]), v3.add(kn, [0, 0.02, 0.125]), v3.add(kn, [0, 0.045, 0.142])], 0.015)) });
