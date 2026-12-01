@@ -8,6 +8,7 @@ Testler (Playwright + yazılımsal WebGL): `NODE_PATH=$(npm root -g) node test/h
 - `s-footik.js` → eğimde ayak IK (9 test)
 - `s-stride.js` → adımda ayak kilidi: basan ayak kaymıyor (9 test)
 - `s-rigfik.js` → insansı rig'lerde (köylü, muhafız, goblin, iskelet, büyük goblin) eğimde ayak IK (14 test)
+- `s-rigstride.js` → insansı rig'lerde adım planlı yürüyüş: basan ayak kaymıyor (20 test)
 - `s-ui.js`, `s-save.js`, `s-portrait.js`, `s-perf.js` → dokunmatik, kayıt, dikey ekran, performans
 - `s-p2shots.js`, `s-p2portrait.js` → ekran görüntüleri (`test/out/`)
 - `s-undead.js` → iskelet savaşçılar (13 test + yakın çekim)
@@ -102,6 +103,7 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - [ ] Dünya: ağaç, kaya, ev, kale (hâlâ eski düşük poligon) — sıradaki iş
 - [x] Oturum 10 (zamanlanmış 4): kurtlar eğimde — gövde zemine göre eğilir, gerekirse çöker, her pati kendi altındaki zemine basar (WFIK, 40-wolves.js; s-wolfik.js 11/11)
 - [x] Oturum 12 (zamanlanmış 6): kurt pati kilidi — yürüyüş/koşu artık sinüs değil: pati görev oranı kadar yerde kalır ve gövdenin aldığı yol kadar doğrusal süpürülür; değdiği nokta dünyada sabitlenir (dönüş, yan yan dolanma, hız değişimi), bacak gerilirse yumuşakça bırakılır. Adım hareket yönünü izler (çemberde yan adım, kalçadan yuvarlanma). Kayma (m / m): yürüyüş 0,34 → 0,05, koşu 0,18 → 0,03, dönüş 0,37 → 0,06, yan adım 0,57 → 0,05. WFIK.lock=0 eski davranış. Test: s-wolfstride.js 10/10.
+- [x] Oturum 13 (zamanlanmış 8): insansı rig'lerde adım planlı yürüyüş (45-rig.js `rigGait`): ayak yolu planlanıyor, basma boyu bacak boyuna bağlı (yürüyüş 0,8·L, koşu 1,0·L), faz hızı = görev·2π / basma boyu; arka ayak parmak ucunda döner, kalça yalnızca gerektiği kadar iner, salınan ayak topukla basar. Köylü, muhafız, tüccar, goblin, iskelet, büyük goblin, Veyra. Kayma (m / m): köylü 1,20 → 0, goblin 0,82 → 0,07, Veyra koşu 1,91 → 0,01. RGAIT.on=0 eski davranış. Test: s-rigstride.js 20/20.
 - [ ] Uzak mesafe LOD (ikinci, daha az üçgenli model) — köy kalabalığında gerekirse
 - [ ] Şeytan Kral'ın kolları ince; aşama 3 boss dövüşünde iyileştirilecek
 
