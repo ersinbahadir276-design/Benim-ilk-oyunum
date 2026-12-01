@@ -81,7 +81,7 @@ function vHurtPose(V,q){const h=V.hr;if(!h||!HREACT.on)return;const t={},m=h.m;g
  for(const k of['spP','hdP','hipP','spR','hdR','spY'])if(t[k])q[k]=(q[k]||0)+t[k]*w*m;
  if(!V.act){const e=sst(0,.06,h.t)*(1-sst(.1,.3,h.t));for(const k of['RsX','LsX','RsZ','LsZ','LhX','RhX','LkX','RkX'])if(t[k]!==undefined)q[k]=lp(q[k]||0,t[k],e)}
  VREACT.last={t:+h.t.toFixed(3),w,spP:+(q.spP||0).toFixed(3),spR:+(q.spR||0).toFixed(3)}}
-function updateVeyra(dt){const V=VEYRA;if(!V||!V.on||V.hidden)return;V.t+=dt;V.think-=dt;const dP=Math.hypot(P.x-V.x,P.z-V.z);for(const k in V.cd)V.cd[k]-=dt;
+function updateVeyra(dt){const V=VEYRA;VCLOTH.acc+=dt;if(!V||!V.on||V.hidden)return;V.t+=dt;V.think-=dt;const dP=Math.hypot(P.x-V.x,P.z-V.z);for(const k in V.cd)V.cd[k]-=dt;
  if(dP>60){V.x=P.x-Math.sin(P.yaw)*2;V.z=P.z-Math.cos(P.yaw)*2}
  // burning ground hurts her too; down state and revive
  if(V.down){V.downT-=dt;if(V.downT<=0||(P.alive&&dP<2.2&&BUF.inter>GT.clock-.2)){V.down=false;V.hp=V.max*.45;vSay('revive',true);SYS.trust=(SYS.trust||0)+2}V.y=hAt(V.x,V.z);return}
@@ -119,5 +119,5 @@ function drawVeyra(time){const V=VEYRA;if(!V||!V.R)return;if(!V.on&&!V.forceShow
  else if(V.act==='heal'){q.LsX=-1.4;q.LeX=-.5;q.RsX=-1.2;q.hdP=.1}
  if(V.hr&&!V.down&&V.st!=='chained')vHurtPose(V,q);
  if(V.forcePose)Object.assign(q,V.forcePose);
- const r=humanPose(q);const sw=Math.sin(time*2.2+V.ph)*.08,sv=V.spd*.06;r[15]=eul(.15+sv*.6+sw*.3,0,sw*.3);r[19]=eul(.1+sv*.4,0,sw*.4);r[16]=eul(-(q.LhX||0)*.4-(q.RhX||0)*.4+sv*.2,0,0);r[17]=eul(.1+sv*.5,0,0);r[18]=eul(.3+Math.sin(time*3)*.2,Math.sin(time*2.4)*.5,0);
- const hipH=veyraProportions().legY+.02;let vy=V.y+hipH+(q.bob||0)+dy;if(!tilt&&!dy&&!V.down&&Math.hypot(V.x-P.x,V.z-P.z)<RFIK.dist)vy+=rigFootIK(V.R.def,r,V.x,vy,V.z,V.yaw,1,V.y,null,V.act&&V.act!=='heal'&&V.act!=='bolt'||V.forcePose?null:V);rigDraw(V.R,V.x,vy,V.z,V.yaw,1,r,.38,tilt?rX(tilt):null);V.R.ob.flash=0}
+ const r=humanPose(q);if(!VCLOTH.on){const sw=Math.sin(time*2.2+V.ph)*.08,sv=V.spd*.06;r[15]=eul(.15+sv*.6+sw*.3,0,sw*.3);r[19]=eul(.1+sv*.4,0,sw*.4);r[16]=eul(-(q.LhX||0)*.4-(q.RhX||0)*.4+sv*.2,0,0);r[17]=eul(.1+sv*.5,0,0);r[18]=eul(.3+Math.sin(time*3)*.2,Math.sin(time*2.4)*.5,0)}
+ const hipH=veyraProportions().legY+.02;let vy=V.y+hipH+(q.bob||0)+dy;if(!tilt&&!dy&&!V.down&&Math.hypot(V.x-P.x,V.z-P.z)<RFIK.dist)vy+=rigFootIK(V.R.def,r,V.x,vy,V.z,V.yaw,1,V.y,null,V.act&&V.act!=='heal'&&V.act!=='bolt'||V.forcePose?null:V);if(VCLOTH.on)vCloth(V,r,q,time);rigDraw(V.R,V.x,vy,V.z,V.yaw,1,r,.38,tilt?rX(tilt):null);V.R.ob.flash=0}
