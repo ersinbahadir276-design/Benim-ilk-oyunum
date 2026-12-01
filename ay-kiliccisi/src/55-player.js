@@ -125,6 +125,10 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);if(P.hr)P.hr.t+=dt;P.flash=
  const atkTap=IN.atkUp&&!IN.atkUsed&&GT.clock-IN.atkAt<.24,atkHold=IN.atkHeld&&!IN.atkUsed&&GT.clock-IN.atkAt>=.24,atkEdge=IN.atkEdge;IN.atkUp=false;IN.atkEdge=false;
  if(atkTap)press('atk');
  const moveFree=(sp,turn=12)=>{if(il>.05){P.yaw+=angd(Math.atan2(wx,wz),P.yaw)*Math.min(1,dt*turn);P.vx=lp(P.vx,wx/il*sp,Math.min(1,dt*12));P.vz=lp(P.vz,wz/il*sp,Math.min(1,dt*12))}else{P.vx=lp(P.vx,0,Math.min(1,dt*14));P.vz=lp(P.vz,0,Math.min(1,dt*14))}};
+ // lock-on strafe (32-anim.js): face the locked target, move along the stick at side-step / back-step speed
+ const moveLock=(sp)=>{const f=P.lock,fy=Math.atan2(f.x-P.x,f.z-P.z);P.yaw+=angd(fy,P.yaw)*Math.min(1,dt*STRAFE.turn);
+  if(il>.05){const v=Math.min(sp,strafeSpd(angd(Math.atan2(wx,wz),P.yaw))*spdMul()*il);P.vx=lp(P.vx,wx/il*v,Math.min(1,dt*12));P.vz=lp(P.vz,wz/il*v,Math.min(1,dt*12))}
+  else{P.vx=lp(P.vx,0,Math.min(1,dt*14));P.vz=lp(P.vz,0,Math.min(1,dt*14))}};
  const slide=(k)=>{P.vx*=Math.exp(-dt*k);P.vz*=Math.exp(-dt*k)};
  let move=true;
  switch(P.st){
@@ -132,7 +136,7 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);if(P.hr)P.hr.t+=dt;P.flash=
   if(P.exhausted&&P.sta>=30)P.exhausted=false;
   P.sprinting=P.sprintHeld&&!P.exhausted&&!P.crouch&&il>.3;
   if(P.sprinting){P.sta-=COST.sprint*dt;P.staT=.6;if(P.sta<=0){P.sta=0;P.exhausted=true;P.sprinting=false;note('Dayanıklılık bitti: yürüyorsun')}}
-  const sp=(P.crouch?1.9:P.sprinting?6.6:3.7)*spdMul()*il;moveFree(sp);
+  const sp=(P.crouch?1.9:P.sprinting?6.6:3.7)*spdMul()*il;if(strafing())moveLock(sp);else moveFree(sp);
   if(IN.blockHeld&&startBlock())break;
   if(take('dodge'))startDodge();else if(take('jump'))startJump();
   else if((atkEdge||BUF.atk>GT.clock-.2)&&execTarget()){IN.atkUsed=true;BUF.atk=-9;startExec(execTarget())}
@@ -260,7 +264,7 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
    // a slow pose filter lags and flattens the stride cycle; once the walk has settled, follow it closely
    if(GAIT.lin)rate=lp(14,1e3,sst(.15,.45,P.gaitT))}
   else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
-  if(P.st==='move')cbtArm(q);
+  if(P.st==='move'){cbtArm(q);if(P.sf&&P.sf.ly)q.sfY=P.sf.ly}
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}q.clipW=clipStateW();break}
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}

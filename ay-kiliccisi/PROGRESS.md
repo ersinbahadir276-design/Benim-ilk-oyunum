@@ -142,6 +142,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 
 - [x] Tur 19 (zamanlanmış): Kael'in pelerini artık hareket ediyor (`src/33-cape.js`). Heykel pelerini CapeA/B/C kemiklerine bağlıydı ama hiçbir kod bu kemikleri döndürmüyordu. Her kemik sönümlü yay: hız, ivme, düşüş, yan adım, dönüş; gövde/kalça/uyluk/diz/baldır/topuğa çarpışma sınırı. Eski `-axnkbd` dalından ana hatta taşındı (o dalın ayak IK'sı burada zaten var). `CAPE.on=false` eski katı pelerin. Test `s-cape.js` 11/11.
 
+- [x] Tur 23 (zamanlanmış, 2026-12-01): hedef kilidinde yan/geri adım (`STRAFE`, 32-anim.js). Kilit açıkken (depar ve eğilme dışında) Kael hedefe bakar, joystick yönünde yürür: yana 2,2 m/s, geri 1,5 m/s, savunma kolları kalkık. Klip paketlerinde yan/geri yürüyüş klibi yok; ileri yürüyüş/koşu kullanılır: alt gövde gidiş yönüne döner (kalça %40, kalan uyluklarda), omurga kalça dönüşünü geri alır (göğüs, kol, kılıç hedefe dönük), geri giderken döngü ters oynar. Basan ayak kayması yana 0,60 → 0,02 m/m. `STRAFE.on=0` eski serbest koşu. Test: s-strafe.js 18/18.
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.

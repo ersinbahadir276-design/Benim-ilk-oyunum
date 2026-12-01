@@ -41,7 +41,7 @@ function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;co
  let rate=0,wm=0,gb=0,lo=0,hi=0;for(const k in W){const c=CLIP.clips[k];if(!c||!GAIT_REF[k])continue;rate+=W[k]*cl(s/GAIT_REF[k],.45,1.6)/c.dur;
   wm+=W[k];lo+=W[k]*.3/c.dur;hi+=W[k]*1.8/c.dur;const g=CLIP.sweep&&CLIP.sweep[k];if(g)gb+=W[k]*g[Math.floor(CGAIT.ph*g.length)%g.length]}
  CLIP.planted=0;if(CLIP.match&&wm>.05&&gb>.3*wm){rate=cl(s/gb,lo/wm,hi/wm);CLIP.planted=1}
- CGAIT.ph=(CGAIT.ph+rate*dt)%1;CGAIT.it+=dt;gaitBlend(W,dt)}
+ const sd=strafeGait(dt,s);CGAIT.ph=((CGAIT.ph+rate*dt*sd)%1+1)%1;CGAIT.it+=dt;gaitBlend(W,dt)}
 // Foot sweep of each locomotion loop on Kael's skeleton: pose every half frame (clip only, flat ground), take the lower
 // foot's contact point (ankle or toe, whichever is nearer its rest height) and, while it is on the ground and moving back,
 // store how many metres it travels per unit of gait phase (CLIP.sweep[k], lightly smoothed; 0 = no planted foot here).
@@ -160,5 +160,31 @@ function cbtUpdate(dt){if(P.cbt===undefined)P.cbt=0;if(!CBT.on){P.cbt=0;return}i
  const want=!P.crouch&&(P.lock||GT.clock-(P.cbtAt===undefined?-1e9:P.cbtAt)<CBT.hold||cbtFoe())?1:0;
  P.cbt+=(want-P.cbt)*Math.min(1,dt*(want||P.crouch?CBT.up:CBT.dn));if(P.cbt<1e-3&&!want)P.cbt=0}
 // guard share of the arm pose in the move state (1 at rest, fading out with speed)
-const cbtArmW=()=>P.st==='move'&&!P.crouch?P.cbt*(1-sst(CBT.v0,CBT.v1,P.spd)):0;
+const cbtArmW=()=>P.st==='move'&&!P.crouch?P.cbt*(1-sst(CBT.v0,CBT.v1,P.spd-(P.sf?P.sf.w:0)*1.2)):0;
 function cbtArm(q){const g=cbtArmW();if(g<.005)return;for(const k in CBT_GUARD)q[k]=lp(q[k]||0,CBT_GUARD[k],g)}
+// ===================== lock-on strafe: guarded circling, side-steps and back-steps =====================
+// With a target locked (and not sprinting / crouching), Kael keeps facing the target and moves in the stick's direction:
+// circling, side-stepping and backing off with the guard up, as in a duel. The submitted clip packs have no strafe or
+// walk-back loops, so the gait is built from the forward walk/jog: the lower body yaws towards the direction of travel
+// (hips STRAFE.hip of it, the thighs turn the rest about the vertical through the hip joints) while the spine undoes the
+// hip turn, so chest, head, arms and sword stay square to the target. Moving backwards (past 90° +/- STRAFE.flip) plays
+// the same loop in reverse with the legs yawed towards the back direction: each planted foot then slides forward under
+// the body, which is a backward step. The stride lock (32-footik.js) still pins planted feet in world space.
+// The lower-body yaw eases towards its target at no more than STRAFE.vmax rad/s, so a side -> back switch has no pop.
+// P.sf = {w: strafe weight, a: local travel angle, back: 0/1, ly: lower-body yaw (rad)}. STRAFE.on=0 = old free running.
+const STRAFE={on:1,r:22,sp:2.2,back:1.5,turn:10,hip:.4,lim:1.65,flip:.22,rate:7,vmax:4.5};
+function strafing(){const f=P.lock;return!!(STRAFE.on&&P.st==='move'&&f&&!f.dead&&!P.crouch&&!P.sprinting&&!P.air&&foeDist(f)<STRAFE.r)}
+// strafe ground speed for a stick angle a (rad from the facing): STRAFE.sp to the side/front, STRAFE.back straight back
+const strafeSpd=a=>lp(STRAFE.sp,STRAFE.back,sst(PI/2,PI,Math.abs(a)));
+// called from gaitUpdate: updates P.sf and returns the gait phase direction (+1 forward, -1 reversed for back-steps)
+function strafeGait(dt,s){const S=P.sf||(P.sf={w:0,a:0,back:0,ly:0}),on=strafing()?1:0;S.w+=(on-S.w)*Math.min(1,dt*8);if(S.w<1e-3&&!on)S.w=0;
+ let want=0;if(on&&s>.12){const a=angd(Math.atan2(P.vx,P.vz),P.yaw);S.a=a;const ab=Math.abs(a);
+  if(!S.back&&ab>PI/2+STRAFE.flip)S.back=1;else if(S.back&&ab<PI/2-STRAFE.flip)S.back=0;
+  want=cl(S.back?angd(a+PI,0):a,-STRAFE.lim,STRAFE.lim)}
+ else if(!on||s<.05)S.back=0;
+ S.ly+=cl((want*S.w-S.ly)*Math.min(1,dt*STRAFE.rate),-STRAFE.vmax*dt,STRAFE.vmax*dt);// eased, at most vmax rad/sif(Math.abs(S.ly)<1e-4&&!want)S.ly=0;
+ return S.back&&on?-1:1}
+// applyPose hook (after the clip layer): lower-body yaw h (model space, about +Y) with the torso counter-turned
+function strafeTwist(h){const R=SK.R,H=HB,hp=STRAFE.hip*h,Rh=R[H.hips];R[H.hips]=r3m(rY(hp),Rh);
+ R[H.spine]=r3m(r3m(r3t(Rh),r3m(rY(-hp),Rh)),R[H.spine]);
+ const G=R[H.hips],C=r3m(r3t(G),r3m(rY(h-hp),G));R[H.leftUpperLeg]=r3m(C,R[H.leftUpperLeg]);R[H.rightUpperLeg]=r3m(C,R[H.rightUpperLeg])}

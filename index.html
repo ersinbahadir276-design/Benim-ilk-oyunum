@@ -674,7 +674,7 @@ function buildPlayer(TX){PLD=heroBuild();skInit();
  SK.R[HB.rightThumbProximal]=r3m(rY(.2),rZ(.45));SK.R[HB.rightThumbIntermediate]=rZ(.6);SK.R[HB.rightThumbDistal]=rZ(.45);
  heroMesh(TX)}
 // ---------- pose application (procedural joint angles) + optional arm IK targets
-const POSE0={hipY:0,pel:0,pelZ:0,fX:0,fY:0,fZ:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0,Lhl:0,Rhl:0,clipW:0};
+const POSE0={hipY:0,pel:0,pelZ:0,fX:0,fY:0,fZ:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0,Lhl:0,Rhl:0,clipW:0,sfY:0};
 // heel-off: the foot pivots on the toe joint by `a` rad, which lifts the ankle by this much (bones: ankle .06 above the toe joint, .157 behind it)
 const heelB=a=>a>0?.06*Math.cos(a)+.157*Math.sin(a)-.06:0;
 function applyPose(q){const R=SK.R,H=HB;
@@ -687,6 +687,7 @@ function applyPose(q){const R=SK.R,H=HB;
  const cw=q.clipW||0,chy=cw>.01?applyClips(cw):null;
  // additive flinch on top of whatever drives the torso (procedural pose or clip): fX bends forward(+)/back(-), fZ sideways, fY turns the head
  if(q.fX||q.fZ||q.fY){R[H.spine]=r3m(R[H.spine],r3m(rX(q.fX),rZ(q.fZ)));R[H.chest]=r3m(R[H.chest],r3m(rX(q.fX*.7),rZ(q.fZ*.5)));R[H.head]=r3m(R[H.head],r3m(rX(q.fX*1.2),rY(q.fY)))}
+ if(q.sfY&&Math.abs(q.sfY)>1e-3)strafeTwist(q.sfY);
  SK.root=[0,-(SK.L1+SK.L2-Math.max(e(q.LthX,q.Lkn)+heelB(q.Lhl||0),e(q.RthX,q.Rkn)+heelB(q.Rhl||0)))+q.hipY,0];if(chy!==null)SK.root[1]=lp(SK.root[1],chy,cw);skUpdate();if(chy!==null)clipGround(cw);
  // reverse grip (blade tip down, both hands): right hand to a point in front of the chest, blade axis turned straight down
  if(q.rev>.02){const h=lp(1.02,.82,cl(q.revDn||0,0,1));armIK('right',[-.02,h,.27],[-.6,.2,-.5],[0,-1,0],q.rev)}
@@ -861,7 +862,7 @@ function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;co
  let rate=0,wm=0,gb=0,lo=0,hi=0;for(const k in W){const c=CLIP.clips[k];if(!c||!GAIT_REF[k])continue;rate+=W[k]*cl(s/GAIT_REF[k],.45,1.6)/c.dur;
   wm+=W[k];lo+=W[k]*.3/c.dur;hi+=W[k]*1.8/c.dur;const g=CLIP.sweep&&CLIP.sweep[k];if(g)gb+=W[k]*g[Math.floor(CGAIT.ph*g.length)%g.length]}
  CLIP.planted=0;if(CLIP.match&&wm>.05&&gb>.3*wm){rate=cl(s/gb,lo/wm,hi/wm);CLIP.planted=1}
- CGAIT.ph=(CGAIT.ph+rate*dt)%1;CGAIT.it+=dt;gaitBlend(W,dt)}
+ const sd=strafeGait(dt,s);CGAIT.ph=((CGAIT.ph+rate*dt*sd)%1+1)%1;CGAIT.it+=dt;gaitBlend(W,dt)}
 // Foot sweep of each locomotion loop on Kael's skeleton: pose every half frame (clip only, flat ground), take the lower
 // foot's contact point (ankle or toe, whichever is nearer its rest height) and, while it is on the ground and moving back,
 // store how many metres it travels per unit of gait phase (CLIP.sweep[k], lightly smoothed; 0 = no planted foot here).
@@ -980,8 +981,34 @@ function cbtUpdate(dt){if(P.cbt===undefined)P.cbt=0;if(!CBT.on){P.cbt=0;return}i
  const want=!P.crouch&&(P.lock||GT.clock-(P.cbtAt===undefined?-1e9:P.cbtAt)<CBT.hold||cbtFoe())?1:0;
  P.cbt+=(want-P.cbt)*Math.min(1,dt*(want||P.crouch?CBT.up:CBT.dn));if(P.cbt<1e-3&&!want)P.cbt=0}
 // guard share of the arm pose in the move state (1 at rest, fading out with speed)
-const cbtArmW=()=>P.st==='move'&&!P.crouch?P.cbt*(1-sst(CBT.v0,CBT.v1,P.spd)):0;
+const cbtArmW=()=>P.st==='move'&&!P.crouch?P.cbt*(1-sst(CBT.v0,CBT.v1,P.spd-(P.sf?P.sf.w:0)*1.2)):0;
 function cbtArm(q){const g=cbtArmW();if(g<.005)return;for(const k in CBT_GUARD)q[k]=lp(q[k]||0,CBT_GUARD[k],g)}
+// ===================== lock-on strafe: guarded circling, side-steps and back-steps =====================
+// With a target locked (and not sprinting / crouching), Kael keeps facing the target and moves in the stick's direction:
+// circling, side-stepping and backing off with the guard up, as in a duel. The submitted clip packs have no strafe or
+// walk-back loops, so the gait is built from the forward walk/jog: the lower body yaws towards the direction of travel
+// (hips STRAFE.hip of it, the thighs turn the rest about the vertical through the hip joints) while the spine undoes the
+// hip turn, so chest, head, arms and sword stay square to the target. Moving backwards (past 90° +/- STRAFE.flip) plays
+// the same loop in reverse with the legs yawed towards the back direction: each planted foot then slides forward under
+// the body, which is a backward step. The stride lock (32-footik.js) still pins planted feet in world space.
+// The lower-body yaw eases towards its target at no more than STRAFE.vmax rad/s, so a side -> back switch has no pop.
+// P.sf = {w: strafe weight, a: local travel angle, back: 0/1, ly: lower-body yaw (rad)}. STRAFE.on=0 = old free running.
+const STRAFE={on:1,r:22,sp:2.2,back:1.5,turn:10,hip:.4,lim:1.65,flip:.22,rate:7,vmax:4.5};
+function strafing(){const f=P.lock;return!!(STRAFE.on&&P.st==='move'&&f&&!f.dead&&!P.crouch&&!P.sprinting&&!P.air&&foeDist(f)<STRAFE.r)}
+// strafe ground speed for a stick angle a (rad from the facing): STRAFE.sp to the side/front, STRAFE.back straight back
+const strafeSpd=a=>lp(STRAFE.sp,STRAFE.back,sst(PI/2,PI,Math.abs(a)));
+// called from gaitUpdate: updates P.sf and returns the gait phase direction (+1 forward, -1 reversed for back-steps)
+function strafeGait(dt,s){const S=P.sf||(P.sf={w:0,a:0,back:0,ly:0}),on=strafing()?1:0;S.w+=(on-S.w)*Math.min(1,dt*8);if(S.w<1e-3&&!on)S.w=0;
+ let want=0;if(on&&s>.12){const a=angd(Math.atan2(P.vx,P.vz),P.yaw);S.a=a;const ab=Math.abs(a);
+  if(!S.back&&ab>PI/2+STRAFE.flip)S.back=1;else if(S.back&&ab<PI/2-STRAFE.flip)S.back=0;
+  want=cl(S.back?angd(a+PI,0):a,-STRAFE.lim,STRAFE.lim)}
+ else if(!on||s<.05)S.back=0;
+ S.ly+=cl((want*S.w-S.ly)*Math.min(1,dt*STRAFE.rate),-STRAFE.vmax*dt,STRAFE.vmax*dt);// eased, at most vmax rad/sif(Math.abs(S.ly)<1e-4&&!want)S.ly=0;
+ return S.back&&on?-1:1}
+// applyPose hook (after the clip layer): lower-body yaw h (model space, about +Y) with the torso counter-turned
+function strafeTwist(h){const R=SK.R,H=HB,hp=STRAFE.hip*h,Rh=R[H.hips];R[H.hips]=r3m(rY(hp),Rh);
+ R[H.spine]=r3m(r3m(r3t(Rh),r3m(rY(-hp),Rh)),R[H.spine]);
+ const G=R[H.hips],C=r3m(r3t(G),r3m(rY(h-hp),G));R[H.leftUpperLeg]=r3m(C,R[H.leftUpperLeg]);R[H.rightUpperLeg]=r3m(C,R[H.rightUpperLeg])}
 // ---- 32-footik.js
 // ===================== foot IK: feet planted on uneven ground =====================
 // Runs after applyPose + playerMatrix. Each ankle is moved by the terrain height under it (relative to the body
@@ -2569,6 +2596,10 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);if(P.hr)P.hr.t+=dt;P.flash=
  const atkTap=IN.atkUp&&!IN.atkUsed&&GT.clock-IN.atkAt<.24,atkHold=IN.atkHeld&&!IN.atkUsed&&GT.clock-IN.atkAt>=.24,atkEdge=IN.atkEdge;IN.atkUp=false;IN.atkEdge=false;
  if(atkTap)press('atk');
  const moveFree=(sp,turn=12)=>{if(il>.05){P.yaw+=angd(Math.atan2(wx,wz),P.yaw)*Math.min(1,dt*turn);P.vx=lp(P.vx,wx/il*sp,Math.min(1,dt*12));P.vz=lp(P.vz,wz/il*sp,Math.min(1,dt*12))}else{P.vx=lp(P.vx,0,Math.min(1,dt*14));P.vz=lp(P.vz,0,Math.min(1,dt*14))}};
+ // lock-on strafe (32-anim.js): face the locked target, move along the stick at side-step / back-step speed
+ const moveLock=(sp)=>{const f=P.lock,fy=Math.atan2(f.x-P.x,f.z-P.z);P.yaw+=angd(fy,P.yaw)*Math.min(1,dt*STRAFE.turn);
+  if(il>.05){const v=Math.min(sp,strafeSpd(angd(Math.atan2(wx,wz),P.yaw))*spdMul()*il);P.vx=lp(P.vx,wx/il*v,Math.min(1,dt*12));P.vz=lp(P.vz,wz/il*v,Math.min(1,dt*12))}
+  else{P.vx=lp(P.vx,0,Math.min(1,dt*14));P.vz=lp(P.vz,0,Math.min(1,dt*14))}};
  const slide=(k)=>{P.vx*=Math.exp(-dt*k);P.vz*=Math.exp(-dt*k)};
  let move=true;
  switch(P.st){
@@ -2576,7 +2607,7 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);if(P.hr)P.hr.t+=dt;P.flash=
   if(P.exhausted&&P.sta>=30)P.exhausted=false;
   P.sprinting=P.sprintHeld&&!P.exhausted&&!P.crouch&&il>.3;
   if(P.sprinting){P.sta-=COST.sprint*dt;P.staT=.6;if(P.sta<=0){P.sta=0;P.exhausted=true;P.sprinting=false;note('Dayanıklılık bitti: yürüyorsun')}}
-  const sp=(P.crouch?1.9:P.sprinting?6.6:3.7)*spdMul()*il;moveFree(sp);
+  const sp=(P.crouch?1.9:P.sprinting?6.6:3.7)*spdMul()*il;if(strafing())moveLock(sp);else moveFree(sp);
   if(IN.blockHeld&&startBlock())break;
   if(take('dodge'))startDodge();else if(take('jump'))startJump();
   else if((atkEdge||BUF.atk>GT.clock-.2)&&execTarget()){IN.atkUsed=true;BUF.atk=-9;startExec(execTarget())}
@@ -2704,7 +2735,7 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
    // a slow pose filter lags and flattens the stride cycle; once the walk has settled, follow it closely
    if(GAIT.lin)rate=lp(14,1e3,sst(.15,.45,P.gaitT))}
   else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
-  if(P.st==='move')cbtArm(q);
+  if(P.st==='move'){cbtArm(q);if(P.sf&&P.sf.ly)q.sfY=P.sf.ly}
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}q.clipW=clipStateW();break}
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}
@@ -3267,7 +3298,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,
