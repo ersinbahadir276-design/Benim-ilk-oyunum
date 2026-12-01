@@ -26,7 +26,7 @@ function bladeSolve(M,i,k,clr,max){const R0=SK.R[i];let a=0;
  SK.R[i]=R0;skUpdate();return a}
 function bladeClear(M,dt){
  if(!BCLR.on||!SK.tipRest||P.st==='dead'||P.st==='down'||P.st==='td'||waterAt(P.x,P.z)-1.25>hAt(P.x,P.z)-.05){BCLR.a=BCLR.c=0;BCLR.dbg=null;return}
- const clr=(P.st==='heavy'||P.st==='jumpatk')?BCLR.slam:BCLR.clr,up=vnorm([M[1],M[5],M[9]]),h=HB.rightHand,ch=HB.chest,h0=SK.GP[h].slice();
+ const clr=(P.st==='heavy'||P.st==='jumpatk'||airStrike())?BCLR.slam:BCLR.clr,up=vnorm([M[1],M[5],M[9]]),h=HB.rightHand,ch=HB.chest,h0=SK.GP[h].slice();
  const pre=bladeGap(M),b=bladeSeg(M),c=vcross(vsub(b.tip,b.hp),up);if(Math.hypot(...c)>1e-4)BCLR.k=vnorm(c);const k=BCLR.k;
  let wa=0,wc=0;
  if(k&&pre<clr){wa=bladeSolve(M,h,k,clr,BCLR.max);
