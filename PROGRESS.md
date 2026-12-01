@@ -7,11 +7,13 @@ Detailed design notes, the roadmap and the per-session game log are in `ay-kilic
 Build: `cd ay-kiliccisi && python3 tools/build.py && cp dist/ay-kiliccisi.html ../index.html`
 Tests: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/<scenario>.js`
 (s-hero = look-dev shots incl. pauldron + grip close-up, s-herolod 11, s-mech 47, s-loop 71, s-stance 11, s-assn 5, s-anim 50, s-footik 9, s-stride 9, s-turnlock 11, s-rigfik 14, s-npcstride 17,
-s-npclock 21, s-hitreact 12, s-wolfreact 11, s-crocreact 13, s-dragonreact 13, s-veyrareact 10, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-crocstride 13, s-dragonstride 12, s-dragonik 12, s-undead 16, s-cape 11, s-capewind 16, s-use 25, s-cbt 17 (+ s-cbtshots look-dev), s-strafe 18 (+ strafe-side/back shots), s-startwalk 8, s-stopstep 9, s-guardfoot 12, s-blockshots (look-dev: block pose, GSNAP on/off), s-ui 7, s-perf)
+s-npclock 21, s-hitreact 12, s-wolfreact 11, s-crocreact 13, s-dragonreact 13, s-veyrareact 10, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-crocstride 13, s-dragonstride 12, s-dragonik 12, s-undead 16, s-cape 11, s-capewind 16, s-use 25, s-cbt 17 (+ s-cbtshots look-dev), s-strafe 18 (+ strafe-side/back shots), s-startwalk 8, s-stopstep 9, s-guardfoot 12, s-blockshots (look-dev: block pose, GSNAP on/off), s-ui 7, s-gfx 8, s-perf)
 
 > **Branch warning — still the biggest problem.** Every run gets its own `ccr-70a30f22-*` branch, nothing has been merged into
 > `main` since PR #3, and most runs restart from `main` (≈160 branches; the armor pass alone was redone ~20 times).
-> **Run 27 fast-forwarded `-fgej3u` (run 26) into `ccr-70a30f22-f83c74`.** Start the next run from `-f83c74`.
+> **Run 28 merged `-f83c74` (run 27) into `ccr-70a30f22-97xgs5`.** Start the next run from `-97xgs5`.
+> Newer branches than `-f83c74` existed at the start of run 28: `-tiwlcj` (13:31, "armour v2 step 1") and `-l3wd62` (12:32, another armour pass + a fresh root PROGRESS.md), both restarts from `main`. They were left out: the armour waits on the user's sign-off.
+> **Run 27 fast-forwarded `-fgej3u` (run 26) into `ccr-70a30f22-f83c74`.** 
 > `-lb5ex4` (2026-12-01 10:30, another restart from `main` that redid the armour pass: V torso, greaves, bronze trim) was left out: armour waits on the user's sign-off.
 > **Run 26 fast-forwarded `-uawp16` (run 25) into `ccr-70a30f22-fgej3u`.**
 > No newer branches than `-uawp16` existed at the start of run 26.
@@ -52,7 +54,7 @@ _None of the seven routine features is finished yet._
 | 4 | Multiple animals and creatures | **In progress.** Wolves, goblins (melee/archer/chief), crocodile, dragon, Veyra, skeleton warriors + archers. | Spider, golem, wraith; deer/birds; White Wolf; port species from `yaban.html`. |
 | 5 | Creature taming and AI | **Partial.** Vision cones, group alerts, hearing, utility-AI companion (Veyra), wolf feeding. | Real taming in Ay Kılıççısı (only in `yaban.html`); pet upgrade tree. |
 | 6 | Open world, combat, inventory, progression | **Combat/inventory/progression built.** 4 stances, parry, perfect dodge, assassination, posture/execution, loot, smith, skills, quests, saves, 2.8 km map. | Map expansion (snow region, harbour, town), dungeons/towers, Adventurers' Guild. |
-| 7 | Android performance and mobile controls | **Partial.** PlayStation-style touch layout, landscape/portrait, outlines culled past 30 m, auto quality step-down, perf test. | No real-device test, no graphics menu, no HUD editor, no LOD (a quality-preset branch `-fxpjiv` exists, unmerged). |
+| 7 | Android performance and mobile controls | **Partial.** PlayStation-style touch layout, landscape/portrait, outlines culled past 30 m, auto quality step-down, perf test. **Run 28: graphics settings in the Ayar tab: quality tier (Auto / High / Medium / Low / Very low), 30 FPS battery cap, FPS readout; all saved.** | No real-device test, no HUD editor, no per-option toggles (shadows/grass/draw distance separately). |
 
 ## Run log
 ### Run 27 — 2026-12-01 — the cape in the wind, and the greatsword no longer cuts through it (feature 2)

@@ -10,6 +10,7 @@ Testler (Playwright + yazılımsal WebGL): `NODE_PATH=$(npm root -g) node test/h
 - `s-rigfik.js` → insansı rig'lerde (köylü, muhafız, goblin, iskelet, büyük goblin) eğimde ayak IK (14 test)
 - `s-anim.js` → hareket klipleri (45 test)
 - `s-ui.js`, `s-save.js`, `s-portrait.js`, `s-perf.js` → dokunmatik, kayıt, dikey ekran, performans
+- `s-gfx.js` → Ayar: grafik kalitesi, 30 FPS sınırı, FPS göstergesi, kayıttan geri yükleme (8 test)
 - `s-p2shots.js`, `s-p2portrait.js` → ekran görüntüleri (`test/out/`)
 - `s-undead.js` → iskelet savaşçılar (13 test + yakın çekim)
 - `s-npclock.js` → insansı rig'lerde ayak kilidi: dönüş, kavis, yan adım, itilme (21 test)

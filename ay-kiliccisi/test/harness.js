@@ -13,7 +13,9 @@ const path = require('path'), fs = require('fs');
   const errs = [];
   page.on('pageerror', (e) => errs.push('PAGEERR ' + String(e.stack || e).slice(0, 600)));
   page.on('console', (m) => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text().slice(0, 400)); if (m.type() === 'log' && process.env.VERBOSE) console.log('page:', m.text()); });
-  await page.addInitScript(() => { try { if (window.name !== 'kept') { localStorage.clear(); window.name = 'kept'; } } catch (e) {} });
+  // Clear the save only on the very first load of this tab. Chromium sometimes resets window.name on reload (browsing-context
+  // group swap), so the tab-scoped sessionStorage marker is the reliable one; window.name stays as a second marker.
+  await page.addInitScript(() => { try { if (window.name !== 'kept' && !sessionStorage.getItem('kf2_kept')) localStorage.clear(); window.name = 'kept'; sessionStorage.setItem('kf2_kept', '1'); } catch (e) {} });
   await page.goto('file://' + path.resolve(__dirname, '../dist/ay-kiliccisi.html') + (scen.query || ''));
   try { await page.waitForFunction('window.__G', { timeout: 120000, polling: 500 }); } catch (e) { console.log('YÜKLENEMEDİ\n' + errs.join('\n')); await b.close(); process.exit(2); }
   if (!scen.keepIntro) await page.evaluate((keepStrip) => { const b = document.getElementById('introb'); if (b && document.getElementById('intro').style.display !== 'none') b.click(); const sk = document.querySelector('#manhwa .mh-skip'); if (sk && !keepStrip) sk.click(); }, !!scen.keepStrip);

@@ -1,6 +1,6 @@
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
-const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
+const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,gfx:0,fps30:0,showFps:0,lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
 const maxHP=()=>Math.round(110+(stat('vit')-5)*12+gear('hp')),dmgMul=()=>(1+(stat('str')-5)*.06+gear('dmg')/100)*(SYS.title==='Kurt Avcısı'?1.05:1),spdMul=()=>1+(stat('agi')-5)*.01,iframes=()=>.36+(stat('agi')-5)*.006+(SYS.dodgeLv-1)*.06,radarR=()=>30+(stat('per')-5)*4,xpNeed=()=>60*SYS.lv*SYS.lv+40;
 const QUESTS=[
  {id:'wake',name:'Uyanış',desc:'Çimenlerin arasında 40 m yürü',goal:40,get:()=>SYS.walked,xp:20},
@@ -61,6 +61,9 @@ function renderWin(P){const tabs=[['durum','DURUM'],['envanter','ENVANTER'],['ye
  if(winTab==='demirci'){const near=ROLES.smith&&Math.hypot(ROLES.smith.x-P.x,ROLES.smith.z-P.z)<5;h+='<div class="wt">DEMİRCİ HASK</div>'+(near?'':'<div class="sk">Yükseltme için köydeki demirciye git (kalenin kuzey kapısı).</div>')+
   ['weapon','armor','charm','ring'].map(k=>{const it=eqItem(k);if(!it)return'';const c=upgradeCost(it);return'<div class="item"><b '+rc(it.rar)+'>'+it.name+' +'+it.up+'</b><i>'+itemLines(it).slice(0,2).join(', ')+'</i>'+(near&&it.up<5?'<button data-up="'+it.id+'">YÜKSELT · '+c.gold+' altın, '+c.shards+' demir</button>':'')+'</div>'}).join('')+'<div class="sk">Altın: '+(SYS.gold||0)+' · Demir parçası: '+SYS.shards+' (eşya parçalayarak kazanılır)</div>'}
  if(winTab==='ayar'){h+='<div class="wt">AYARLAR</div><div class="wr"><span>Sarsıntıyı azalt</span><button id="shk">'+(SYS.lowShake?'AÇIK':'KAPALI')+'</button></div><div class="wr"><span>Otomatik kuşan</span><button id="aeq">'+(SYS.autoEq===0?'KAPALI':'AÇIK')+'</button></div>'+
+  '<div class="wr"><span>Grafik kalitesi</span><button id="gfx">'+(SYS.gfx>0?QUAL.names[SYS.gfx-1].toUpperCase():'OTOMATİK · '+QUAL.names[QUAL.QL])+'</button></div>'+
+  '<div class="wr"><span>Pil tasarrufu (30 FPS sınırı)</span><button id="f30">'+(SYS.fps30?'AÇIK':'KAPALI')+'</button></div>'+
+  '<div class="wr"><span>FPS göster</span><button id="sfps">'+(SYS.showFps?'AÇIK':'KAPALI')+'</button></div>'+
   '<div class="wt2">MODELLER VE LİSANSLAR</div><div class="cr" style="opacity:.85;font-size:11px;line-height:1.4">Kahraman Kael: iskelet oranları «Berserk Armor» (Angy97, CC BY 4.0) modelinden alındı; zırh, miğfer, pelerin ve kılıç bu oyun için kodla tasarlandı. Yürüme, koşma, depar, çömelme ve bekleme hareketleri: «Universal Animation Library» — Quaternius, CC0 1.0 (Kael’in iskeletine aktarıldı).<br>'+
   'Şeytan Kral: «body base low poly elf» — Yamato (Sketchfab), CC BY 4.0; saç: «Long reddish hair for game» — CarlosTorresVFX (Sketchfab), CC BY 4.0.<br>'+
   'Veyra: iskelet oranları «Kawaiope» (chained_tan, CC BY 4.0); görünüş bu oyun için kodla tasarlandı.<br>Şeytan Kral oranları: «Aldrich» (9S, CC BY 4.0) iskeletinden ölçüldü.<br>'+
@@ -74,5 +77,9 @@ function renderWin(P){const tabs=[['durum','DURUM'],['envanter','ENVANTER'],['ye
  $('winb').querySelectorAll('[data-skill]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.skill){SYS.skill=b.dataset.skill;save(P);renderWin(P)}}));
  $('winb').querySelectorAll('[data-up]').forEach(b=>b.addEventListener('click',()=>{const it=SYS.inv.find(i=>i.id===+b.dataset.up);if(it)upgrade(it);renderWin(P)}));
  const sh=$('shk');if(sh)sh.addEventListener('click',()=>{SYS.lowShake=SYS.lowShake?0:1;save(P);renderWin(P)});const ae=$('aeq');if(ae)ae.addEventListener('click',()=>{SYS.autoEq=SYS.autoEq===0?1:0;save(P);renderWin(P)});
+ // graphics: Otomatik (0) lets the frame-time watchdog step quality down; 1..4 pin a tier (Yüksek..Çok düşük)
+ const gx=$('gfx');if(gx)gx.addEventListener('click',()=>{SYS.gfx=((SYS.gfx|0)+1)%5;if(SYS.gfx>0)QUAL.set(SYS.gfx-1);save(P);renderWin(P)});
+ const f3=$('f30');if(f3)f3.addEventListener('click',()=>{SYS.fps30=SYS.fps30?0:1;save(P);renderWin(P)});
+ const sf=$('sfps');if(sf)sf.addEventListener('click',()=>{SYS.showFps=SYS.showFps?0:1;QUAL.fpsShow();save(P);renderWin(P)});
  $('winx').addEventListener('click',()=>toggleWin(P));try{if($('wmap'))drawMap($('wmap'))}catch(e){}}
 function toggleWin(P){winOpen=!winOpen;$('win').style.display=winOpen?'flex':'none';if(winOpen)renderWin(P)}

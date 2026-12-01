@@ -173,17 +173,24 @@ function bindInput(){const btn=(id,down,up)=>{const el=$(id);el.addEventListener
  addEventListener('keyup',e=>{K[e.code]=0;kb();if(e.code==='KeyF'||e.code==='KeyJ')atkUp();if(e.code==='KeyR'||e.code==='KeyL')IN.blockHeld=false;if(e.code==='ShiftLeft'||e.code==='ShiftRight')P.sprintHeld=false});
  addEventListener('blur',()=>{IN.atkHeld=false;IN.blockHeld=false;P.sprintHeld=false})}
 // ---------- boot + adaptive quality (performance: measure first, then lower resolution, grass, draw distance)
-const QUAL={QL:0};
+// QL tiers: 0 Yüksek, 1 Orta, 2 Düşük, 3 Çok düşük (resolution, grass density, draw distance, hero LOD from tier 2).
+// set(ql) is filled in by boot; fps30 caps rendering at 30 FPS (battery); frames/skips count rendered vs skipped rAF ticks.
+const QUAL={QL:0,names:['Yüksek','Orta','Düşük','Çok düşük'],set:()=>{},fpsShow:()=>{},frames:0,skips:0,fps:0};
 function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlayer(TX);buildFx();spawnWolves();spawnGoblins();spawnPatrols();spawnNpcs();spawnCrocs();dragonInit(TX);buildAltars();buildChests();buildSeals();load();invInit();applyLooks();scaleWorld();spawnBosses();veyraInit();storyInit();checkStances();stanceHud();P.hp=maxHP();if(SYS.altarAt>=0&&ALTARS[SYS.altarAt]){const a=ALTARS[SYS.altarAt];P.x=a.x+1.6;P.z=a.z+1.6}CAM.tx=P.x;CAM.tz=P.z;bindInput();
  // save when the phone hides or closes the tab (mobile browsers kill background tabs)
  addEventListener('visibilitychange',()=>{if(document.hidden)save(P)});addEventListener('pagehide',()=>save(P));
  function size(){const r=Math.min(devicePixelRatio||1,[1.75,1.3,1,.8][QUAL.QL]);cv.width=Math.round(innerWidth*r);cv.height=Math.round(innerHeight*r)}size();addEventListener('resize',size);let fAvg=16,fN=0;const grassFull=grassGeo.n;
+ QUAL.set=ql=>{QUAL.QL=Math.max(0,Math.min(3,ql|0));fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3};
+ if(SYS.gfx>0)QUAL.set(SYS.gfx-1);
+ const fpsEl=document.createElement('div');fpsEl.id='fpsv';fpsEl.style.cssText='position:fixed;right:calc(8px + var(--sr,0px));top:calc(90px + var(--st,0px));font:600 11px system-ui,sans-serif;color:#cfe;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:6px;pointer-events:none;z-index:9;display:none';document.body.appendChild(fpsEl);
+ let fpsN=0,fpsT=0;QUAL.fpsShow=()=>{fpsEl.style.display=SYS.showFps?'block':'none'};QUAL.fpsShow();
  streamForest(P.x,P.z,999);$('load').style.display='none';
  if(SYS.intro){GT.paused=false;$('intro').style.display='none';note('[Sistem] Tekrar hoş geldin, Kara Zırh.')}else{$('intro').style.display='flex';$('introb').addEventListener('click',()=>{sfx.on();SYS.intro=1;$('intro').style.display='none';GT.paused=false;if(!SYS.prologue){SYS.prologue=1;showManhwa(PANELS.prologue(),()=>{note('[Sistem] Sınıf: Kara Zırh. İlk görev: «Uyanış»');save(P)})}
    save(P)})}
  let last=performance.now();
- function frame(now){requestAnimationFrame(frame);const raw=Math.max(0,now-last),dtR=Math.min(raw/1000,.05);last=now;GT.time+=dtR;let dt=dtR;
-  fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
+ function frame(now){requestAnimationFrame(frame);if(SYS.fps30&&now-last<31){QUAL.skips++;return}QUAL.frames++;const raw=Math.max(0,now-last),dtR=Math.min(raw/1000,.05);last=now;GT.time+=dtR;let dt=dtR;
+  fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&!(SYS.gfx>0)&&++fN>150&&fAvg>(SYS.fps30?45:30)&&QUAL.QL<3)QUAL.set(QUAL.QL+1);
+  fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
  window.__G={GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
