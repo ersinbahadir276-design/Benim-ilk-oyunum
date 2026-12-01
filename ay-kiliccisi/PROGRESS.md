@@ -134,3 +134,4 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
   öfke çubuğu, boss adı + duruş çubuğu, hızlı yolculuk, manhwa görünümü (sabit oranlı paneller, sıra kuyruğu),
   görev pusulası, yeni sesler. Düzeltilenler: açılış sırası (Veyra/hikâye), kese ve mühür toplama artık oyun
   adımında, kavgada 4 m algı, Veyra'ya düşman vuruşu, Kırık Diş yere vurma halkası. s-loop.js 71/71.
+- Oturum 8 (zamanlanmış çalıştırma, 2026-12-01): kahraman zırhı geçişi — miğferde T yarığı temizlendi (eğik nefes yarıkları yerine yuvarlak delik ızgarası, tek parça bronz kaş, kafatası sırtı), göğüste sivri plakart (bronz kenar + perçin), kemer altına kızıl önlük (iki uyluğa ağırlıklı). ~20,9k üçgen. Kök PROGRESS.md eklendi (özellik listesi + sculpt cache'i data/models.js'ten açma komutu).

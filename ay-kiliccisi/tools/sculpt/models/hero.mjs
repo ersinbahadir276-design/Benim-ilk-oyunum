@@ -31,6 +31,10 @@ export default function hero(ALL) {
   const cuirass = Sub(0.008, cuirSolid, neckHole, armHoles, engr);
   C({ name: 'cuirass', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.006, sdf: cuirass });
   C({ name: 'cuirRim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.004, U(0, I(0.004, grow(cuirSolid, 0.006), slab(1.3, 1.322)), I(0.004, grow(cuirSolid, 0.006), shell(neckHole, 0.012))), neckHole, armHoles) });
+  const plackShape = I(0.004, grow(cuirSolid, 0.01), slab(1.3, 1.5), zcut(0.04, -1), symX(plane([0, 1.47, 0], [0.33, 1, 0])));
+  C({ name: 'plackart', mat: 'plate', bone: 'Chest', rigid: true, k: 0.004, sdf: I(0.003, shell(grow(cuirSolid, 0.01), 0.006), plackShape) });
+  C({ name: 'plackRim', mat: 'trim', bone: 'Chest', rigid: true, k: 0.003, sdf: Sub(0.002, I(0.003, shell(grow(cuirSolid, 0.012), 0.006), grow(plackShape, 0.006)), I(0, grow(cuirSolid, 0.03), plane([0, 1.316, 0], [0, -1, 0]), symX(plane([0, 1.455, 0], [0.33, 1, 0])))) });
+  C({ name: 'plackBoss', mat: 'rivet', bone: 'Chest', rigid: true, k: 0, sdf: U(0, sphere([0, 1.43, 0.188], 0.013), ...[-1, 1].map((s) => sphere([s * 0.12, 1.335, 0.166], 0.009))) });
   for (let i = 0; i < 3; i++) { const y1 = 1.315 - i * 0.05;
     C({ name: 'lame' + i, mat: 'plate', bone: i < 2 ? 'Spine' : 'Hips', rigid: true, k: 0.004, sdf: I(0.006, ellipsoid([0, 1.21, 0.005], [0.2 + i * 0.006, 0.23, 0.162 + i * 0.006]), slab(y1 - 0.056, y1)) }); }
   const beltE = ellipsoid([0, 1.13, 0.005], [0.212, 0.12, 0.172]);
@@ -42,6 +46,13 @@ export default function hero(ALL) {
     boneFn: (x, y) => { const t = Math.max(0, Math.min(1, (x + 0.06) / 0.12)), d = Math.max(0, Math.min(1, (1.08 - y) / 0.15)); return [['Hips', 1 - d * 0.75], ['leftUpperLeg', d * 0.75 * t], ['rightUpperLeg', d * 0.75 * (1 - t)]]; } });
   for (let i = 0; i < 3; i++) { const y1 = 1.105 - i * 0.062, e = ellipsoid([0.1, 1.0, 0.02], [0.15 + i * 0.006, 0.3, 0.16 + i * 0.006]);
     L({ name: 'tasset' + i, mat: i === 2 ? 'trim' : 'plate', tau: 0.02, k: 0.004, sdf: I(0.005, shell(e, 0.007), slab(y1 - 0.07, y1), zcut(-0.02, -1), xcut(0.012, -1)), boneFn: () => [['leftUpperLeg', 0.55 + i * 0.15], ['Hips', 0.45 - i * 0.15]] }); }
+
+  const tabFolds = (x, y, z) => { const t = Math.max(0, Math.min(1, (1.1 - y) / 0.4)); return t * (0.006 * Math.sin(x * 70 + 0.8) + 0.004 * fbm(x * 20, y * 6, 0, 2)); };
+  const tabHem = { d: (x, y, z) => (0.7 + 0.035 * Math.max(0, fbm(x * 22, 2.3, 0.5, 3)) + 0.012 * Math.max(0, noise(x * 40, 4.1, 0.2)) + 0.035 * Math.abs(x) / 0.08) - y, bb: [-1, 0.6, -1, 1, 3, 1] };
+  const tabard = I(0.003, disp(box([0, 0.9, 0.2], [0.082, 0.22, 0.0055], null, 0.002), tabFolds, 0.012), slab(0.6, 1.1), tabHem);
+  const tabW = (x, y) => { const d = Math.max(0, Math.min(1, (1.08 - y) / 0.22)), t = Math.max(0, Math.min(1, (x + 0.05) / 0.1)); return [['Hips', 1 - d * 0.7], ['leftUpperLeg', d * 0.7 * t], ['rightUpperLeg', d * 0.7 * (1 - t)]]; };
+  C({ name: 'tabard', mat: 'cloth', tau: 0.03, k: 0.004, sdf: tabard, boneFn: tabW });
+  C({ name: 'tabardBand', mat: 'trim', tau: 0.03, k: 0.003, sdf: I(0.002, grow(box([0, 0.9, 0.2], [0.086, 0.22, 0.0055], null, 0.002), 0.002), slab(1.035, 1.062)), boneFn: tabW });
 
   // ------------------------------------------------------------ gorget and wolf-fur mantle
   C({ name: 'gorget', mat: 'plate', tau: 0.03, k: 0.006, sdf: Sub(0.006, U(0.004, ...[0, 1].map((i) => I(0.004, shell(cone([0, 1.6, 0], [0, 1.79, 0.015], 0.125 - i * 0.022, 0.092 - i * 0.016), 0.007), slab(1.64 + i * 0.065, 1.7 + i * 0.065)))), cone([0, 1.6, 0.0], [0, 1.85, 0.03], 0.07, 0.066)),
@@ -106,10 +117,12 @@ export default function hero(ALL) {
   const skull = I(0.03, ellipsoid([0, 1.935, -0.012], [0.128, 0.145, 0.152]), box([0, 1.93, 0], [0.114, 0.2, 0.2]));
   const prow = I(0.008, ellipsoid([0, 1.885, 0.035], [0.118, 0.12, 0.165]), symX(plane([0, 0, 0.205], [0.5, 0, 0.866])), slab(1.775, 2.0), box([0, 1.9, 0], [0.116, 0.2, 0.3]));
   const slitH = box([0, 1.905, 0.17], [0.062, 0.0065, 0.1], null, 0.002), slitV = box([0, 1.872, 0.18], [0.006, 0.026, 0.1], null, 0.002);
-  const breaths = U(0, ...[-1, 1].map((s) => U(0, ...[0, 1, 2].map((i) => box([s * (0.045 + i * 0.016), 1.84 - i * 0.004, 0.17], [0.0045, 0.018, 0.08], rot.y(s * 0.5), 0.003)))));
+  const breaths = symX(U(0, ...[0, 1, 2].flatMap((r) => [0, 1].map((c) => { const x = 0.034 + c * 0.018, y = 1.883 - r * 0.0165; return cone([x, y, 0.08], [x, y, 0.3], 0.0048, 0.0048); }))));
   const helm = Sub(0.004, U(0.02, skull, prow), slitH, slitV, breaths, cone([0, 1.6, 0.0], [0, 1.8, 0.0], 0.07, 0.068), plane([0, 1.785, 0], [0, 1, -0.3]));
   C({ name: 'helm', mat: 'plate', bone: 'Head', rigid: true, k: 0.01, sdf: helm });
-  C({ name: 'brow', mat: 'trim', bone: 'Head', rigid: true, k: 0.006, sdf: U(0.008, cone([0, 1.928, 0.19], [0.118, 1.945, 0.075], 0.011, 0.009), cone([0, 1.928, 0.19], [-0.118, 1.945, 0.075], 0.011, 0.009)) });
+  C({ name: 'brow', mat: 'trim', bone: 'Head', rigid: true, k: 0.006, sdf: tube([[-0.118, 1.947, 0.072], [-0.07, 1.936, 0.156], [0, 1.931, 0.19], [0.07, 1.936, 0.156], [0.118, 1.947, 0.072]], () => 0.0085, 0.008) });
+  // ridge from the brow over the skull into the fin crest
+  C({ name: 'keel', mat: 'plate', bone: 'Head', rigid: true, k: 0.006, sdf: tube([[0, 1.922, 0.189], [0, 1.96, 0.166], [0, 2.0, 0.126], [0, 2.04, 0.09]], (t) => 0.008 - t * 0.003, 0.004) });
   C({ name: 'crest', mat: 'plate', bone: 'Head', rigid: true, k: 0.008, sdf: I(0.003, ellipsoid([0, 1.935, -0.02], [0.04, 0.163, 0.17]), box([0, 2.0, -0.02], [0.0085, 0.12, 0.2], null, 0.003), plane([0, 2.0, 0], [0, -1, 0.2])) });
   C({ name: 'bevor', mat: 'plate', bone: 'Head', rigid: true, k: 0.004, sdf: U(0.004, ...[0, 1].map((i) => I(0.004, shell(ellipsoid([0, 1.8 - i * 0.03, 0.02], [0.118 - i * 0.008, 0.08, 0.14 - i * 0.008]), 0.008), slab(1.77 - i * 0.032, 1.805 - i * 0.032), zcut(-0.03, -1)))) });
   C({ name: 'neckGuard', mat: 'plate', bone: 'Head', rigid: true, k: 0.004, sdf: U(0.004, ...[0, 1].map((i) => I(0.004, shell(ellipsoid([0, 1.86 - i * 0.04, -0.02], [0.13 + i * 0.008, 0.11, 0.155 + i * 0.008]), 0.008), zcut(-0.02, 1), slab(1.78 - i * 0.04, 1.84 - i * 0.04)))) });
@@ -131,7 +144,7 @@ export default function hero(ALL) {
   for (const p of P.slice()) if (p.side) P.push({ ...p, side: 0, name: p.name + 'R', sdf: mirrorX(p.sdf), bone: p.bone && swap(p.bone), boneFn: p.boneFn && ((x, y, z) => p.boneFn(-x, y, z).map(([b, w]) => [swap(b), w])) });
 
   return {
-    name: 'hero', voxel: 0.005, tris: 21000, err: 0.0014, bones, parts: P,
+    name: 'hero', voxel: 0.005, tris: 21000, err: 0.0016, bones, parts: P,
     decals: [{ mat: 'glow', sdf: grow(U(0, slitH, slitV), 0.0012), onPart: ['helm'] }],
     mats: {
       plate: { col: [0.2, 0.205, 0.235], gloss: 0.62, metal: 1, wear: 0.55, edge: [0.7, 0.72, 0.78], dirt: 0.45, var: 0.1, freq: 22 },
