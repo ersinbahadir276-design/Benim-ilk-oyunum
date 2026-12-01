@@ -12,7 +12,7 @@ Tests: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/<s
 | # | Feature | Status | What's still open |
 |---|---|---|---|
 | 1 | High-quality male protagonist | **Mostly done.** Kael is an in-game sculpted model (~21k triangles, 58 bones, gloss/metal/glow material channels, horned helm, fur mantle, cape, greatsword). | The user asked for an armor redesign but gave no design brief, so it waits on that. |
-| 2 | Realistic 3D character animations | **In progress.** Procedural poses with crossfades, arm IK (two-handed grip, reverse grip), cape bones. Foot IK on terrain (run 1). Speed-matched gait, heel-off and stride foot locking (run 2). Terrain foot IK for every humanoid rig: villagers, guards, merchants, goblins, big goblins, skeletons, Veyra (run 3). **Wolves fit the terrain: body pitch, body sink, paws placed on the ground under each paw (run 4).** Crocodiles fit the terrain: body pitch + roll, neck and tail bend along the ground, each foot reaches the ground (run 5). Wolf paw gait + stride locking: duty-factor gait, paws pinned in world space through turns and sideways circling (run 6). **Dragon fits the terrain: body pitch/roll/sink, two-bone IK on all four limbs of the GLB skeleton (run 7).** | No keyframe clip system of our own (the dragon uses its GLB clips). Foot locking covers only the hero's walk and run, not turning in place or crouch-walking. NPCs have terrain IK but no stride locking. The crocodile and the dragon have no stride locking (dragon paws still slide a little in its walk clip on slopes). No hit-reaction directionality. |
+| 2 | Realistic 3D character animations | **In progress.** Procedural poses with crossfades, arm IK (two-handed grip, reverse grip), cape bones. Foot IK on terrain (run 1). Speed-matched gait, heel-off and stride foot locking (run 2). Terrain foot IK for every humanoid rig: villagers, guards, merchants, goblins, big goblins, skeletons, Veyra (run 3). **Wolves fit the terrain: body pitch, body sink, paws placed on the ground under each paw (run 4).** Crocodiles fit the terrain: body pitch + roll, neck and tail bend along the ground, each foot reaches the ground (run 5). Wolf paw gait + stride locking: duty-factor gait, paws pinned in world space through turns and sideways circling (run 6). Dragon fits the terrain: body pitch/roll/sink, two-bone IK on all four limbs of the GLB skeleton (run 7). **Stride gait + foot locking for every humanoid rig: villagers, merchants, guards, goblins, big goblins, skeletons, Veyra (run 8).** | No keyframe clip system of our own (the dragon uses its GLB clips). The hero's foot locking doesn't cover turning in place or crouch-walking. The crocodile and the dragon have no stride locking (dragon paws still slide a little in its walk clip on slopes). NPC feet still slip about half as much as before while turning sharply (no foot yaw pivot). No hit-reaction directionality. |
 | 3 | Integration of submitted GLB models | **In progress.** Done: dragon (own clips), elf body (Şeytan Kraliçe), hair GLB, skeleton proportions from berserk_armor, kawaiope and aldrich. | gwyndolin (Snake Priestess boss) not used yet. The NC/ND-licensed files can't be used. |
 | 4 | Multiple animals and creatures | **In progress.** Wolves, goblins (melee, archer, chief), crocodile, dragon, Veyra, **skeleton warriors and skeleton archers** (merged in run 3 from the parallel branches `-soup7a`/`-7qxv18`). The old game has 14 species. | Spider, golem, wraith; deer and birds in the open world; the White Wolf. |
 | 5 | Creature taming and AI | **In progress.** Vision cones, group alerts, hearing, utility-AI companion (Veyra). Taming exists in the old game (`yaban.html`). | Taming isn't in Ay Kılıççısı yet; no "pet upgrade tree". |
@@ -95,9 +95,43 @@ No feature is marked complete in the routine's sense yet.
   - New test `ay-kiliccisi/test/s-dragonik.js`: 12/12 pass. Regressions: `s-mech` 47/47 (dragon pattern test included), `s-loop` 71/71, `s-wolfik` 11/11, `s-crocik` 14/14, `s-perf` OK (dragon area draw prep 1.88 ms per frame).
   - Checked by eye: one screenshot pair (fit on/off) — with the fit on, the downhill front claw reaches the ground; trees partly hide the body.
 
+### Run 8 — 2026-12-01
+- Started from `ccr-70a30f22-ul9yx5` (run 7, open PR #5, which contains PR #4), fast-forwarded into `ccr-70a30f22-9wfytk`. No uncommitted changes. The only open GitHub items are routine PRs #4 and #5. Neither is merged into `main`.
+- **Feature 2 (animations): stride gait and foot locking for all humanoid rigs** (`RSTRIDE`, `strideRate`, `stridePath`, `strideLegs` in `ay-kiliccisi/src/45-rig.js`, plus a lock step in `rigFootIK`).
+  - Before: villagers, guards, goblins, skeletons and Veyra walked with the same sine leg swing at a fixed phase rate per metre. That rate had nothing to do with leg length, so planted feet slid forward or back. Goblins were worst: 0.9 m of foot slide per metre walked. Goblins also ignored the gait's hip bob.
+  - Gait: the phase advances with distance, at a rate set by the rig's leg length (one cycle is 1.35 leg lengths walking, 2.7 running). Each ankle follows an explicit path in the hips' frame:
+    - During stance it slides back by exactly the distance the body covers, so it stays put on the ground.
+    - Then the heel lifts and the foot rolls over the toe.
+    - Then the foot swings forward with a lift. The swing is eased in world space, so the foot lands with zero ground speed. The first version touched down at body speed, which caused most of the leftover slip.
+    - An analytic two-bone solve turns the path into thigh, knee and foot angles. The hips dip at double support so the front leg can reach, and the path sits slightly behind the hip to keep that dip around 4–5 cm. The arm swing and upper-body poses are unchanged.
+  - Lock: a planted ankle is pinned to the world spot where it touched down, held by the leg solve. Sideways drift, as when the body turns, is reached by rolling the leg at the hip. A pose that overrides the legs (attacks, Veyra's slash, forced poses) drops the lock for that leg automatically. A teleport (drift over 22 cm) re-plants the foot.
+  - Measured on flat ground, as metres of planted-ankle slide per metre travelled (old → new):
+
+    | Rig and motion | Old | New |
+    |---|---|---|
+    | Villager walking | 0.115 | 0.010 |
+    | Guard patrolling | 0.137 | 0.007 |
+    | Villager turning at 1 rad/s | 0.115 | 0.055 |
+    | Goblin walking | 0.89 | 0.03 |
+    | Goblin running | 0.08 | 0.002 |
+    | Big goblin | 0.05 | 0.002 |
+    | Veyra walking | 0.30 | 0.007 |
+    | Veyra running | 0.075 | 0.001 |
+
+    Leg reach stays at 99.9 % or less. Cadence is now about 2.2 steps/s for villagers, 2.5 for guards and 5.4 for goblins (a small goblin scurries). Running goblins went from 6 to 8 steps/s.
+  - `RSTRIDE.on=0` restores the old sine gait. `RSTRIDE.lock=0` turns off only the pin.
+  - New test `ay-kiliccisi/test/s-humstride.js`: 18/18 pass (8 rig/motion cases × slide + reach/bob, plus flat ground and teleport).
+  - Regression tests:
+    - Pass: `s-rigfik` 14/14, `s-mech` 47/47, `s-loop` 71/71, `s-undead` 16/16, `s-stance` 11/11, `s-footik` 9/9, `s-stride` 9/9.
+    - `s-perf` OK: village draw prep 1.60 ms per frame, forest 1.52.
+    - `s-ui` 6/7. The failing test is "touch: hold ATTACK = charge, release = heavy attack" (`heavy → move`). It fails the same way on run 7's build (checked twice), so it was already broken before this run and needs its own fix.
+  - Skeletons use the goblin code path but weren't measured separately (they're buried in daytime in the test).
+  - Checked by eye: one side-on screenshot of a walking villager (front heel striking, back foot on its toes). The gait wasn't watched in motion.
+
 ## Next priorities
-1. Housekeeping first: merge this branch into `main` (or tell the routine which branch to start from) so runs stop restarting from `main`.
-2. Animations: stride locking for walking NPCs, the crocodile and the dragon; crouch-walk and turn-in-place gait for the hero; then a keyframe clip layer for signature moves.
-3. Protagonist: merge one of the parallel armor-redesign branches (latest: `-djto1n`) or settle on a design brief with the user.
-4. GLB: build the Snake Priestess boss on the gwyndolin skeleton.
-5. Creatures: the first dungeon creatures (spider, golem).
+1. Housekeeping first: merge this branch (PR #5 plus this run's commit) into `main`, or tell the routine which branch to start from. Each run otherwise has to find the latest `ccr-*` branch by hand.
+2. Fix the `s-ui` hold-to-charge heavy attack test, which was already failing before this run.
+3. Animations: foot yaw pivot while turning (NPC feet still slip a bit in turns); stride locking for the crocodile and the dragon; crouch-walk and turn-in-place gait for the hero; then a keyframe clip layer for signature moves and directional hit reactions.
+4. Protagonist: merge one of the parallel armor-redesign branches (latest: `-djto1n`) or settle on a design brief with the user.
+5. GLB: build the Snake Priestess boss on the gwyndolin skeleton.
+6. Creatures: the first dungeon creatures (spider, golem).
