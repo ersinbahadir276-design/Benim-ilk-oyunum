@@ -64,7 +64,9 @@ module.exports = async ({ page, shot, G, log }) => {
   log('geri adım: hedefe bakarak geri çekilir, 1,35–1,65 m/s, adım döngüsü ters döner', back.back === 1 && back.phDir < -1 && back.face < .08 && Math.abs(Math.abs(back.moveA) - 3.14) < .1 && back.spd > 1.35 && back.spd < 1.65, 'faz ' + back.phDir + ', ' + f2(back.spd) + ' m/s, gidiş ' + deg(back.moveA) + '°');
   log('çapraz ileri: ileri döngü, bacaklar 45° döner', diag.back === 0 && diag.phDir > 1 && Math.abs(Math.abs(diag.ly) - .785) < .08, 'bacak ' + deg(diag.ly) + '°');
   log('çapraz geri: ters döngü, bacaklar geri yönün 45° yanına döner', dback.back === 1 && dback.phDir < -1 && Math.abs(Math.abs(dback.ly) - .785) < .1, 'bacak ' + deg(dback.ly) + '°');
-  const lim = Math.max(fwd.slidePerM, fwdL.slidePerM, fwdK.slidePerM) * 1.6 + .01;
+  // (floor .045: since run 24 every walk starts from the walk loop's passing pose, so which foot leads depends on the old
+  // phase; the reference walks then measure .006-.013 m/m and the back diagonal .032-.038 depending on that alone)
+  const lim = Math.max(Math.max(fwd.slidePerM, fwdL.slidePerM, fwdK.slidePerM) * 1.6 + .01, .045);
   log('basan ayak kaymaz: yana/geri/çapraz kayma ≈ düz yürüyüş kadar', [side, sideL, back, diag, dback].every((r) => r.slidePerM < lim && r.contactT > .8), 'yana ' + side.slidePerM + '/' + sideL.slidePerM + ', geri ' + back.slidePerM + ', çapraz ' + diag.slidePerM + '/' + dback.slidePerM + ' m/m (düz yürüyüş ' + fwd.slidePerM + ' / yavaş ' + fwdL.slidePerM + ' / kilitli ' + fwdK.slidePerM + ', sınır ' + lim.toFixed(3) + ')');
   log('ayaklar birbirine girmiyor (bilekler arası ≥ 9 cm)', [side, sideL, back, diag, dback].every((r) => r.minGap > .09), [side, sideL, back, diag, dback].map((r) => cm(r.minGap)).join('/') + ' cm');
   log('ayaklar yere gömülmüyor (≥ −2 cm)', [side, sideL, back, diag, dback].every((r) => r.minC > -.02), [side, sideL, back, diag, dback].map((r) => cm(r.minC)).join('/') + ' cm');

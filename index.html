@@ -844,7 +844,22 @@ function animInit(){CLIP.init=true;if(typeof ANIMS==='undefined'||!HB)return;
  CLIP.acc=new Float32Array(CLIP.idx.length*4);CLIP.ready=true}
 const clipHas=k=>{if(!CLIP.init)animInit();return!!(CLIP.ready&&CLIP.clips[k])};
 // gait weights + phase from the hero's real ground speed (called once per frame from poseTarget)
-function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;const s=moving?P.spd:0,W={};
+// Starting / stopping (SSTART): the hero's velocity reaches ~0.7 m/s in the first frame, so blend weights read straight off
+// the speed put half the walk clip over the idle / guard stance in one frame (feet and hips jumped 25-35 cm), and the gait
+// phase was wherever the last walk left it. The clip blend now follows a smoothed speed CGAIT.vs (time constant SSTART.tau,
+// first-order, both ways), and a walk that starts from rest begins at the walk loop's passing pose nearest the old phase
+// (CLIP.pass: feet closest together front-to-back, one foot on the ground): the pose a step out of a standstill starts from.
+// The phase rate still uses the true speed, so planted feet keep matching the ground. SSTART.on=0 = the old instant blend.
+const SSTART={on:1,tau:.13,rest:.03,drift:1.8,vStop:.5,unwind:.08};
+// during the start / stop ramp (walk share between 2 and 98 %) foot i is a swing foot if the walk loop has it off the
+// ground at the current phase; the stride lock (32-footik.js) then lets it go instead of pinning it while the body moves
+// away (with little walk weight the clip lifts it only a few cm, so it stayed pinned until it tore loose at 34 cm).
+const startRamp=()=>!!(SSTART.on&&CLIP.wsw&&!P.crouch&&CGAIT.started&&(CGAIT.mv||0)<=.98);
+function startSwing(i){if(!startRamp())return false;
+ const f=CLIP.wsw[Math.floor(CGAIT.ph*CLIP.wsw.length)%CLIP.wsw.length];return!!f[i]}
+function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;const s0=moving?P.spd:0,W={};
+ if(CGAIT.vs===undefined)CGAIT.vs=s0;CGAIT.vs=SSTART.on&&dt>0?CGAIT.vs+(s0-CGAIT.vs)*Math.min(1,dt/SSTART.tau):s0;
+ const s=CGAIT.vs;
  // one-shot action clips, played by normalised time (u 0..1) so they always fit the game state's own duration
  if(ACTION_CLIP(W)){CGAIT.it+=dt;gaitBlend(W,dt);return}
  if(P.crouch){const k=sst(.08,.7,s);W.cidle=1-k;W.cwalk=k}
@@ -859,10 +874,17 @@ function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;co
  // The result is a speed-dependent duty factor: at a slow jog the feet stay down longer, as in a real run.
  // CLIP.match=0 restores the old cadence everywhere.
  if(!CLIP.sweep&&SK&&SK.GP)clipStrides();
- let rate=0,wm=0,gb=0,lo=0,hi=0;for(const k in W){const c=CLIP.clips[k];if(!c||!GAIT_REF[k])continue;rate+=W[k]*cl(s/GAIT_REF[k],.45,1.6)/c.dur;
+ const mv0=CGAIT.mv||0,mv=1-(W.idle||0)-(W.sidle||0)-(W.cidle||0);CGAIT.mv=mv;
+ if(SSTART.on&&mv0<SSTART.rest&&(mv>=SSTART.rest||s0>.3)&&!CGAIT.started&&CLIP.pass&&CLIP.pass.length&&!P.crouch){let b=CLIP.pass[0],bd=9;
+  for(const q of CLIP.pass){const d=((q-CGAIT.ph)%1+1)%1;if(d<bd){bd=d;b=q}}CGAIT.ph=b;CGAIT.started=1}
+ if(mv<SSTART.rest&&s0<.3)CGAIT.started=0;
+ let rate=0,wm=0,gb=0,lo=0,hi=0;for(const k in W){const c=CLIP.clips[k];if(!c||!GAIT_REF[k])continue;rate+=W[k]*cl(s0/GAIT_REF[k],.45,1.6)/c.dur;
   wm+=W[k];lo+=W[k]*.3/c.dur;hi+=W[k]*1.8/c.dur;const g=CLIP.sweep&&CLIP.sweep[k];if(g)gb+=W[k]*g[Math.floor(CGAIT.ph*g.length)%g.length]}
- CLIP.planted=0;if(CLIP.match&&wm>.05&&gb>.3*wm){rate=cl(s/gb,lo/wm,hi/wm);CLIP.planted=1}
- const sd=strafeGait(dt,s);CGAIT.ph=((CGAIT.ph+rate*dt*sd)%1+1)%1;CGAIT.it+=dt;gaitBlend(W,dt)}
+ CLIP.planted=0;if(CLIP.match&&wm>.05&&gb>.3*wm){rate=cl(s0/gb,lo/wm,hi/wm);CLIP.planted=1}
+ // stopping: the cadence clamp (lo) kept the loop cycling at 0.3x while the body had already stopped, so the feet
+ // walked on the spot under the plant lock; slowing down below SSTART.vStop, the phase now winds down with the speed
+ if(SSTART.on&&s0<s)rate*=sst(SSTART.vStop*.25,SSTART.vStop,s0);
+ const sd=strafeGait(dt,s0);CGAIT.ph=((CGAIT.ph+rate*dt*sd)%1+1)%1;CGAIT.it+=dt;gaitBlend(W,dt)}
 // Foot sweep of each locomotion loop on Kael's skeleton: pose every half frame (clip only, flat ground), take the lower
 // foot's contact point (ankle or toe, whichever is nearer its rest height) and, while it is on the ground and moving back,
 // store how many metres it travels per unit of gait phase (CLIP.sweep[k], lightly smoothed; 0 = no planted foot here).
@@ -872,7 +894,11 @@ function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;co
 function clipStrides(){if(!CLIP.ready||!PLD)return;const H=HB,sv={w:CGAIT.w,u:CGAIT.u,ph:CGAIT.ph},R0=SK.R.map(m=>m.slice()),root=SK.root.slice();CLIP.sweep={};CLIP.stride={};
  for(const k in GAIT_REF){const c=CLIP.clips[k];if(!c)continue;const N=c.n*2,fr=[];CGAIT.w={[k]:1};CGAIT.u={};
   for(let i=0;i<=N;i++){CGAIT.ph=(i/N)%1;applyPose(Object.assign({},POSE0,{clipW:1}));
-   fr.push(['left','right'].map(S=>{const a=SK.GP[H[S+'Foot']],t=SK.GP[H[S+'Toes']],ca=a[1]-SK.rest[H[S+'Foot']][1],ct=t[1]-SK.rest[H[S+'Toes']][1];return{c:Math.min(ca,ct),ti:ct<ca,z:ca<ct?a[2]:t[2]}}))}
+   fr.push(['left','right'].map(S=>{const a=SK.GP[H[S+'Foot']],t=SK.GP[H[S+'Toes']],ca=a[1]-SK.rest[H[S+'Foot']][1],ct=t[1]-SK.rest[H[S+'Toes']][1];return{c:Math.min(ca,ct),ti:ct<ca,z:ca<ct?a[2]:t[2],az:a[2]}}))}
+  // walk: passing poses (ankles closest front-to-back while one foot is down) = where a step out of a standstill starts
+  if(k==='walk'){const sep=fr.slice(0,N).map(f=>Math.abs(f[0].az-f[1].az)+(Math.min(f[0].c,f[1].c)>.02?1:0));CLIP.pass=[];
+   for(let i=0;i<N;i++){const p=sep[(i+N-1)%N],q=sep[(i+1)%N];if(sep[i]<=p&&sep[i]<q&&sep[i]<.12)CLIP.pass.push(i/N)}
+   CLIP.wsw=fr.slice(0,N).map(f=>[f[0].c>.02?1:0,f[1].c>.02?1:0])}
   const g=new Float32Array(N);let back=0,fwd=0;
   for(let i=0;i<N;i++){const p=fr[i][0].c<fr[i][1].c?0:1,a=fr[i][p],b=fr[i+1][p];if(a.c<.02&&b.c<.02&&a.ti===b.ti){const dz=a.z-b.z;if(dz>0){back+=dz;g[i]=dz*N}else fwd-=dz}}
   // a loop whose ground contact is mostly forward slip (double support, e.g. the crouch walk) is not trustworthy
@@ -981,7 +1007,7 @@ function cbtUpdate(dt){if(P.cbt===undefined)P.cbt=0;if(!CBT.on){P.cbt=0;return}i
  const want=!P.crouch&&(P.lock||GT.clock-(P.cbtAt===undefined?-1e9:P.cbtAt)<CBT.hold||cbtFoe())?1:0;
  P.cbt+=(want-P.cbt)*Math.min(1,dt*(want||P.crouch?CBT.up:CBT.dn));if(P.cbt<1e-3&&!want)P.cbt=0}
 // guard share of the arm pose in the move state (1 at rest, fading out with speed)
-const cbtArmW=()=>P.st==='move'&&!P.crouch?P.cbt*(1-sst(CBT.v0,CBT.v1,P.spd-(P.sf?P.sf.w:0)*1.2)):0;
+const cbtArmW=()=>P.st==='move'&&!P.crouch?P.cbt*(1-sst(CBT.v0,CBT.v1,(SSTART.on&&CGAIT.vs!==undefined?CGAIT.vs:P.spd)-(P.sf?P.sf.w:0)*1.2)):0;
 function cbtArm(q){const g=cbtArmW();if(g<.005)return;for(const k in CBT_GUARD)q[k]=lp(q[k]||0,CBT_GUARD[k],g)}
 // ===================== lock-on strafe: guarded circling, side-steps and back-steps =====================
 // With a target locked (and not sprinting / crouching), Kael keeps facing the target and moves in the stick's direction:
@@ -1003,7 +1029,8 @@ function strafeGait(dt,s){const S=P.sf||(P.sf={w:0,a:0,back:0,ly:0}),on=strafing
   if(!S.back&&ab>PI/2+STRAFE.flip)S.back=1;else if(S.back&&ab<PI/2-STRAFE.flip)S.back=0;
   want=cl(S.back?angd(a+PI,0):a,-STRAFE.lim,STRAFE.lim)}
  else if(!on||s<.05)S.back=0;
- S.ly+=cl((want*S.w-S.ly)*Math.min(1,dt*STRAFE.rate),-STRAFE.vmax*dt,STRAFE.vmax*dt);// eased, at most vmax rad/sif(Math.abs(S.ly)<1e-4&&!want)S.ly=0;
+ S.ly+=cl((want*S.w-S.ly)*Math.min(1,dt*STRAFE.rate),-STRAFE.vmax*dt,STRAFE.vmax*dt);// eased, at most vmax rad/s
+ if(Math.abs(S.ly)<1e-4&&!want)S.ly=0;
  return S.back&&on?-1:1}
 // applyPose hook (after the clip layer): lower-body yaw h (model space, about +Y) with the torso counter-turned
 function strafeTwist(h){const R=SK.R,H=HB,hp=STRAFE.hip*h,Rh=R[H.hips];R[H.hips]=r3m(rY(hp),Rh);
@@ -1014,7 +1041,7 @@ function strafeTwist(h){const R=SK.R,H=HB,hp=STRAFE.hip*h,Rh=R[H.hips];R[H.hips]
 // Runs after applyPose + playerMatrix. Each ankle is moved by the terrain height under it (relative to the body
 // centre), the pelvis drops to the lower foot so the downhill leg can reach, a two-bone leg IK bends the knee
 // towards the front, and planted soles tilt to follow the slope. Off in the air, lying, rolling, swimming.
-const FIK={on:1,w:0,off:0,dbg:null,lock:1,lockW:[0,0],anc:[null,null],held:[0,0],pw:[null,null],v:[0,0],clr:[0,0],cpi:[0,0],dl:[[0,0],[0,0]]};
+const FIK={on:1,pinH:1,w:0,off:0,dbg:null,lock:1,rh:[0,0],rd:[0,0],lockW:[0,0],anc:[null,null],held:[0,0],pw:[null,null],v:[0,0],clr:[0,0],cpi:[0,0],dl:[[0,0],[0,0]]};
 // stride foot locking: while walking/running, a foot that touches down is pinned to its world spot until the
 // animation lifts it again (or the leg would have to stretch too far), so the sole does not skate over the ground.
 // A foot that reaches the ground while still sweeping forward fast is finishing its swing: it gets a little clearance
@@ -1046,16 +1073,30 @@ function fikTarget(){const st=P.st;if(!FIK.on)return 0;
 // model-space direction from a world-space one (M is a rigid transform: inverse rotation = transpose)
 const fikToModel=(M,v)=>[M[0]*v[0]+M[1]*v[1]+M[2]*v[2],M[4]*v[0]+M[5]*v[1]+M[6]*v[2],M[8]*v[0]+M[9]*v[1]+M[10]*v[2]];
 function fikNormal(x,z){const e=.18,hx=(hAt(x+e,z)-hAt(x-e,z))/(2*e),hz=(hAt(x,z+e)-hAt(x,z-e))/(2*e);return vnorm([-hx,1,-hz])}
+// knee pole: forward, plus 4x the FK knee's offset from the hip-target midline. A foot pinned during the start ramp
+// (FIK.rh / rd) stays behind while the clip already swings its leg forward; that FK knee swings out sideways (17 cm), and
+// the knee snapped back when the pin let go. For such a foot the sideways part is damped by its lock weight.
+function fikPole(kn,mid,i){const p=vadd([0,0,.3],vmul(vsub(kn,mid),4)),r=(FIK.rh[i]||FIK.rd[i])?FIK.lockW[i]:0;if(r<=0)return p;
+ return[p[0]*(1-.8*r),p[1],lp(p[2],Math.max(p[2],.3),r)]}
 function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
  FIK.w+=(fikTarget()-FIK.w)*(dt?k:1);
- if(FIK.w<.01){FIK.w=Math.max(0,FIK.w);FIK.off*=1-k;FIK.dbg=null;FIK.lockW=[0,0];FIK.anc=[null,null];FIK.held=[0,0];FIK.pw=[null,null];FIK.clr=[0,0];FIK.cpi=[0,0];return}
+ if(FIK.w<.01){FIK.w=Math.max(0,FIK.w);FIK.off*=1-k;FIK.dbg=null;FIK.lockW=[0,0];FIK.anc=[null,null];FIK.held=[0,0];FIK.rh=[0,0];FIK.rd=[0,0];FIK.pw=[null,null];FIK.clr=[0,0];FIK.cpi=[0,0];return}
  const w=FIK.w,legs=[];
  for(const S of['left','right']){const f=H[S+'Foot'],a=SK.GP[f],wp=mpt(M,a),g=hAt(wp[0],wp[2]);
   // swing height = how far the animation lifted this ankle above its rest height (no tilt mid-swing)
   const lift=Math.max(0,a[1]-B[f].r[1]),t=H[S+'Toes'],ct=SK.GP[t][1]-B[t].r[1],ti=ct<a[1]-B[f].r[1]?1:0,wt=mpt(M,SK.GP[t]);
   legs.push({S,f,a:a.slice(),wp,wt,ti,cp:ti?wt:wp,c:Math.max(0,Math.min(lift,ct)),d:cl(g-P.y,-.45,.45),lift})}
- const pst=w>.5?plantState(legs):null;PLANT.w+=((pst?1:0)-PLANT.w)*(dt?Math.min(1,dt*12):1);if(PLANT.w<.01)PLANT.w=0;
- if(pst){const o=rigLockOffsets(PLANT.e,[legs[0].wp,legs[1].wp],pst,P.x,P.z,P.yaw,1);PLANT.off=o;
+ const pst=w>.5?plantState(legs):null;
+ // stride lock -> plant lock hand-over (coming to a stop, raising the guard while walking): the plant lock anchors and
+ // measures each foot where it is drawn (FK + the stride-lock offset still applied) and takes over at full weight, so
+ // the feet don't slide from their stride anchors back to the raw clip positions while the stride lock fades.
+ // (SSTART.on=0: the old hand-over, anchored at the raw clip positions with the plant weight easing in.)
+ const ho=SSTART.on&&pst&&(FIK.lockW[0]>0||FIK.lockW[1]>0||PLANT.ho);PLANT.ho=ho&&(FIK.lockW[0]>0||FIK.lockW[1]>0)?1:0;
+ PLANT.w=ho?1:PLANT.w+((pst?1:0)-PLANT.w)*(dt?Math.min(1,dt*12):1);if(PLANT.w<.01)PLANT.w=0;
+ if(pst){const dw=i=>{const L=legs[i],D=FIK.dl[i],k=FIK.anc[i]?FIK.lockW[i]:0;return ho&&k>0?[L.wp[0]+D[0]*k,L.wp[1],L.wp[2]+D[1]*k]:L.wp};
+  const o=rigLockOffsets(PLANT.e,[dw(0),dw(1)],pst,P.x,P.z,P.yaw,1);
+  if(ho)for(let i=0;i<2;i++){const D=FIK.dl[i],k=FIK.anc[i]?FIK.lockW[i]:0;if(k>0){o[i]=o[i].slice();o[i][0]+=D[0]*k;o[i][1]+=D[1]*k}}
+  PLANT.off=o;
   const L=PLANT.e._fl;PLANT.yaw=[0,1].map(i=>{const l=L[i];if(l.on)return cl(angd(l.y,P.yaw),-PLANT.maxYawFoot,PLANT.maxYawFoot);
    if(l.r>0){const k=l.r*l.r*(3-2*l.r);return cl(angd(l.y,P.yaw),-PLANT.maxYawFoot,PLANT.maxYawFoot)*k}return 0});
   PLANT.last=RLOCK.last}
@@ -1065,27 +1106,37 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
   // heel <-> toe hand-over while anchored: the new point is anchored where it is shown now (FK + current pin offset)
   if(A&&FIK.cpi[i]!==L.ti){const D=FIK.dl[i];A=FIK.anc[i]=[L.cp[0]+D[0],L.cp[1],L.cp[2]+D[1]]}FIK.cpi[i]=L.ti;
   const pp=pw&&(L.ti?pw.t:pw.a);FIK.v[i]=pp&&dt?Math.hypot(L.cp[0]-pp[0],L.cp[2]-pp[2])/dt:0;FIK.pw[i]={a:L.wp,t:L.wt};
-  const sweep=can&&!FIK.held[i]?sst(FLOCK.vSlow,FLOCK.vFast,FIK.v[i])*(1-sst(.03,.08,L.c)):0;FIK.clr[i]=Math.max(sweep,FIK.clr[i]*(1-(dt?Math.min(1,dt*20):1)));L.clr=FIK.clr[i]*FLOCK.lift*(1+cl((FIK.v[i]-FLOCK.vFast)/8,0,1.5));
-  if(A&&(!can||L.c>FLOCK.off||Math.hypot(L.cp[0]-A[0],L.cp[2]-A[2])>FLOCK.drift))FIK.held[i]=0;
-  if(!FIK.held[i]&&can&&L.c<FLOCK.on&&FIK.v[i]<FLOCK.vSlow){
+  // (a start-ramp swing foot, see startSwing in 32-anim.js, also gets the clearance: the clip lifts it only by its blend share)
+  const ss=startSwing(i),sweep=can&&!FIK.held[i]?Math.max(ss?1:0,sst(FLOCK.vSlow,FLOCK.vFast,FIK.v[i]))*(1-sst(.03,.08,L.c)):0;FIK.clr[i]=Math.max(sweep,FIK.clr[i]*(1-(dt?Math.min(1,dt*20):1)));L.clr=FIK.clr[i]*FLOCK.lift*(1+cl((FIK.v[i]-FLOCK.vFast)/8,0,1.5));
+  // (in the start ramp the stance foot falls behind the clip's own foot while the walk share is small: it may drift
+  // further, and keeps that allowance (FIK.rh) until it lifts, so it is not torn loose on the ground when the ramp ends)
+  const sr=startRamp();if(sr&&FIK.held[i])FIK.rh[i]=1;
+  if(A&&(!can||ss||L.c>FLOCK.off||Math.hypot(L.cp[0]-A[0],L.cp[2]-A[2])>FLOCK.drift*(sr||FIK.rh[i]?SSTART.drift:1)))FIK.held[i]=0;
+  if(!FIK.held[i]){if(FIK.rh[i])FIK.rd[i]=1;FIK.rh[i]=0}// rd: a ramp-held foot unwinds its larger offset over the swing
+  if(!FIK.held[i]&&can&&!ss&&L.c<FLOCK.on&&(FIK.v[i]<FLOCK.vSlow||startRamp())){
    // pin where the foot is shown right now (FK blended with a fading old anchor), so re-planting never pops
    const lw=A?FIK.lockW[i]:0;FIK.anc[i]=A=A?[lp(L.cp[0],A[0],lw),L.cp[1],lp(L.cp[2],A[2],lw)]:[L.cp[0],L.cp[1],L.cp[2]];FIK.held[i]=1}
-  const tgt=FIK.held[i]?1:0;FIK.lockW[i]+=(tgt-FIK.lockW[i])*(dt?Math.min(1,dt*(tgt?FLOCK.up:FLOCK.down)):1);
-  if(FIK.lockW[i]<.01){FIK.lockW[i]=0;if(!FIK.held[i])FIK.anc[i]=null}
+  const tgt=FIK.held[i]?1:0;let dw=(tgt-FIK.lockW[i])*(dt?Math.min(1,dt*(tgt?FLOCK.up:FLOCK.down)):1);
+  // a ramp-held foot can be far behind its clip position: unwind its offset by at most SSTART.unwind m per frame
+  if(FIK.rd[i]&&dw<0&&A){const D=Math.hypot(A[0]-L.cp[0],A[2]-L.cp[2]);if(D>1e-3)dw=Math.max(dw,-SSTART.unwind/D)}
+  FIK.lockW[i]+=dw;
+  if(FIK.lockW[i]<.01){FIK.lockW[i]=0;FIK.rd[i]=0;if(!FIK.held[i])FIK.anc[i]=null}
   // pin offset (world xz) of the contact point; the ankle target is shifted by it (the sole keeps its orientation, so the
   // contact point lands on the anchor)
-  if(FIK.anc[i]&&FIK.lockW[i]>0){const D=FIK.dl[i]=[A[0]-L.cp[0],A[2]-L.cp[2]],q=fikToModel(M,[D[0],0,D[1]]);L.lk=[q[0],q[2],FIK.lockW[i]]}
+  // (during a plant hand-over the plant offsets already carry this pin, measured from the raw FK position)
+  if(FIK.anc[i]&&FIK.lockW[i]>0){const D=FIK.dl[i]=[A[0]-L.cp[0],A[2]-L.cp[2]],q=fikToModel(M,[D[0],0,D[1]]);if(!ho)L.lk=[q[0],q[2],FIK.lockW[i],cl(hAt(A[0],A[2])-hAt(L.cp[0],L.cp[2]),-.2,.2)]}
   if(PLANT.w>0){const o=PLANT.off[i],pw=PLANT.w;if(Math.abs(o[0])+Math.abs(o[1])+o[2]>1e-5){const q=fikToModel(M,[o[0],0,o[1]]);L.pl=[q[0]*pw,q[2]*pw,o[2]*pw]}L.fy=PLANT.yaw[i]*pw}});
  // pelvis offset: drop to the lower foot (never lift much: the body centre already stands on the ground)
  const want=cl(Math.min(legs[0].d,legs[1].d),-.4,.06)*w;FIK.off+=(want-FIK.off)*(dt?Math.min(1,dt*16):1);
  SK.root=vadd(SK.root,[0,FIK.off,0]);skUpdate();
  for(const L of legs){const U=H[L.S+'UpperLeg'],Lo=H[L.S+'LowerLeg'],f=L.f;
   const T=[SK.GP[f][0],L.a[1]+L.d*w+(L.clr||0),SK.GP[f][2]];
-  if(L.lk){T[0]+=L.lk[0]*L.lk[2];T[2]+=L.lk[1]*L.lk[2]}
+  // (a pinned foot stands on the ground under its pin, not under where the clip would put it: matters on slopes)
+  if(L.lk){T[0]+=L.lk[0]*L.lk[2];T[2]+=L.lk[1]*L.lk[2];if(FIK.pinH)T[1]+=L.lk[3]*L.lk[2]*w}
   if(L.pl){T[0]+=L.pl[0];T[1]+=L.pl[2];T[2]+=L.pl[1]}
   let Gf0=SK.GR[f].slice();if(L.fy)Gf0=r3m(axisAng([0,1,0],L.fy*PLANT.ysg),Gf0);
   if(Math.abs(T[1]-SK.GP[f][1])+Math.abs(T[0]-SK.GP[f][0])+Math.abs(T[2]-SK.GP[f][2])>1e-4){const hip=SK.GP[U],kn=SK.GP[Lo],mid=vmul(vadd(hip,T),.5);
-   limbIK(U,Lo,T,vadd([0,0,.3],vmul(vsub(kn,mid),4)),1);skUpdate()}
+   limbIK(U,Lo,T,fikPole(kn,mid,L.S==='left'?0:1),1);skUpdate()}
   // sole: keep the pre-IK foot orientation (applyPose keeps it level), then tilt it with the ground under it
   const n=fikToModel(M,fikNormal(L.wp[0],L.wp[2])),plant=w*(1-sst(.03,.14,L.lift));
   let tn=vnorm(vadd([0,1,0],vmul(vsub(n,[0,1,0]),plant)));const ang=Math.acos(cl(tn[1],-1,1));
@@ -3298,7 +3349,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

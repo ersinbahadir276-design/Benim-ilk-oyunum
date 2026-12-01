@@ -23,7 +23,22 @@ function animInit(){CLIP.init=true;if(typeof ANIMS==='undefined'||!HB)return;
  CLIP.acc=new Float32Array(CLIP.idx.length*4);CLIP.ready=true}
 const clipHas=k=>{if(!CLIP.init)animInit();return!!(CLIP.ready&&CLIP.clips[k])};
 // gait weights + phase from the hero's real ground speed (called once per frame from poseTarget)
-function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;const s=moving?P.spd:0,W={};
+// Starting / stopping (SSTART): the hero's velocity reaches ~0.7 m/s in the first frame, so blend weights read straight off
+// the speed put half the walk clip over the idle / guard stance in one frame (feet and hips jumped 25-35 cm), and the gait
+// phase was wherever the last walk left it. The clip blend now follows a smoothed speed CGAIT.vs (time constant SSTART.tau,
+// first-order, both ways), and a walk that starts from rest begins at the walk loop's passing pose nearest the old phase
+// (CLIP.pass: feet closest together front-to-back, one foot on the ground): the pose a step out of a standstill starts from.
+// The phase rate still uses the true speed, so planted feet keep matching the ground. SSTART.on=0 = the old instant blend.
+const SSTART={on:1,tau:.13,rest:.03,drift:1.8,vStop:.5,unwind:.08};
+// during the start / stop ramp (walk share between 2 and 98 %) foot i is a swing foot if the walk loop has it off the
+// ground at the current phase; the stride lock (32-footik.js) then lets it go instead of pinning it while the body moves
+// away (with little walk weight the clip lifts it only a few cm, so it stayed pinned until it tore loose at 34 cm).
+const startRamp=()=>!!(SSTART.on&&CLIP.wsw&&!P.crouch&&CGAIT.started&&(CGAIT.mv||0)<=.98);
+function startSwing(i){if(!startRamp())return false;
+ const f=CLIP.wsw[Math.floor(CGAIT.ph*CLIP.wsw.length)%CLIP.wsw.length];return!!f[i]}
+function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;const s0=moving?P.spd:0,W={};
+ if(CGAIT.vs===undefined)CGAIT.vs=s0;CGAIT.vs=SSTART.on&&dt>0?CGAIT.vs+(s0-CGAIT.vs)*Math.min(1,dt/SSTART.tau):s0;
+ const s=CGAIT.vs;
  // one-shot action clips, played by normalised time (u 0..1) so they always fit the game state's own duration
  if(ACTION_CLIP(W)){CGAIT.it+=dt;gaitBlend(W,dt);return}
  if(P.crouch){const k=sst(.08,.7,s);W.cidle=1-k;W.cwalk=k}
@@ -38,10 +53,17 @@ function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;co
  // The result is a speed-dependent duty factor: at a slow jog the feet stay down longer, as in a real run.
  // CLIP.match=0 restores the old cadence everywhere.
  if(!CLIP.sweep&&SK&&SK.GP)clipStrides();
- let rate=0,wm=0,gb=0,lo=0,hi=0;for(const k in W){const c=CLIP.clips[k];if(!c||!GAIT_REF[k])continue;rate+=W[k]*cl(s/GAIT_REF[k],.45,1.6)/c.dur;
+ const mv0=CGAIT.mv||0,mv=1-(W.idle||0)-(W.sidle||0)-(W.cidle||0);CGAIT.mv=mv;
+ if(SSTART.on&&mv0<SSTART.rest&&(mv>=SSTART.rest||s0>.3)&&!CGAIT.started&&CLIP.pass&&CLIP.pass.length&&!P.crouch){let b=CLIP.pass[0],bd=9;
+  for(const q of CLIP.pass){const d=((q-CGAIT.ph)%1+1)%1;if(d<bd){bd=d;b=q}}CGAIT.ph=b;CGAIT.started=1}
+ if(mv<SSTART.rest&&s0<.3)CGAIT.started=0;
+ let rate=0,wm=0,gb=0,lo=0,hi=0;for(const k in W){const c=CLIP.clips[k];if(!c||!GAIT_REF[k])continue;rate+=W[k]*cl(s0/GAIT_REF[k],.45,1.6)/c.dur;
   wm+=W[k];lo+=W[k]*.3/c.dur;hi+=W[k]*1.8/c.dur;const g=CLIP.sweep&&CLIP.sweep[k];if(g)gb+=W[k]*g[Math.floor(CGAIT.ph*g.length)%g.length]}
- CLIP.planted=0;if(CLIP.match&&wm>.05&&gb>.3*wm){rate=cl(s/gb,lo/wm,hi/wm);CLIP.planted=1}
- const sd=strafeGait(dt,s);CGAIT.ph=((CGAIT.ph+rate*dt*sd)%1+1)%1;CGAIT.it+=dt;gaitBlend(W,dt)}
+ CLIP.planted=0;if(CLIP.match&&wm>.05&&gb>.3*wm){rate=cl(s0/gb,lo/wm,hi/wm);CLIP.planted=1}
+ // stopping: the cadence clamp (lo) kept the loop cycling at 0.3x while the body had already stopped, so the feet
+ // walked on the spot under the plant lock; slowing down below SSTART.vStop, the phase now winds down with the speed
+ if(SSTART.on&&s0<s)rate*=sst(SSTART.vStop*.25,SSTART.vStop,s0);
+ const sd=strafeGait(dt,s0);CGAIT.ph=((CGAIT.ph+rate*dt*sd)%1+1)%1;CGAIT.it+=dt;gaitBlend(W,dt)}
 // Foot sweep of each locomotion loop on Kael's skeleton: pose every half frame (clip only, flat ground), take the lower
 // foot's contact point (ankle or toe, whichever is nearer its rest height) and, while it is on the ground and moving back,
 // store how many metres it travels per unit of gait phase (CLIP.sweep[k], lightly smoothed; 0 = no planted foot here).
@@ -51,7 +73,11 @@ function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;co
 function clipStrides(){if(!CLIP.ready||!PLD)return;const H=HB,sv={w:CGAIT.w,u:CGAIT.u,ph:CGAIT.ph},R0=SK.R.map(m=>m.slice()),root=SK.root.slice();CLIP.sweep={};CLIP.stride={};
  for(const k in GAIT_REF){const c=CLIP.clips[k];if(!c)continue;const N=c.n*2,fr=[];CGAIT.w={[k]:1};CGAIT.u={};
   for(let i=0;i<=N;i++){CGAIT.ph=(i/N)%1;applyPose(Object.assign({},POSE0,{clipW:1}));
-   fr.push(['left','right'].map(S=>{const a=SK.GP[H[S+'Foot']],t=SK.GP[H[S+'Toes']],ca=a[1]-SK.rest[H[S+'Foot']][1],ct=t[1]-SK.rest[H[S+'Toes']][1];return{c:Math.min(ca,ct),ti:ct<ca,z:ca<ct?a[2]:t[2]}}))}
+   fr.push(['left','right'].map(S=>{const a=SK.GP[H[S+'Foot']],t=SK.GP[H[S+'Toes']],ca=a[1]-SK.rest[H[S+'Foot']][1],ct=t[1]-SK.rest[H[S+'Toes']][1];return{c:Math.min(ca,ct),ti:ct<ca,z:ca<ct?a[2]:t[2],az:a[2]}}))}
+  // walk: passing poses (ankles closest front-to-back while one foot is down) = where a step out of a standstill starts
+  if(k==='walk'){const sep=fr.slice(0,N).map(f=>Math.abs(f[0].az-f[1].az)+(Math.min(f[0].c,f[1].c)>.02?1:0));CLIP.pass=[];
+   for(let i=0;i<N;i++){const p=sep[(i+N-1)%N],q=sep[(i+1)%N];if(sep[i]<=p&&sep[i]<q&&sep[i]<.12)CLIP.pass.push(i/N)}
+   CLIP.wsw=fr.slice(0,N).map(f=>[f[0].c>.02?1:0,f[1].c>.02?1:0])}
   const g=new Float32Array(N);let back=0,fwd=0;
   for(let i=0;i<N;i++){const p=fr[i][0].c<fr[i][1].c?0:1,a=fr[i][p],b=fr[i+1][p];if(a.c<.02&&b.c<.02&&a.ti===b.ti){const dz=a.z-b.z;if(dz>0){back+=dz;g[i]=dz*N}else fwd-=dz}}
   // a loop whose ground contact is mostly forward slip (double support, e.g. the crouch walk) is not trustworthy
@@ -160,7 +186,7 @@ function cbtUpdate(dt){if(P.cbt===undefined)P.cbt=0;if(!CBT.on){P.cbt=0;return}i
  const want=!P.crouch&&(P.lock||GT.clock-(P.cbtAt===undefined?-1e9:P.cbtAt)<CBT.hold||cbtFoe())?1:0;
  P.cbt+=(want-P.cbt)*Math.min(1,dt*(want||P.crouch?CBT.up:CBT.dn));if(P.cbt<1e-3&&!want)P.cbt=0}
 // guard share of the arm pose in the move state (1 at rest, fading out with speed)
-const cbtArmW=()=>P.st==='move'&&!P.crouch?P.cbt*(1-sst(CBT.v0,CBT.v1,P.spd-(P.sf?P.sf.w:0)*1.2)):0;
+const cbtArmW=()=>P.st==='move'&&!P.crouch?P.cbt*(1-sst(CBT.v0,CBT.v1,(SSTART.on&&CGAIT.vs!==undefined?CGAIT.vs:P.spd)-(P.sf?P.sf.w:0)*1.2)):0;
 function cbtArm(q){const g=cbtArmW();if(g<.005)return;for(const k in CBT_GUARD)q[k]=lp(q[k]||0,CBT_GUARD[k],g)}
 // ===================== lock-on strafe: guarded circling, side-steps and back-steps =====================
 // With a target locked (and not sprinting / crouching), Kael keeps facing the target and moves in the stick's direction:
@@ -182,7 +208,8 @@ function strafeGait(dt,s){const S=P.sf||(P.sf={w:0,a:0,back:0,ly:0}),on=strafing
   if(!S.back&&ab>PI/2+STRAFE.flip)S.back=1;else if(S.back&&ab<PI/2-STRAFE.flip)S.back=0;
   want=cl(S.back?angd(a+PI,0):a,-STRAFE.lim,STRAFE.lim)}
  else if(!on||s<.05)S.back=0;
- S.ly+=cl((want*S.w-S.ly)*Math.min(1,dt*STRAFE.rate),-STRAFE.vmax*dt,STRAFE.vmax*dt);// eased, at most vmax rad/sif(Math.abs(S.ly)<1e-4&&!want)S.ly=0;
+ S.ly+=cl((want*S.w-S.ly)*Math.min(1,dt*STRAFE.rate),-STRAFE.vmax*dt,STRAFE.vmax*dt);// eased, at most vmax rad/s
+ if(Math.abs(S.ly)<1e-4&&!want)S.ly=0;
  return S.back&&on?-1:1}
 // applyPose hook (after the clip layer): lower-body yaw h (model space, about +Y) with the torso counter-turned
 function strafeTwist(h){const R=SK.R,H=HB,hp=STRAFE.hip*h,Rh=R[H.hips];R[H.hips]=r3m(rY(hp),Rh);

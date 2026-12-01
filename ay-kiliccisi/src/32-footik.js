@@ -2,7 +2,7 @@
 // Runs after applyPose + playerMatrix. Each ankle is moved by the terrain height under it (relative to the body
 // centre), the pelvis drops to the lower foot so the downhill leg can reach, a two-bone leg IK bends the knee
 // towards the front, and planted soles tilt to follow the slope. Off in the air, lying, rolling, swimming.
-const FIK={on:1,w:0,off:0,dbg:null,lock:1,lockW:[0,0],anc:[null,null],held:[0,0],pw:[null,null],v:[0,0],clr:[0,0],cpi:[0,0],dl:[[0,0],[0,0]]};
+const FIK={on:1,pinH:1,w:0,off:0,dbg:null,lock:1,rh:[0,0],rd:[0,0],lockW:[0,0],anc:[null,null],held:[0,0],pw:[null,null],v:[0,0],clr:[0,0],cpi:[0,0],dl:[[0,0],[0,0]]};
 // stride foot locking: while walking/running, a foot that touches down is pinned to its world spot until the
 // animation lifts it again (or the leg would have to stretch too far), so the sole does not skate over the ground.
 // A foot that reaches the ground while still sweeping forward fast is finishing its swing: it gets a little clearance
@@ -34,16 +34,30 @@ function fikTarget(){const st=P.st;if(!FIK.on)return 0;
 // model-space direction from a world-space one (M is a rigid transform: inverse rotation = transpose)
 const fikToModel=(M,v)=>[M[0]*v[0]+M[1]*v[1]+M[2]*v[2],M[4]*v[0]+M[5]*v[1]+M[6]*v[2],M[8]*v[0]+M[9]*v[1]+M[10]*v[2]];
 function fikNormal(x,z){const e=.18,hx=(hAt(x+e,z)-hAt(x-e,z))/(2*e),hz=(hAt(x,z+e)-hAt(x,z-e))/(2*e);return vnorm([-hx,1,-hz])}
+// knee pole: forward, plus 4x the FK knee's offset from the hip-target midline. A foot pinned during the start ramp
+// (FIK.rh / rd) stays behind while the clip already swings its leg forward; that FK knee swings out sideways (17 cm), and
+// the knee snapped back when the pin let go. For such a foot the sideways part is damped by its lock weight.
+function fikPole(kn,mid,i){const p=vadd([0,0,.3],vmul(vsub(kn,mid),4)),r=(FIK.rh[i]||FIK.rd[i])?FIK.lockW[i]:0;if(r<=0)return p;
+ return[p[0]*(1-.8*r),p[1],lp(p[2],Math.max(p[2],.3),r)]}
 function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
  FIK.w+=(fikTarget()-FIK.w)*(dt?k:1);
- if(FIK.w<.01){FIK.w=Math.max(0,FIK.w);FIK.off*=1-k;FIK.dbg=null;FIK.lockW=[0,0];FIK.anc=[null,null];FIK.held=[0,0];FIK.pw=[null,null];FIK.clr=[0,0];FIK.cpi=[0,0];return}
+ if(FIK.w<.01){FIK.w=Math.max(0,FIK.w);FIK.off*=1-k;FIK.dbg=null;FIK.lockW=[0,0];FIK.anc=[null,null];FIK.held=[0,0];FIK.rh=[0,0];FIK.rd=[0,0];FIK.pw=[null,null];FIK.clr=[0,0];FIK.cpi=[0,0];return}
  const w=FIK.w,legs=[];
  for(const S of['left','right']){const f=H[S+'Foot'],a=SK.GP[f],wp=mpt(M,a),g=hAt(wp[0],wp[2]);
   // swing height = how far the animation lifted this ankle above its rest height (no tilt mid-swing)
   const lift=Math.max(0,a[1]-B[f].r[1]),t=H[S+'Toes'],ct=SK.GP[t][1]-B[t].r[1],ti=ct<a[1]-B[f].r[1]?1:0,wt=mpt(M,SK.GP[t]);
   legs.push({S,f,a:a.slice(),wp,wt,ti,cp:ti?wt:wp,c:Math.max(0,Math.min(lift,ct)),d:cl(g-P.y,-.45,.45),lift})}
- const pst=w>.5?plantState(legs):null;PLANT.w+=((pst?1:0)-PLANT.w)*(dt?Math.min(1,dt*12):1);if(PLANT.w<.01)PLANT.w=0;
- if(pst){const o=rigLockOffsets(PLANT.e,[legs[0].wp,legs[1].wp],pst,P.x,P.z,P.yaw,1);PLANT.off=o;
+ const pst=w>.5?plantState(legs):null;
+ // stride lock -> plant lock hand-over (coming to a stop, raising the guard while walking): the plant lock anchors and
+ // measures each foot where it is drawn (FK + the stride-lock offset still applied) and takes over at full weight, so
+ // the feet don't slide from their stride anchors back to the raw clip positions while the stride lock fades.
+ // (SSTART.on=0: the old hand-over, anchored at the raw clip positions with the plant weight easing in.)
+ const ho=SSTART.on&&pst&&(FIK.lockW[0]>0||FIK.lockW[1]>0||PLANT.ho);PLANT.ho=ho&&(FIK.lockW[0]>0||FIK.lockW[1]>0)?1:0;
+ PLANT.w=ho?1:PLANT.w+((pst?1:0)-PLANT.w)*(dt?Math.min(1,dt*12):1);if(PLANT.w<.01)PLANT.w=0;
+ if(pst){const dw=i=>{const L=legs[i],D=FIK.dl[i],k=FIK.anc[i]?FIK.lockW[i]:0;return ho&&k>0?[L.wp[0]+D[0]*k,L.wp[1],L.wp[2]+D[1]*k]:L.wp};
+  const o=rigLockOffsets(PLANT.e,[dw(0),dw(1)],pst,P.x,P.z,P.yaw,1);
+  if(ho)for(let i=0;i<2;i++){const D=FIK.dl[i],k=FIK.anc[i]?FIK.lockW[i]:0;if(k>0){o[i]=o[i].slice();o[i][0]+=D[0]*k;o[i][1]+=D[1]*k}}
+  PLANT.off=o;
   const L=PLANT.e._fl;PLANT.yaw=[0,1].map(i=>{const l=L[i];if(l.on)return cl(angd(l.y,P.yaw),-PLANT.maxYawFoot,PLANT.maxYawFoot);
    if(l.r>0){const k=l.r*l.r*(3-2*l.r);return cl(angd(l.y,P.yaw),-PLANT.maxYawFoot,PLANT.maxYawFoot)*k}return 0});
   PLANT.last=RLOCK.last}
@@ -53,27 +67,37 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
   // heel <-> toe hand-over while anchored: the new point is anchored where it is shown now (FK + current pin offset)
   if(A&&FIK.cpi[i]!==L.ti){const D=FIK.dl[i];A=FIK.anc[i]=[L.cp[0]+D[0],L.cp[1],L.cp[2]+D[1]]}FIK.cpi[i]=L.ti;
   const pp=pw&&(L.ti?pw.t:pw.a);FIK.v[i]=pp&&dt?Math.hypot(L.cp[0]-pp[0],L.cp[2]-pp[2])/dt:0;FIK.pw[i]={a:L.wp,t:L.wt};
-  const sweep=can&&!FIK.held[i]?sst(FLOCK.vSlow,FLOCK.vFast,FIK.v[i])*(1-sst(.03,.08,L.c)):0;FIK.clr[i]=Math.max(sweep,FIK.clr[i]*(1-(dt?Math.min(1,dt*20):1)));L.clr=FIK.clr[i]*FLOCK.lift*(1+cl((FIK.v[i]-FLOCK.vFast)/8,0,1.5));
-  if(A&&(!can||L.c>FLOCK.off||Math.hypot(L.cp[0]-A[0],L.cp[2]-A[2])>FLOCK.drift))FIK.held[i]=0;
-  if(!FIK.held[i]&&can&&L.c<FLOCK.on&&FIK.v[i]<FLOCK.vSlow){
+  // (a start-ramp swing foot, see startSwing in 32-anim.js, also gets the clearance: the clip lifts it only by its blend share)
+  const ss=startSwing(i),sweep=can&&!FIK.held[i]?Math.max(ss?1:0,sst(FLOCK.vSlow,FLOCK.vFast,FIK.v[i]))*(1-sst(.03,.08,L.c)):0;FIK.clr[i]=Math.max(sweep,FIK.clr[i]*(1-(dt?Math.min(1,dt*20):1)));L.clr=FIK.clr[i]*FLOCK.lift*(1+cl((FIK.v[i]-FLOCK.vFast)/8,0,1.5));
+  // (in the start ramp the stance foot falls behind the clip's own foot while the walk share is small: it may drift
+  // further, and keeps that allowance (FIK.rh) until it lifts, so it is not torn loose on the ground when the ramp ends)
+  const sr=startRamp();if(sr&&FIK.held[i])FIK.rh[i]=1;
+  if(A&&(!can||ss||L.c>FLOCK.off||Math.hypot(L.cp[0]-A[0],L.cp[2]-A[2])>FLOCK.drift*(sr||FIK.rh[i]?SSTART.drift:1)))FIK.held[i]=0;
+  if(!FIK.held[i]){if(FIK.rh[i])FIK.rd[i]=1;FIK.rh[i]=0}// rd: a ramp-held foot unwinds its larger offset over the swing
+  if(!FIK.held[i]&&can&&!ss&&L.c<FLOCK.on&&(FIK.v[i]<FLOCK.vSlow||startRamp())){
    // pin where the foot is shown right now (FK blended with a fading old anchor), so re-planting never pops
    const lw=A?FIK.lockW[i]:0;FIK.anc[i]=A=A?[lp(L.cp[0],A[0],lw),L.cp[1],lp(L.cp[2],A[2],lw)]:[L.cp[0],L.cp[1],L.cp[2]];FIK.held[i]=1}
-  const tgt=FIK.held[i]?1:0;FIK.lockW[i]+=(tgt-FIK.lockW[i])*(dt?Math.min(1,dt*(tgt?FLOCK.up:FLOCK.down)):1);
-  if(FIK.lockW[i]<.01){FIK.lockW[i]=0;if(!FIK.held[i])FIK.anc[i]=null}
+  const tgt=FIK.held[i]?1:0;let dw=(tgt-FIK.lockW[i])*(dt?Math.min(1,dt*(tgt?FLOCK.up:FLOCK.down)):1);
+  // a ramp-held foot can be far behind its clip position: unwind its offset by at most SSTART.unwind m per frame
+  if(FIK.rd[i]&&dw<0&&A){const D=Math.hypot(A[0]-L.cp[0],A[2]-L.cp[2]);if(D>1e-3)dw=Math.max(dw,-SSTART.unwind/D)}
+  FIK.lockW[i]+=dw;
+  if(FIK.lockW[i]<.01){FIK.lockW[i]=0;FIK.rd[i]=0;if(!FIK.held[i])FIK.anc[i]=null}
   // pin offset (world xz) of the contact point; the ankle target is shifted by it (the sole keeps its orientation, so the
   // contact point lands on the anchor)
-  if(FIK.anc[i]&&FIK.lockW[i]>0){const D=FIK.dl[i]=[A[0]-L.cp[0],A[2]-L.cp[2]],q=fikToModel(M,[D[0],0,D[1]]);L.lk=[q[0],q[2],FIK.lockW[i]]}
+  // (during a plant hand-over the plant offsets already carry this pin, measured from the raw FK position)
+  if(FIK.anc[i]&&FIK.lockW[i]>0){const D=FIK.dl[i]=[A[0]-L.cp[0],A[2]-L.cp[2]],q=fikToModel(M,[D[0],0,D[1]]);if(!ho)L.lk=[q[0],q[2],FIK.lockW[i],cl(hAt(A[0],A[2])-hAt(L.cp[0],L.cp[2]),-.2,.2)]}
   if(PLANT.w>0){const o=PLANT.off[i],pw=PLANT.w;if(Math.abs(o[0])+Math.abs(o[1])+o[2]>1e-5){const q=fikToModel(M,[o[0],0,o[1]]);L.pl=[q[0]*pw,q[2]*pw,o[2]*pw]}L.fy=PLANT.yaw[i]*pw}});
  // pelvis offset: drop to the lower foot (never lift much: the body centre already stands on the ground)
  const want=cl(Math.min(legs[0].d,legs[1].d),-.4,.06)*w;FIK.off+=(want-FIK.off)*(dt?Math.min(1,dt*16):1);
  SK.root=vadd(SK.root,[0,FIK.off,0]);skUpdate();
  for(const L of legs){const U=H[L.S+'UpperLeg'],Lo=H[L.S+'LowerLeg'],f=L.f;
   const T=[SK.GP[f][0],L.a[1]+L.d*w+(L.clr||0),SK.GP[f][2]];
-  if(L.lk){T[0]+=L.lk[0]*L.lk[2];T[2]+=L.lk[1]*L.lk[2]}
+  // (a pinned foot stands on the ground under its pin, not under where the clip would put it: matters on slopes)
+  if(L.lk){T[0]+=L.lk[0]*L.lk[2];T[2]+=L.lk[1]*L.lk[2];if(FIK.pinH)T[1]+=L.lk[3]*L.lk[2]*w}
   if(L.pl){T[0]+=L.pl[0];T[1]+=L.pl[2];T[2]+=L.pl[1]}
   let Gf0=SK.GR[f].slice();if(L.fy)Gf0=r3m(axisAng([0,1,0],L.fy*PLANT.ysg),Gf0);
   if(Math.abs(T[1]-SK.GP[f][1])+Math.abs(T[0]-SK.GP[f][0])+Math.abs(T[2]-SK.GP[f][2])>1e-4){const hip=SK.GP[U],kn=SK.GP[Lo],mid=vmul(vadd(hip,T),.5);
-   limbIK(U,Lo,T,vadd([0,0,.3],vmul(vsub(kn,mid),4)),1);skUpdate()}
+   limbIK(U,Lo,T,fikPole(kn,mid,L.S==='left'?0:1),1);skUpdate()}
   // sole: keep the pre-IK foot orientation (applyPose keeps it level), then tilt it with the ground under it
   const n=fikToModel(M,fikNormal(L.wp[0],L.wp[2])),plant=w*(1-sst(.03,.14,L.lift));
   let tn=vnorm(vadd([0,1,0],vmul(vsub(n,[0,1,0]),plant)));const ang=Math.acos(cl(tn[1],-1,1));
