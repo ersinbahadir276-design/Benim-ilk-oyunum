@@ -197,7 +197,10 @@ const RFIK={on:1,dist:45,maxTilt:.35,last:null};
 // (turning on the spot, a sideways step) it is released into a quick re-step: the offset decays over relT seconds with
 // a small lift; only one foot re-steps at a time unless the drift passes `hard`. Teleports / gaps drop the locks.
 const RLOCK={on:1,maxD:.2,maxYaw:.5,relT:.22,lift:.08,reach:.985,maxDrop:.14,last:null};
-function rigLockOffsets(e,F,st,x,z,yaw,sc){const t=GT.time,gap=Math.max(0,t-(e._flt??t)),dt=Math.min(.1,gap);
+// e._step (optional, the hero's plant lock passes PLANT.step): re-step shape. The foot keeps its spot while it lifts, moves
+// across only between r = _step.b and _step.a (where the lift is already >= 45 % of _step.lift) and sets down in place, instead of
+// the default smoothstep that moved it 8 % of the way while still within 3 cm of the ground (read as sliding).
+function rigLockOffsets(e,F,st,x,z,yaw,sc){const S=e._step,relT=S?S.relT:RLOCK.relT,lift=S?S.lift:RLOCK.lift,t=GT.time,gap=Math.max(0,t-(e._flt??t)),dt=Math.min(.1,gap);
  let L=e._fl;if(!L||gap>.3||Math.hypot(x-e._flx,z-e._flz)>1.2*sc)L=e._fl=[{on:0,p:[0,0],r:0,o:[0,0],y:0},{on:0,p:[0,0],r:0,o:[0,0],y:0}];
  const mv=dt>0&&Math.hypot(x-e._flx,z-e._flz)/dt>.3*sc,mY=RLOCK.maxYaw*(mv?2:1);// walking: the stance ends by itself, allow more twist
  e._flt=t;e._flx=x;e._flz=z;const out=[],dev=[0,0];
@@ -206,11 +209,11 @@ function rigLockOffsets(e,F,st,x,z,yaw,sc){const t=GT.time,gap=Math.max(0,t-(e._
  for(let i=0;i<2;i++){const l=L[i],other=L[1-i];
   if(l.on&&(!st[i]||dev[i]>1.7||dev[i]>1&&!(other.r>0)&&!(other.on&&dev[1-i]>dev[i]))){// release (re-step one foot at a time)
    l.on=0;if(st[i]||e.soft){l.o=[l.p[0]-F[i][0],l.p[1]-F[i][2]];l.r=1}}
-  l.far=0;if(l.r>0)l.r=Math.max(0,l.r-dt/RLOCK.relT);
+  l.far=0;if(l.r>0)l.r=Math.max(0,l.r-dt/relT);
   if(!l.on&&st[i]&&!(l.r>0)){l.on=1;l.p=[F[i][0],F[i][2]];l.y=yaw;l.o=[0,0]}
   if(!st[i]&&!e.soft){l.r=0;l.o=[0,0]}
   if(l.on)out.push([l.p[0]-F[i][0],l.p[1]-F[i][2],0]);
-  else if(l.r>0){const k=l.r*l.r*(3-2*l.r);out.push([l.o[0]*k,l.o[1]*k,Math.sin(PI*l.r)*RLOCK.lift*sc])}
+  else if(l.r>0){const k=S?sst(S.a,S.b,l.r):l.r*l.r*(3-2*l.r);out.push([l.o[0]*k,l.o[1]*k,Math.sin(PI*l.r)*lift*sc])}
   else out.push([0,0,0])}
  RLOCK.last={dev,on:[L[0].on,L[1].on],r:[L[0].r,L[1].r],off:out};return out}
 function rigFootIK(def,rot,x,y,z,yaw,sc,gy,extra,e){if(!RFIK.on)return 0;

@@ -15,7 +15,13 @@ const FLOCK={on:.03,off:.075,drift:.34,up:30,down:14,vSlow:1.2,vFast:3.5,lift:.0
 // side-stepping, charging) pin each foot that the pose marks as planted at its world spot, like the NPC rigs (RLOCK).
 // When a pinned foot drifts too far from where the pose wants it (or the body has turned too far over it), it re-steps:
 // the offset eases out with a small lift, one foot at a time. A pinned foot also keeps its world yaw until it re-steps.
-const PLANT={on:1,ysg:1,maxYawFoot:.7,w:0,e:{soft:1},last:null,off:[[0,0,0],[0,0,0]],yaw:[0,0]};
+// Run 25: the plant lock pins the foot's contact point (heel/ankle or toe, the same point the stride lock uses), not the
+// ankle. Coming to a stop the clip foot rolls from the toe onto the sole; with the ankle pinned the toe swept 7-18 cm over
+// the ground while 'planted'. A heel <-> toe switch moves the anchor by the same amount, so the drawn foot never jumps.
+// PLANT.cp=0 = the old ankle pin.
+// PLANT.step: the hero's re-step shape (see rigLockOffsets in 45-rig.js): lift first, cross while lifted, set down.
+// step.on=0 = the NPC re-step (smoothstep across the whole step, 8 cm lift, 0.22 s).
+const PLANT={on:1,cp:1,step:{on:1,a:.15,b:.85,lift:.09,relT:.28},ysg:1,maxYawFoot:.7,w:0,e:{soft:1},last:null,off:[[0,0,0],[0,0,0]],yaw:[0,0],ti:[-1,-1]};
 function plantState(legs){if(!PLANT.on||P.air||P.td||P.pinBy)return null;const st=P.st;
  if(st==='move'){if(P.crouch){if(P.spd<.25)return[1,1];
    // clip-driven crouch walk (motion clip layer): a foot is planted while its contact point (heel or toe) is on the ground
@@ -54,14 +60,26 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
  // (SSTART.on=0: the old hand-over, anchored at the raw clip positions with the plant weight easing in.)
  const ho=SSTART.on&&pst&&(FIK.lockW[0]>0||FIK.lockW[1]>0||PLANT.ho);PLANT.ho=ho&&(FIK.lockW[0]>0||FIK.lockW[1]>0)?1:0;
  PLANT.w=ho?1:PLANT.w+((pst?1:0)-PLANT.w)*(dt?Math.min(1,dt*12):1);if(PLANT.w<.01)PLANT.w=0;
- if(pst){const dw=i=>{const L=legs[i],D=FIK.dl[i],k=FIK.anc[i]?FIK.lockW[i]:0;return ho&&k>0?[L.wp[0]+D[0]*k,L.wp[1],L.wp[2]+D[1]*k]:L.wp};
-  const o=rigLockOffsets(PLANT.e,[dw(0),dw(1)],pst,P.x,P.z,P.yaw,1);
-  if(ho)for(let i=0;i<2;i++){const D=FIK.dl[i],k=FIK.anc[i]?FIK.lockW[i]:0;if(k>0){o[i]=o[i].slice();o[i][0]+=D[0]*k;o[i][1]+=D[1]*k}}
+ if(pst){
+  // a toe contact of a foot that keeps its world yaw (PLANT.yaw, applied about the ankle below) is where that yaw puts
+  // it, not where the turning body's FK toe is; without this the ankle orbited the toe pin when turning on the spot
+  const fl0=PLANT.e._fl,fy=i=>{const l=fl0&&fl0[i];return l&&l.on?cl(angd(l.y,P.yaw),-PLANT.maxYawFoot,PLANT.maxYawFoot)*PLANT.ysg:0};
+  const tc=i=>{const L=legs[i],a=fy(i);if(!a)return L.wt;
+   const c=Math.cos(a),s=Math.sin(a),dx=L.wt[0]-L.wp[0],dz=L.wt[2]-L.wp[2];return[L.wp[0]+dx*c+dz*s,L.wt[1],L.wp[2]-dx*s+dz*c]};
+  const pc=i=>PLANT.cp&&legs[i].ti?tc(i):legs[i].wp;
+  // stride pin offset of foot i measured this frame, from the point the stride anchor belongs to (heel or toe: its
+  // switch is handled further down, so a switch on the hand-over frame would otherwise pop the foot by a foot length)
+  const hd=i=>{const L=legs[i],A=FIK.anc[i];if(!PLANT.cp||!A)return FIK.dl[i];const r=FIK.cpi[i]===L.ti?L.cp:(FIK.cpi[i]?L.wt:L.wp);return[A[0]-r[0],A[2]-r[2]]};
+  const HD=[hd(0),hd(1)],dw=i=>{const L=legs[i],D=HD[i],k=FIK.anc[i]?FIK.lockW[i]:0,c=pc(i);return ho&&k>0?[c[0]+D[0]*k,c[1],c[2]+D[1]*k]:c};
+  // heel <-> toe switch of a pinned foot: shift its anchor by the jump of the contact point, the ankle offset stays
+  const fl=PLANT.e._fl;for(let i=0;i<2;i++){const L=legs[i];if(PLANT.cp&&fl&&fl[i].on&&PLANT.ti[i]>=0&&PLANT.ti[i]!==L.ti){const a=L.ti?tc(i):L.wp,b=L.ti?L.wp:tc(i);fl[i].p[0]+=a[0]-b[0];fl[i].p[1]+=a[2]-b[2]}PLANT.ti[i]=L.ti}
+  PLANT.e._step=PLANT.step.on?PLANT.step:null;const o=rigLockOffsets(PLANT.e,[dw(0),dw(1)],pst,P.x,P.z,P.yaw,1);
+  if(ho)for(let i=0;i<2;i++){const D=HD[i],k=FIK.anc[i]?FIK.lockW[i]:0;if(k>0){o[i]=o[i].slice();o[i][0]+=D[0]*k;o[i][1]+=D[1]*k}}
   PLANT.off=o;
   const L=PLANT.e._fl;PLANT.yaw=[0,1].map(i=>{const l=L[i];if(l.on)return cl(angd(l.y,P.yaw),-PLANT.maxYawFoot,PLANT.maxYawFoot);
    if(l.r>0){const k=l.r*l.r*(3-2*l.r);return cl(angd(l.y,P.yaw),-PLANT.maxYawFoot,PLANT.maxYawFoot)*k}return 0});
   PLANT.last=RLOCK.last}
- else{PLANT.e={soft:1};if(!PLANT.w){PLANT.off=[[0,0,0],[0,0,0]];PLANT.yaw=[0,0]}}
+ else{PLANT.e={soft:1};PLANT.ti=[-1,-1];if(!PLANT.w){PLANT.off=[[0,0,0],[0,0,0]];PLANT.yaw=[0,0]}}
  const can=fikLockable()&&w>.5&&!pst;
  legs.forEach((L,i)=>{let A=FIK.anc[i];const pw=FIK.pw[i];
   // heel <-> toe hand-over while anchored: the new point is anchored where it is shown now (FK + current pin offset)
