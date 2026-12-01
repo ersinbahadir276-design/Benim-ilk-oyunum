@@ -27,9 +27,9 @@ const PLANT={on:1,cp:1,step:{on:1,a:.15,b:.85,lift:.09,relT:.28},ysg:1,maxYawFoo
 // legs) raises the back heel and the whole back foot: toe 6 cm, ankle 9.5 cm above the ground. The sole keeps its clip
 // orientation, so the back foot now stands on its toes with the heel up. A foot whose toe dips into a slope (sole tilt)
 // is raised by up to GSNAP.up. If the leg can't reach that far, the pelvis
-// drops just enough (at most GSNAP.pel). Smoothed per foot (rate GSNAP.k), off while moving or in the air.
+// drops just enough (at most GSNAP.pel; the block pose's straight back leg needs ~9 cm). Smoothed per foot (rate GSNAP.k), off while moving or in the air.
 // GSNAP.on=0 = the old clip height.
-const GSNAP={on:1,max:.14,up:.04,fo:8,k:12,pel:.05,reach:.995,g:[0,0],e:[0,0],pd:0};
+const GSNAP={on:1,vmax:.25,max:.2,up:.04,fo:40,k:12,pel:.1,reach:.995,g:[0,0],e:[0,0],pd:0};
 function plantState(legs){if(!PLANT.on||P.air||P.td||P.pinBy)return null;const st=P.st;
  if(st==='move'){if(P.crouch){if(P.spd<.25)return[1,1];
    // clip-driven crouch walk (motion clip layer): a foot is planted while its contact point (heel or toe) is on the ground
@@ -94,8 +94,12 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
  // the drop fades out and is never more than the clip's own contact gap, so a planted walking foot can't sink.
  const gsk=dt?Math.min(1,dt*GSNAP.k):1,still=pst&&(P.st!=='move'||P.spd<.3);
  legs.forEach((L,i)=>{let g=GSNAP.g[i];const pl=PLANT.w>0&&PLANT.off[i][2]>.002;
-  if(GSNAP.on&&still&&pst[i]&&!pl){const t=cl(g+GSNAP.e[i],-GSNAP.up,GSNAP.max)*w;g+=(t-g)*gsk}
+  // (adapts only while the plant lock holds the foot still: pinned, not re-stepping, contact point slow. Coming to a
+  // stop the clip feet are still travelling, and reading their gap pulled them onto the ground mid-step.)
+  const fl=PLANT.e._fl&&PLANT.e._fl[i],held=fl&&fl.on&&!(fl.r>0)&&FIK.v[i]<GSNAP.vmax;
+  if(GSNAP.on&&still&&pst[i]&&!pl&&held){const t=cl(g+GSNAP.e[i],-GSNAP.up,GSNAP.max)*w;g+=(t-g)*gsk}
   else if(!(GSNAP.on&&still&&pst[i]))g=Math.min(g*(1-(dt?Math.min(1,dt*GSNAP.fo):1)),L.c);
+  else g=Math.min(g,L.c);
   GSNAP.g[i]=Math.abs(g)<1e-4?0:g;L.gs=GSNAP.g[i]});
  const can=fikLockable()&&w>.5&&!pst;
  legs.forEach((L,i)=>{let A=FIK.anc[i];const pw=FIK.pw[i];

@@ -59,7 +59,7 @@ module.exports = async ({ page, G, log }) => {
     'fark rahat ' + cm(dd(iN, iO)) + ', çömelme ' + cm(dd(cN, cO)) + ' cm; temas rahat ' + iO.feet.map((f) => cm(f.gap)).join('/') + '→' + iN.feet.map((f) => cm(f.gap)).join('/') + ', çömelme ' + cO.feet.map((f) => cm(f.gap)).join('/') + '→' + cN.feet.map((f) => cm(f.gap)).join('/') + ' cm');
   // 3) block
   const [bN, bO] = await pair({ p: F, guard: 1, block: 1 });
-  log('blok (L1) tutarken ayaklar yerde (≤ 1 cm) ve eskisinden yüksekte değil', bN.st === 'block' && mxGap(bN) <= .01 && mnGap(bN) >= -.01, bN.st + ' ' + bN.feet.map((f) => cm(f.gap)).join('/') + ' cm (eski ' + bO.feet.map((f) => cm(f.gap)).join('/') + ')');
+  log('blok (L1) tutarken ayaklar yerde (≤ 1 cm) ve eskisinden yüksekte değil', bN.st === 'block' && bN.pd <= .1 + 1e-6 && mxGap(bN) <= .01 && mnGap(bN) >= -.01, bN.st + ' ' + bN.feet.map((f) => cm(f.gap)).join('/') + ' cm (eski ' + bO.feet.map((f) => cm(f.gap)).join('/') + '); kalça ' + cm(bO.hipY) + ' → ' + cm(bN.hipY) + ' cm (inişi ' + cm(bN.pd) + ', en çok 10)');
   // 4) slope, guard stance, 4 facings
   const sl = []; for (let k = 0; k < 4; k++) { const yaw = S[2] + k * Math.PI / 2; sl.push(await pair({ p: [S[0], S[1]], yaw, guard: 1 })); }
   log('eğimde (4 yön) savunma duruşunda ayaklar yerde (≤ 1,5 cm, gömülme ≥ −1,5 cm), NaN yok', sl.every(([n]) => mxGap(n) <= .015 && mnGap(n) >= -.015 && !n.nan),
