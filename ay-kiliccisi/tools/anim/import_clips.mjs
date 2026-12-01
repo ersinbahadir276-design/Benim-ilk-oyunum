@@ -19,7 +19,9 @@ const CLIPS = { idle: 'Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', sprin
   // sprint attack: horizontal two-step cut (blade peak ~0.40 s); played by the run attack (runatk)
   swR: 'Sword_Attack',
   // interactions: kneel and reach to the ground (chest, wolf feeding, altar rest) / standing reach forward (lever, door)
-  kneel: 'PickUp_Kneeling', inter: 'Interact' };
+  kneel: 'PickUp_Kneeling', inter: 'Interact',
+  // combat-ready idle (feet apart, knees bent, weight low, slow breathing sway): Kael's guard stance when foes are near
+  sidle: 'Sword_Idle' };
 // Universal Animation Library 2: one-handed sword combo (A: right-to-left cut, B: backhand return, C: overhead finisher).
 // Only the lower body + pelvis are used in game (the sword arm and the upper torso stay procedural, see src/32-anim.js).
 const CLIPS2 = { swA: 'Sword_Regular_A', swB: 'Sword_Regular_B', swC: 'Sword_Regular_C' };
@@ -107,7 +109,7 @@ for (const [key, name] of Object.entries(clips)) {
     for (const b of BONES) loc[b] = PAR[b] ? qmul(qinv(G[PAR[b]]), G[b]) : G[b];
     const hp = convP(pos(W[byName.pelvis])), fl = convP(pos(W[byName.foot_l])), fr = convP(pos(W[byName.foot_r]));
     frames.push({ loc, hip: hp.map((v) => v * SC), fl: fl.map((v) => v * SC), fr: fr.map((v) => v * SC), hr: convP(pos(W[byName.hand_r])).map((v) => v * SC), hl: convP(pos(W[byName.hand_l])).map((v) => v * SC) }); }
-  if (process.env.PROFZ && (key === 'kneel' || key === 'inter')) console.log('   hand L/R y,z (cm):', frames.filter((_, i) => i % 3 === 0).map((f) => [f.hl[1], f.hl[2] - f.hip[2], f.hr[1], f.hr[2] - f.hip[2]].map((v) => Math.round(v * 100)).join('/')).join(' '));
+  if (process.env.PROFZ && (key === 'kneel' || key === 'inter' || key === 'sidle')) console.log('   hand L/R y,z (cm):', frames.filter((_, i) => i % 3 === 0).map((f) => [f.hl[1], f.hl[2] - f.hip[2], f.hr[1], f.hr[2] - f.hip[2]].map((v) => Math.round(v * 100)).join('/')).join(' '));
   // PROFZ=1: sword-clip diagnostics (right-hand speed per frame -> impact time in src/32-anim.js SWORD; feet/hip layout and pelvis yaw)
   if (process.env.PROFZ && (key.startsWith('sw') || key === 'death' || key === 'kneel' || key === 'inter')) console.log('   hand_r speed m/s:', frames.map((f, i) => i ? Math.round(Math.hypot(...f.hr.map((v, j) => v - frames[i - 1].hr[j])) * FPS * 10) / 10 : 0).join(' '));
   // ground speed from the planted (lower) foot, relative to the pelvis (works for in-place and root-motion clips)

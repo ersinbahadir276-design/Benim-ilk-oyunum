@@ -9,10 +9,14 @@ const GAIT_REF={walk:1.4,jog:3.7,sprint:6.6,cwalk:1.3};
 // bones the clips drive: hips, spine, head and both legs, plus the free (left) arm. Right arm = sword arm: procedural,
 // except in the sword-combo clips (ARM_CLIPS), which also drive it so the cut comes from the hips through the arm.
 const CLIP_ARM={rightShoulder:1,rightUpperArm:1,rightLowerArm:1,rightHand:1},ARM_CLIPS={swA:1,swB:1,swC:1,swR:1,death:1,kneel:1};
+// lower-body-only clips: their spine, head and free arm are sampled from another loop instead (CLIP_UP[k] = that loop).
+// Sword_Idle is a one-handed, side-on stance whose upper torso twists the sword shoulder back; for the two-handed
+// greatsword guard only its legs and hip height are used; pelvis, torso and free arm keep Idle_Loop's square, breathing pose.
+const CLIP_UP={sidle:'idle'},CLIP_UPB={hips:1,spine:1,chest:1,upperChest:1,neck:1,head:1,leftShoulder:1,leftUpperArm:1,leftLowerArm:1,leftHand:1};
 function animInit(){CLIP.init=true;if(typeof ANIMS==='undefined'||!HB)return;
  const b64=s=>{const t=atob(s),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u.buffer};
  const hum=n=>n[0].toLowerCase()+n.slice(1);CLIP.idx=[];CLIP.slot=[];
- CLIP.arm=[];ANIMS.bones.forEach((n,k)=>{const h=hum(n);if(HB[h]===undefined)return;CLIP.idx.push(HB[h]);CLIP.slot.push(k);CLIP.arm.push(CLIP_ARM[h]?1:0)});
+ CLIP.arm=[];CLIP.up=[];ANIMS.bones.forEach((n,k)=>{const h=hum(n);if(HB[h]===undefined)return;CLIP.idx.push(HB[h]);CLIP.slot.push(k);CLIP.arm.push(CLIP_ARM[h]?1:0);CLIP.up.push(CLIP_UPB[h]?1:0)});
  CLIP.nb=ANIMS.bones.length;CLIP.clips={};
  for(const k in ANIMS.clips){const c=ANIMS.clips[k],q16=new Int16Array(b64(c.q)),hy=new Int16Array(b64(c.hy)),q=new Float32Array(q16.length);
   for(let i=0;i<q.length;i++)q[i]=q16[i]/32767;CLIP.clips[k]={n:c.n,dur:c.dur,q,hy}}
@@ -26,6 +30,8 @@ function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;co
  else{const K=[['idle',0],['walk',GAIT_REF.walk],['jog',GAIT_REF.jog],['sprint',GAIT_REF.sprint]];
   if(s<=.12)W.idle=1;else if(s>=K[3][1])W.sprint=1;
   else for(let i=0;i<3;i++)if(s<K[i+1][1]){const t=(s-K[i][1])/(K[i+1][1]-K[i][1]),u=i===0?sst(0,1,t):t;W[K[i][0]]=1-u;W[K[i+1][0]]=u;break}}
+ // combat-ready: the idle share of the blend becomes Sword_Idle (guard stance) by P.cbt (cbtUpdate, below)
+ if(W.idle&&P.cbt>.005&&CLIP.clips.sidle){W.sidle=W.idle*P.cbt;W.idle*=1-P.cbt}
  // moving clips: while a foot is on the ground the phase advances so that foot sweeps back exactly as fast as the body
  // moves (CLIP.sweep = metres the planted foot travels per unit phase, measured once on Kael's legs by clipStrides);
  // in the flight / swing parts the clip keeps its old cadence (natural cadence scaled by speed/reference, .45-1.6x).
@@ -107,13 +113,16 @@ const clipStateW=()=>(P.st==='move'&&!(P.crouch&&CRG.on))||rollClip()||runClip()
 // right-arm bones accumulate only from ARM_CLIPS; CLIP.armW = their share of the blend (procedural arm keeps the rest)
 function clipSample(){const acc=CLIP.acc,nb=CLIP.nb,idx=CLIP.idx,arm=CLIP.arm;acc.fill(0);let hy=0,tw=0,aw=0;
  for(const k in CGAIT.w){const w=CGAIT.w[k],c=CLIP.clips[k];if(!c||w<1e-3)continue;tw+=w;const ak=!!ARM_CLIPS[k];if(ak)aw+=w;
-  const one=CGAIT.u[k]!==undefined,u=one?CGAIT.u[k]*(c.n-1):(GAIT_REF[k]?CGAIT.ph:(CGAIT.it/c.dur)%1)*c.n,f0=Math.floor(u)%c.n,f1=one?Math.min(f0+1,c.n-1):(f0+1)%c.n,t=u-Math.floor(u);
+  const F=clipFrame(k,c),f0=F[0],f1=F[1],t=F[2],uk=CLIP_UP[k],uc=uk&&CLIP.clips[uk],G=uc?clipFrame(uk,uc):null;
   hy+=w*lp(c.hy[f0],c.hy[f1],t)/1000;
-  for(let j=0;j<idx.length;j++){if(arm[j]&&!ak)continue;const s=CLIP.slot[j],a=(f0*nb+s)*4,b=(f1*nb+s)*4,o=j*4,Q=c.q;
-   let x=lp(Q[a],Q[b],t),y=lp(Q[a+1],Q[b+1],t),z=lp(Q[a+2],Q[b+2],t),ww=lp(Q[a+3],Q[b+3],t);
+  for(let j=0;j<idx.length;j++){if(arm[j]&&!ak)continue;const up=G&&CLIP.up[j],s=CLIP.slot[j],a=((up?G[0]:f0)*nb+s)*4,b=((up?G[1]:f1)*nb+s)*4,o=j*4,Q=up?uc.q:c.q;
+   const tt=up?G[2]:t;let x=lp(Q[a],Q[b],tt),y=lp(Q[a+1],Q[b+1],tt),z=lp(Q[a+2],Q[b+2],tt),ww=lp(Q[a+3],Q[b+3],tt);
    if(acc[o]*x+acc[o+1]*y+acc[o+2]*z+acc[o+3]*ww<0){x=-x;y=-y;z=-z;ww=-ww}
    acc[o]+=w*x;acc[o+1]+=w*y;acc[o+2]+=w*z;acc[o+3]+=w*ww}}
  CLIP.armW=tw>0?aw/tw:0;return tw>0?hy/tw:0}
+// frame pair + blend of clip k now: one-shots by CGAIT.u, gait loops by the shared phase, other loops by the idle clock
+function clipFrame(k,c){const one=CGAIT.u[k]!==undefined,u=one?CGAIT.u[k]*(c.n-1):(GAIT_REF[k]?CGAIT.ph:(CGAIT.it/c.dur)%1)*c.n,f0=Math.floor(u)%c.n;
+ return[f0,one?Math.min(f0+1,c.n-1):(f0+1)%c.n,u-Math.floor(u)]}
 // row-major 3x3 <-> quaternion [x,y,z,w]
 function q2r3(x,y,z,w){const l=Math.hypot(x,y,z,w)||1;x/=l;y/=l;z/=l;w/=l;
  return[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]}
@@ -135,3 +144,21 @@ function applyClips(cw){if(!CLIP.init)animInit();if(!CLIP.ready||cw<.01)return n
 function clipGround(cw){cw*=1-(CGAIT.w.roll||0)-(CGAIT.w.death||0)-(CGAIT.w.swC&&CGAIT.u.swC*CLIP.clips.swC.dur<.58?CGAIT.w.swC:0);if(cw<.01)return;const H=HB,rest=SK.rest,GP=SK.GP;let d=1e9;
  for(const b of[H.leftFoot,H.rightFoot,H.leftToes,H.rightToes])d=Math.min(d,GP[b][1]-rest[b][1]);
  if(Math.abs(d)>1e-4){SK.root[1]-=d*cw;skUpdate()}}
+// ===================== combat-ready stance =====================
+// P.cbt (0..1, smoothed) says how ready for a fight Kael is: 1 while an awake foe (not idle / wandering / patrolling /
+// returning / asleep) is within CBT.r m, while a target is locked, and for CBT.hold s after any fight action (attack, guard,
+// dodge, hurt...). At rest it turns the relaxed Idle_Loop into Sword_Idle (UAL 1, CC0: feet apart, knees bent, weight low,
+// short breathing bob), and it raises the greatsword into a two-handed middle guard (CBT_GUARD, both hands on the hilt,
+// point forward at chest height). Walking keeps the guard up; it fades out from a jog (CBT.v0..v1 m/s). It rises in ~0.4 s,
+// sinks over ~2 s once calm, and drops quickly when crouching (sneaking keeps the relaxed, low crouch).
+// CBT.on=0 restores the old relaxed idle everywhere.
+const CBT={on:1,r:14,hold:4,up:5.5,dn:1.1,v0:1.6,v1:3.2},CBT_CALM={idle:1,wander:1,patrol:1,return:1,drift:1,dead:1,sleep:1},
+ CBT_ACT={attack:1,heavy:1,charge:1,runatk:1,jumpatk:1,block:1,parry:1,hurt:1,dodge:1,exec:1,skill:1,gbreak:1,assn:1,shoot:1};
+const CBT_GUARD={two:1,RaZ:1.28,RaX:-.66,RaY:.65,Rel:.48,RwX:-.45,RwY:-.4,RwZ:-.13,hdX:-.06};
+function cbtFoe(){for(const f of foes())if(!CBT_CALM[f.st]&&foeDist(f)<CBT.r)return f;return null}
+function cbtUpdate(dt){if(P.cbt===undefined)P.cbt=0;if(!CBT.on){P.cbt=0;return}if(CBT_ACT[P.st])P.cbtAt=GT.clock;
+ const want=!P.crouch&&(P.lock||GT.clock-(P.cbtAt===undefined?-1e9:P.cbtAt)<CBT.hold||cbtFoe())?1:0;
+ P.cbt+=(want-P.cbt)*Math.min(1,dt*(want||P.crouch?CBT.up:CBT.dn));if(P.cbt<1e-3&&!want)P.cbt=0}
+// guard share of the arm pose in the move state (1 at rest, fading out with speed)
+const cbtArmW=()=>P.st==='move'&&!P.crouch?P.cbt*(1-sst(CBT.v0,CBT.v1,P.spd)):0;
+function cbtArm(q){const g=cbtArmW();if(g<.005)return;for(const k in CBT_GUARD)q[k]=lp(q[k]||0,CBT_GUARD[k],g)}

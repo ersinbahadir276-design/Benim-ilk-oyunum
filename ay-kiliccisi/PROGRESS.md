@@ -167,6 +167,7 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - Oturum 2: tasarım belgesi, PROGRESS.md, SENARYO.md; Kara Zırh kahramanı; ganimet, sunak, sandık, duruş/İNFAZ,
   öfke, yetenekler, hedef kilidi, bölge seviyeleri, bosslar, Veyra, hikâye modülleri yazıldı.
 - Oturum 4: kullanıcı modelleri çok kötü buldu → SDF heykel hattı; kahraman, 8 insan, goblinler, kurt, Veyra, timsah, Şeytan Kral, kılıç yeniden yapıldı; yeni ışık.
+- Oturum 22 (zamanlanmış, 2026-12-01): savaşa hazır duruş — yakında uyanık düşman, hedef kilidi ya da dövüşten sonraki 4 sn: Sword_Idle bacakları (dizler bükük, kalça 8 cm alçak; üst gövde Idle_Loop'tan, yeni alt gövde maskesi CLIP_UP) + iki elle orta duruş (CBT_GUARD, sayısal uydurma). Yürürken korunur, koşuda iner, çömelince kalkar; CBT.on=0 eski davranış. Test `s-cbt.js` 17/17. Ayrıntı kök PROGRESS.md.
 - Oturum 20 (zamanlanmış, 2026-12-01): etkileşim klipleri — sandık/sunak/kurt besleme = diz çökme (PickUp_Kneeling), köylüyle konuşma = uzanma (Interact); yeni `use` durumu, hedefe dönüp yaklaşma, kaçın/blok/zıpla ile kesme; selamda kılıç ucu aşağıda. Test `s-use.js` 17/17. Ayrıntı kök PROGRESS.md.
 - Oturum 3: hepsi birleştirildi ve test edildi. Yeni düğmeler (İKSİR, YETENEK, HEDEF, ÖFKE) + yatay/dikey yerleşim,
   öfke çubuğu, boss adı + duruş çubuğu, hızlı yolculuk, manhwa görünümü (sabit oranlı paneller, sıra kuyruğu),

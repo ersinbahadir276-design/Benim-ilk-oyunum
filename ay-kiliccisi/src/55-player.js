@@ -237,7 +237,7 @@ function crouchLeg(g){const L1=SK.L1,L2=SK.L2,a0=CRG.pel+CRG.th,h=L1*Math.cos(a0
  if(u<=1){f=f0+S/2-S*u;v=h}else{const w=u-1;f=f0-S/2+S*sst(0,1,w);v=h-CRG.clr*Math.sin(Math.PI*w)}
  const r=Math.min(Math.hypot(f,v),(L1+L2)*.995),kn=Math.PI-Math.acos(cl((L1*L1+L2*L2-r*r)/(2*L1*L2),-1,1)),b=Math.acos(cl((L1*L1+r*r-L2*L2)/(2*L1*r),-1,1));
  return[-Math.atan2(f,v)-b-CRG.pel,kn]}
-function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
+function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;cbtUpdate(GT.dt);
  P.gaitT=(P.st==='move'&&(!P.crouch||CRG.on)&&P.spd>.25)?(P.gaitT||0)+GT.dt:0;
  const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;let gk=null;
   if(GAIT.lin){const am=gaitAmp(gaitRate()),k=sst(.08,.35,mv),th=g=>lp(-Math.sin(g)*A,Math.asin(gaitSweep(g)*Math.sin(am)),k);q.LthX=th(P.ph);q.RthX=th(P.ph+Math.PI);
@@ -260,6 +260,7 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
    // a slow pose filter lags and flattens the stride cycle; once the walk has settled, follow it closely
    if(GAIT.lin)rate=lp(14,1e3,sst(.15,.45,P.gaitT))}
   else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
+  if(P.st==='move')cbtArm(q);
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}q.clipW=clipStateW();break}
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}
