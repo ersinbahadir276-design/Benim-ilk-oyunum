@@ -57,6 +57,25 @@ _None of the seven routine features is finished yet._
 | 7 | Android performance and mobile controls | **Partial.** PlayStation-style touch layout, landscape/portrait, outlines culled past 30 m, auto quality step-down, perf test. **Run 28: graphics settings in the Ayar tab: quality tier (Auto / High / Medium / Low / Very low), 30 FPS battery cap, FPS readout; all saved.** | No real-device test, no HUD editor, no per-option toggles (shadows/grass/draw distance separately). |
 
 ## Run log
+### Run 28 — 2026-12-01 — graphics settings for phones + flaky touch/save tests fixed (feature 7)
+- **Repo review:** clean tree. This run's branch (`-97xgs5`) was cut from `main` again; merged run 27 (`-f83c74`) into it. Newer armour restarts `-tiwlcj` / `-l3wd62` were left out (see the branch warning). PRs #4/#5 are still open and superseded. No open issues.
+- **Why feature 7:** feature 1 waits on the user's sign-off. Feature 2 has had 27 runs of polish, and the next items there need new clips. Next-priority item 3 (`s-ui` failing) was the first concrete bug. The `-fxpjiv` quality-preset branch only touches the old game (`yaban.html`), so it can't be merged for Ay Kılıççısı.
+- **`s-ui` flakiness: two test-harness bugs, not game bugs.** The test failed about 1 run in 5, with a different symptom each time.
+  - *Charge test:* the test held the attack button for 2.5 s, but the game fires a full charge on its own after 1.3 s of game time. When frames were fast, the hero was already in `heavy` while the button was still held. The test now releases as soon as `charge` is seen.
+  - *Save test:* after a reload the intro screen came back and the gold was 0. Cause: Chromium sometimes resets `window.name` on reload (a browsing-context group swap). The harness's "clear storage only on the first load" guard then wiped the save. `harness.js` now also keeps a tab-scoped `sessionStorage` marker.
+  - The game's own save is fine: `pagehide` saved correctly on 8 of 8 back-to-back reloads.
+  - After the fix: `s-ui` 7/7 on 10 of 10 runs (it was 4/7–7/7).
+  - The "hero ends up `down`" failure from run 27 didn't reproduce in 15 runs.
+- **Graphics settings, Ayar tab** (`src/50-system.js`, `src/60-game.js`):
+  - **Grafik kalitesi** cycles through Otomatik → Yüksek → Orta → Düşük → Çok düşük. Otomatik keeps the frame-time watchdog, and its label shows the tier it picked. The fixed tiers pin `QUAL.QL`, which sets render resolution, grass density, draw distance and the hero LOD from tier 2; the watchdog leaves a pinned tier alone. `QUAL.set(ql)` replaces the inline step-down code.
+  - **Pil tasarrufu (30 FPS sınırı):** rAF ticks that arrive less than 31 ms after the last drawn frame are skipped (works on 60/90/120 Hz screens). With the cap on, the watchdog threshold is raised to 45 ms, so capped frames aren't mistaken for a slow device.
+  - **FPS göster:** small readout under the radar: `NN FPS · tier · 30`.
+  - All three are saved in `SYS` (`gfx`, `fps30`, `showFps`) and applied at boot.
+- **New test `ay-kiliccisi/test/s-gfx.js`: 8/8.** Covers the default, the buttons, the tier cycle, resolution 412 → 330 px at Çok düşük (DPR 1), a pinned tier holding through slow frames, the cap, the FPS readout, and a reload restoring the settings (Düşük → tier 2 right at boot).
+  - Caveat: SwiftShader only reaches ~11 FPS, so the 30 FPS cap was never actually hit in the test (0 skipped ticks). Only the logic and the readout were checked. Check on a real phone.
+- **Regressions:** `s-ui` 7/7, `s-save` 1/1, `s-mech` 47/47, `s-loop` 71/71, `s-herolod` 11/11, `s-perf` OK (village draw prep 2.7 ms per frame).
+- **Checked by eye:** settings screen and FPS readout (`test/out/gfx-settings.jpg`, `gfx-fps.jpg`), portrait.
+
 ### Run 27 — 2026-12-01 — the cape in the wind, and the greatsword no longer cuts through it (feature 2)
 - **Repo review:** clean tree. This run's branch (`-f83c74`) was cut from `main` again; fast-forwarded it to run 26 (`-fgej3u`, the newest branch on the main line). One newer branch, `-lb5ex4` (10:30), restarted from `main` and redid the armour pass. It was left out. PRs #4/#5 are still open and superseded; no open issues.
 - **Next-priority item 3 (look at the block pose by eye): done, no change needed.** New look-dev scenario `ay-kiliccisi/test/s-blockshots.js` (side + 3/4, GSNAP on/off). With the snap on, Kael braces with bent knees and both feet on the ground; with it off, the back foot floats. The 9 cm hip drop reads as a braced block.
@@ -554,13 +573,11 @@ _None of the seven routine features is finished yet._
 - Not done: watched in motion by eye; crouch-walk (its contact is mostly double support) keeps the old cadence.
 
 ## Next priorities
-1. **Housekeeping (needs the user):** merge `ccr-70a30f22-f83c74` (run 27; contains runs 1–27) into `main`, so runs stop
-   restarting from old code. Close PRs #4/#5, which this branch supersedes.
-2. **Protagonist (needs the user):** sign-off on Kael's look. After that, mark feature 1 complete. Don't redo the armour on another branch.
-3. Look at the cape in daylight and in motion (wind + light combo B), and fix `s-ui`'s three touch tests that also fail on the unmodified build (the hero ends up `down` mid-test, probably an enemy nearby).
-4. Animations: a cross-over/shuffle side-step for slow strafing; widen the feet into the guard stance with one settle step; a kneel variant that sets the sword down; hit-reaction tests for the bosses and the queen; clip-based heavy attack and side/back dodges (needs new CC0 clips: the two submitted packs have no unused clips left); let the wind sway the fur mantle and Veyra's hair/skirt bones too.
-5. GLB: Snake Priestess boss on the gwyndolin skeleton. Creatures: spider, golem.
-6. Android: the quality-preset branch `-fxpjiv` (graphics menu) could now pick the hero LOD tier explicitly.
+1. **Housekeeping (needs the user):** merge `ccr-70a30f22-97xgs5` (run 28; contains runs 1–28) into `main`, so runs stop restarting from old code. Close PRs #4/#5.
+2. **Protagonist (needs the user):** sign-off on Kael's look; don't redo the armour on another branch.
+3. Android: try the game on a real phone with "FPS göster" on and report the FPS per tier. Separate toggles for grass, shadows and draw distance. A HUD editor (button size/opacity). The cape in daylight and in motion (left from run 27).
+4. Animations: cross-over side-step for slow strafing, guard settle step, wind for the fur mantle and Veyra's hair/skirt, hit-reaction tests for the bosses and the queen.
+5. GLB: Snake Priestess on the gwyndolin skeleton. Creatures: spider, golem.
 
 ## Earlier run logs (kept from the merged lines)
 
