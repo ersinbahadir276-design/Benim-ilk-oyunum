@@ -1061,6 +1061,14 @@ const FLOCK={on:.03,off:.075,drift:.34,up:30,down:14,vSlow:1.2,vFast:3.5,lift:.0
 // PLANT.step: the hero's re-step shape (see rigLockOffsets in 45-rig.js): lift first, cross while lifted, set down.
 // step.on=0 = the NPC re-step (smoothstep across the whole step, 8 cm lift, 0.22 s).
 const PLANT={on:1,cp:1,step:{on:1,a:.15,b:.85,lift:.09,relT:.28},ysg:1,maxYawFoot:.7,w:0,e:{soft:1},last:null,off:[[0,0,0],[0,0,0]],yaw:[0,0],ti:[-1,-1]};
+// ground snap (GSNAP, run 26): a foot the plant lock marks as planted while the hero stands (idle, combat guard, block,
+// parry, charge) is lowered by its contact gap, so the lower of heel/toe touches the ground. Sword_Idle (the guard stance's
+// legs) raises the back heel and the whole back foot: toe 6 cm, ankle 9.5 cm above the ground. The sole keeps its clip
+// orientation, so the back foot now stands on its toes with the heel up. A foot whose toe dips into a slope (sole tilt)
+// is raised by up to GSNAP.up. If the leg can't reach that far, the pelvis
+// drops just enough (at most GSNAP.pel). Smoothed per foot (rate GSNAP.k), off while moving or in the air.
+// GSNAP.on=0 = the old clip height.
+const GSNAP={on:1,max:.14,up:.04,fo:8,k:12,pel:.05,reach:.995,g:[0,0],e:[0,0],pd:0};
 function plantState(legs){if(!PLANT.on||P.air||P.td||P.pinBy)return null;const st=P.st;
  if(st==='move'){if(P.crouch){if(P.spd<.25)return[1,1];
    // clip-driven crouch walk (motion clip layer): a foot is planted while its contact point (heel or toe) is on the ground
@@ -1119,6 +1127,15 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
    if(l.r>0){const k=l.r*l.r*(3-2*l.r);return cl(angd(l.y,P.yaw),-PLANT.maxYawFoot,PLANT.maxYawFoot)*k}return 0});
   PLANT.last=RLOCK.last}
  else{PLANT.e={soft:1};PLANT.ti=[-1,-1];if(!PLANT.w){PLANT.off=[[0,0,0],[0,0,0]];PLANT.yaw=[0,0]}}
+ // ground snap per foot (see GSNAP): while standing, the drop is driven by the contact gap measured in the world after
+ // last frame's IK (GSNAP.e, ground under the heel and under the toe), so it also holds on slopes where the toe and the
+ // ankle stand over different ground. Not updated while the foot re-steps (its lift would read as a gap). Walking off,
+ // the drop fades out and is never more than the clip's own contact gap, so a planted walking foot can't sink.
+ const gsk=dt?Math.min(1,dt*GSNAP.k):1,still=pst&&(P.st!=='move'||P.spd<.3);
+ legs.forEach((L,i)=>{let g=GSNAP.g[i];const pl=PLANT.w>0&&PLANT.off[i][2]>.002;
+  if(GSNAP.on&&still&&pst[i]&&!pl){const t=cl(g+GSNAP.e[i],-GSNAP.up,GSNAP.max)*w;g+=(t-g)*gsk}
+  else if(!(GSNAP.on&&still&&pst[i]))g=Math.min(g*(1-(dt?Math.min(1,dt*GSNAP.fo):1)),L.c);
+  GSNAP.g[i]=Math.abs(g)<1e-4?0:g;L.gs=GSNAP.g[i]});
  const can=fikLockable()&&w>.5&&!pst;
  legs.forEach((L,i)=>{let A=FIK.anc[i];const pw=FIK.pw[i];
   // heel <-> toe hand-over while anchored: the new point is anchored where it is shown now (FK + current pin offset)
@@ -1146,9 +1163,15 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
   if(PLANT.w>0){const o=PLANT.off[i],pw=PLANT.w;if(Math.abs(o[0])+Math.abs(o[1])+o[2]>1e-5){const q=fikToModel(M,[o[0],0,o[1]]);L.pl=[q[0]*pw,q[2]*pw,o[2]*pw]}L.fy=PLANT.yaw[i]*pw}});
  // pelvis offset: drop to the lower foot (never lift much: the body centre already stands on the ground)
  const want=cl(Math.min(legs[0].d,legs[1].d),-.4,.06)*w;FIK.off+=(want-FIK.off)*(dt?Math.min(1,dt*16):1);
- SK.root=vadd(SK.root,[0,FIK.off,0]);skUpdate();
+ // (ground snap: drop the pelvis only by what a snapped leg can't reach, measured before the pelvis offset)
+ let pd=0;if(GSNAP.on)for(const L of legs)if(L.gs>0){const U=H[L.S+'UpperLeg'],Lo=H[L.S+'LowerLeg'],h=SK.GP[U],len=vlen(vsub(SK.GP[Lo],h))+vlen(vsub(SK.GP[L.f],SK.GP[Lo]));
+  const T=[SK.GP[L.f][0],L.a[1]+L.d*w-L.gs-FIK.off,SK.GP[L.f][2]],need=vlen(vsub(T,h))-len*GSNAP.reach;if(need>0){const dy=T[1]-h[1];
+   // lowering the hip by x shortens the hip-target distance; solve dist(x)=len*reach along y only
+   const hx=Math.hypot(T[0]-h[0],T[2]-h[2]),r=len*GSNAP.reach;pd=Math.max(pd,hx<r?(-dy)-Math.sqrt(r*r-hx*hx):need)}}
+ GSNAP.pd+=(Math.min(pd,GSNAP.pel)-GSNAP.pd)*(dt?Math.min(1,dt*GSNAP.k):1);if(GSNAP.pd<1e-4)GSNAP.pd=0;
+ SK.root=vadd(SK.root,[0,FIK.off-GSNAP.pd,0]);skUpdate();
  for(const L of legs){const U=H[L.S+'UpperLeg'],Lo=H[L.S+'LowerLeg'],f=L.f;
-  const T=[SK.GP[f][0],L.a[1]+L.d*w+(L.clr||0),SK.GP[f][2]];
+  const T=[SK.GP[f][0],L.a[1]+L.d*w+(L.clr||0)-(L.gs||0),SK.GP[f][2]];
   // (a pinned foot stands on the ground under its pin, not under where the clip would put it: matters on slopes)
   if(L.lk){T[0]+=L.lk[0]*L.lk[2];T[2]+=L.lk[1]*L.lk[2];if(FIK.pinH)T[1]+=L.lk[3]*L.lk[2]*w}
   if(L.pl){T[0]+=L.pl[0];T[1]+=L.pl[2];T[2]+=L.pl[1]}
@@ -1160,7 +1183,10 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
   let tn=vnorm(vadd([0,1,0],vmul(vsub(n,[0,1,0]),plant)));const ang=Math.acos(cl(tn[1],-1,1));
   if(ang>.4){const h=Math.hypot(tn[0],tn[2]);tn=[tn[0]/h*Math.sin(.4),Math.cos(.4),tn[2]/h*Math.sin(.4)]}
   SK.R[f]=r3m(r3t(SK.GR[Lo]),r3m(fromTo([0,1,0],tn),Gf0));skUpdate();
-  L.err=SK.GP[f][1]-T[1]}
+  L.err=SK.GP[f][1]-T[1];
+  // world contact gap after the IK (heel/ankle or toe, whichever is lower), for next frame's ground snap
+  if(GSNAP.on){const t=H[L.S+'Toes'],wa=mpt(M,SK.GP[f]),wt=mpt(M,SK.GP[t]);
+   GSNAP.e[L.S==='left'?0:1]=Math.min(wa[1]-B[f].r[1]-hAt(wa[0],wa[2]),wt[1]-B[t].r[1]-hAt(wt[0],wt[2]))}}
  FIK.dbg=legs}
 // ---- 33-cape.js
 // ===================== Kael's cape: secondary motion on the three cape bones =====================
@@ -3370,7 +3396,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,
