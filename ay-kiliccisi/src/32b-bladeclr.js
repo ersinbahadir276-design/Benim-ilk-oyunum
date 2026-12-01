@@ -10,9 +10,8 @@
 // Heavy and jump attacks are meant to strike the ground: they keep a 3 cm floor instead (they may touch, not sink in).
 // The lift is the exact solve of each frame, with no smoothing: the corrected tip is the clip's own tip path clamped to the
 // clearance, which is continuous wherever the clip is. (A lag let fast cuts sink in; an ease-out held the blade up while
-// the heavy slam rebounded.) Known limit: a heavy slam into a steep hill (0.4 gradient, uphill) still has one impact frame
-// where the tip moves ~2 m instead of ~1 m, because the raw blade is half a metre inside the hill; stopping the swing on
-// impact would fix that. BCLR.on=0 turns it off for comparison.
+// the heavy slam rebounded.) The heavy slam's swing now stops where the blade meets the ground (32c-bladeimp.js), which
+// removed the ~2 m tip jump it had on steep hills. BCLR.on=0 turns it off for comparison.
 const BCLR={on:1,clr:.10,slam:.03,max:.75,cmax:.45,a:0,c:0,k:null,dbg:null};
 function bladeSeg(M){const h=HB.rightHand,g=SK.GR[h],r=PLD.bones[h].r,hp=SK.GP[h],tp=vadd(hp,r3v(g,vsub(SK.tipRest,r)));
  const d=vnorm(vsub(tp,hp)),tip=vadd(tp,vmul(d,.05)),q=vadd(hp,vmul(vsub(tip,hp),.75));return{hp,tip,q,w:[mpt(M,tip),mpt(M,q)]}}
