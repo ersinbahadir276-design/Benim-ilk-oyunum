@@ -75,7 +75,7 @@ module.exports = async ({ page, G, log, shot }) => {
     sim(.5); P.inv = 0; g.knockDown([0, -1], 1); sim(.4); g.die(); out.dDownClip = !!P.deathClip; sim(.3); out.dDownW = P.ps.clipW; sim(3.5);
     return out;
   });
-  log('ANIMS yüklü (16 klip)', r.ready === 16, r.ready);
+  log('ANIMS yüklü (18 klip)', r.ready === 18, r.ready);
   log('dururken klip katmanı açık', r.idleW > .95 && /idle/.test(r.idleWeights), r.idleW.toFixed(2) + ' ' + r.idleWeights);
   log('dururken ayak yerde', Math.abs(r.idleFootGap) < .05, r.idleFootGap.toFixed(3));
   log('koşarken jog klibi', /jog/.test(r.runWeights) && r.runW > .95, r.runWeights + ' hız ' + r.runSpd.toFixed(2));

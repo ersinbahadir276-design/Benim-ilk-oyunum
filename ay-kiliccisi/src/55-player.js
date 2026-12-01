@@ -63,6 +63,12 @@ function startDodge(){if(!canAct())return;spend(COST.dodge);P.st='dodge';P.t=0;P
  if(l>.3){const a=angd(Math.atan2(IN.wx,IN.wz),P.yaw);if(Math.abs(a)<.8){P.dodgeKind='fwd';P.yaw=Math.atan2(IN.wx,IN.wz)}else if(Math.abs(a)>2.35)P.dodgeKind='back';else P.dodgeKind=a>0?'left':'right';P.ddx=IN.wx/l;P.ddz=IN.wz/l}
  else{P.dodgeKind='back';P.ddx=-Math.sin(P.yaw);P.ddz=-Math.cos(P.yaw)}
  P.dodgeT={fwd:.56,back:.4,left:.5,right:.5}[P.dodgeKind];P.dodgeSp={fwd:8.4,back:7.2,left:8,right:8}[P.dodgeKind];sfx.dodge()}
+// interaction body motion: k = 'kneel' (chest, altar, wolf) or 'inter' (standing reach / greeting), T = seconds, face = [x,z] to turn to.
+// The game effect happens at once (callers); this only plays the motion. Moving the stick late in it, dodging or guarding cancels it.
+const USE_T={kneel:1.5,inter:1.3},USE_ARM={RaZ:1.2,RaX:.4,RaY:0,Rel:.05,RwX:1.2,RwY:0,RwZ:0};
+// stand = distance to keep from `face` (he steps in during the first part of the motion so the hands reach it)
+function startUse(k,face,stand){if(P.air||(P.st!=='move'&&P.st!=='use'))return;P.st='use';P.t=0;P.useK=k;P.useT=USE_T[k]||1.3;P.crouch=false;P.charge=0;
+ P.useAt=face&&stand?[face[0],face[1],stand]:null;if(face)P.useYaw=Math.atan2(face[0]-P.x,face[1]-P.z);else P.useYaw=P.yaw}
 function startBlock(){if(P.guard<25){note('Savunma toparlanıyor…');return false}P.st='block';P.t=0;P.blockAt=GT.clock;P.crouch=false;return true}
 // --------------------------------------------------------------- damage dealing
 const ATK={light0:{r:2.75,arc:1.2,m:1,t:'hit'},light1:{r:2.75,arc:1.2,m:1.05,t:'hit'},light2:{r:2.9,arc:1.1,m:1.6,t:'big'},heavy:{r:3.2,arc:1.05,m:2.1,t:'big'},
@@ -127,6 +133,11 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);if(P.hr)P.hr.t+=dt;P.flash=
   else if((atkEdge||BUF.atk>GT.clock-.2)&&execTarget()){IN.atkUsed=true;BUF.atk=-9;startExec(execTarget())}
   else if(P.sprinting&&P.spd>4&&(atkEdge||take('atk'))){IN.atkUsed=true;startRunAtk()}else if(atkHold){IN.atkUsed=true;const av=BUF.hvy>GT.clock-.35?tdTarget(2.4):null;BUF.hvy=-9;if(av)startAssassin(av);else startCharge()}else if(take('atk'))startLight(0);
   else if(take('inter'))interact();break}
+ case'use':{slide(14);P.yaw+=angd(P.useYaw,P.yaw)*Math.min(1,dt*10);const u=P.t/P.useT,A=P.useAt;
+  // step in: at most 1.8 m/s, only before the knee goes down / the hand goes out (collision still applies)
+  if(A&&u<.4){const dx=A[0]-P.x,dz=A[1]-P.z,d=Math.hypot(dx,dz),e=d-A[2];if(e>.04){const v=Math.min(1.8,e*5)/d;P.vx=dx*v;P.vz=dz*v}}
+  if(IN.blockHeld&&startBlock())break;if(take('dodge')){startDodge();break}if(take('jump')){startJump();break}
+  if(u>=1||(il>.3&&u>.55)){P.st='move';P.t=0}break}
  case'exec':{slide(10);if(!P.hitDone&&P.t>.45){P.hitDone=true;execHit()}if(P.t>1.05){P.st='move';P.t=0}break}
  case'shoot':updateShoot(dt);break;
  case'assn':{const v=P.asV;P.vx=P.vz=0;if(v&&!v.dead)P.yaw=Math.atan2(v.x-P.x,v.z-P.z);if(!P.hitDone&&P.t>.26){P.hitDone=true;assassinHit(v)}if(P.t>.7){P.st='move';P.t=0;P.asV=null}break}
@@ -278,6 +289,8 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
  case'down':case'dead':{rate=10;const j=P.jig,n=(a,b)=>Math.sin(t*a+b)*j,R=P.rag,lag=cl(R.lag,-1.2,1.2);// limbs trail behind the falling body
   q.LaZ=.35+n(23,1)*.3+lag*.4;q.LaX=-.4+n(19,2)*.4-lag*.6;q.Lel=.7+n(27,3)*.4;q.RaZ=.5+n(21,4)*.3+lag*.4;q.RaX=.3+n(25,5)*.4-lag*.5;q.Rel=.9+n(17,6)*.3;
   q.LthX=-.35+n(15,7)*.35+lag*.3;q.Lkn=.75+n(22,8)*.4;q.RthX=-.1+n(18,9)*.3+lag*.2;q.Rkn=.3+n(24,1.5)*.4;q.LthZ=.26;q.RthZ=-.2;q.hdX=-.3+lag*.5+n(29,2.5)*.25;q.hdY=n(13,3.5)*.5;q.spX=-.08+n(16,4.5)*.12;q.spY=n(14,5.5)*.2;q.clipW=clipStateW();break}
+ // the greeting reach is left-handed; the sword arm lowers the blade (point down by the leg) instead of aiming it ahead
+ case'use':{rate=16;if(P.useK==='inter')Object.assign(q,USE_ARM);q.clipW=clipStateW();break}
  case'getup':{rate=12;const u=P.t;q.pel=lp(.5,0,sst(.5,1,u));q.spX=lp(.6,.05,sst(.3,1,u));q.LthX=q.RthX=lp(-1.1,0,sst(.4,1,u));q.Lkn=lp(1.7,.1,sst(.4,1,u));q.Rkn=lp(1.2,.1,sst(.4,1,u));q.LaZ=.9;q.Lel=.8;q.LaX=lp(.6,0,u);break}}
  gaitUpdate(GT.dt,P.st==='move');
  if(HREACT.on)flinchAdd(q);

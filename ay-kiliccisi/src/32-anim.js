@@ -8,7 +8,7 @@ const CLIP={ready:false,match:1},CGAIT={ph:0,it:0,w:{idle:1},u:{}};
 const GAIT_REF={walk:1.4,jog:3.7,sprint:6.6,cwalk:1.3};
 // bones the clips drive: hips, spine, head and both legs, plus the free (left) arm. Right arm = sword arm: procedural,
 // except in the sword-combo clips (ARM_CLIPS), which also drive it so the cut comes from the hips through the arm.
-const CLIP_ARM={rightShoulder:1,rightUpperArm:1,rightLowerArm:1,rightHand:1},ARM_CLIPS={swA:1,swB:1,swC:1,swR:1,death:1};
+const CLIP_ARM={rightShoulder:1,rightUpperArm:1,rightLowerArm:1,rightHand:1},ARM_CLIPS={swA:1,swB:1,swC:1,swR:1,death:1,kneel:1};
 function animInit(){CLIP.init=true;if(typeof ANIMS==='undefined'||!HB)return;
  const b64=s=>{const t=atob(s),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u.buffer};
  const hum=n=>n[0].toLowerCase()+n.slice(1);CLIP.idx=[];CLIP.slot=[];
@@ -55,7 +55,7 @@ function clipStrides(){if(!CLIP.ready||!PLD)return;const H=HB,sv={w:CGAIT.w,u:CG
  CGAIT.w=sv.w;CGAIT.u=sv.u;CGAIT.ph=sv.ph;R0.forEach((m,i)=>SK.R[i]=m);SK.root=root;skUpdate()}
 // locomotion weights are already continuous in speed; a switch into or out of an action clip cross-fades (~0.1 s)
 // instead of popping. A fading one-shot keeps the last normalised time it was given (holds its final pose).
-const ONE_SHOT={jstart:1,jloop:1,jland:1,hit:1,roll:1,swA:1,swB:1,swC:1,swR:1,death:1};
+const ONE_SHOT={jstart:1,jloop:1,jland:1,hit:1,roll:1,swA:1,swB:1,swC:1,swR:1,death:1,kneel:1,inter:1};
 function gaitBlend(W,dt){const O=CGAIT.w;let act=false;for(const k in W)if(ONE_SHOT[k])act=true;for(const k in O)if(ONE_SHOT[k])act=true;
  if(!act){CGAIT.w=W;return}const a=Math.min(1,dt*12),N={};let tot=0;
  for(const k in O)N[k]=(O[k]||0)*(1-a);for(const k in W)N[k]=(N[k]||0)+W[k]*a;
@@ -76,7 +76,15 @@ function ACTION_CLIP(W){const C=CLIP.clips,st=P.st;
  const k=swordClip();if(k){W[k]=1;CGAIT.u[k]=swordTime(k,P.t/(P.atkT||.46))/C[k].dur;return true}
  // sprint attack: Sword_Attack's lunge cut, blade peak warped onto the run attack's hit (u .38 of 0.6 s)
  if(runClip()){W.swR=1;CGAIT.u.swR=swordTime('swR',P.t/RUN_T,RUN_HIT)/C.swR.dur;return true}
+ // interaction (chest, altar, wolf feeding, greeting): the clip by normalised time; its reach frame lands on the game's reach
+ const uk=useClip();if(uk){W[uk]=1;CGAIT.u[uk]=useTime(uk,P.t/P.useT)/C[uk].dur;return true}
  return false}
+// PickUp_Kneeling (1.93 s): steps in, drops to one knee (hip 1.06 -> 0.49 m by ~0.6 s), both hands down to ~0.35 m at
+// 0.6-0.9 s, back up by ~1.75 s. Interact (2.0 s): left hand reaches forward and up (1.57 m, 0.73 m ahead) at 0.5-1.1 s,
+// the right (sword) hand stays at the side. reach = clip time of the reach, u = the game time (0..1) it is shown at.
+const USE={kneel:{t1:1.9,reach:.75,u:.42},inter:{t1:1.95,reach:.8,u:.4}};
+const useClip=()=>P.st==='use'&&CLIP.ready&&P.useK&&CLIP.clips[P.useK]?P.useK:null;
+function useTime(k,u){const S=USE[k];u=cl(u,0,1);return u<S.u?S.reach*sst(0,1,u/S.u)*.6+S.reach*(u/S.u)*.4:lp(S.reach,S.t1,(u-S.u)/(1-S.u))}
 // Sword_Regular A/B/C (Universal Animation Library 2): A = forehand cut into a deep lunge (left foot back, hips side-on),
 // B = backhand return from that lunge, C = spinning leap into an overhead finisher. Times (s) measured from the right
 // hand's speed in tools/anim/import_clips.mjs: t0 = start, imp = fastest blade frame, t1 = recovered enough to hand back.
@@ -94,7 +102,7 @@ const DEATH_RATE=1.1,DEATH_T1=2.2,DEATH_HIT=.93,deathClip=()=>P.st==='dead'&&!!P
 const ROLL_T0=.04,ROLL_T1=1.1,rollClip=()=>P.st==='dodge'&&P.dodgeKind==='fwd'&&!!(CLIP.ready&&CLIP.clips.roll);
 // clip weight wanted by a pose state (1 = the clip layer drives legs/spine/left arm)
 // crouch: the procedural stride-matched crouch gait (CRG, 55-player.js) only when CRG.on=1
-const clipStateW=()=>(P.st==='move'&&!(P.crouch&&CRG.on))||rollClip()||runClip()||deathClip()||!!swordClip()||P.st==='jump'||P.st==='hurt'||(P.st==='land'&&(P.landT||.15)<.3)?1:0;
+const clipStateW=()=>(P.st==='move'&&!(P.crouch&&CRG.on))||rollClip()||runClip()||deathClip()||!!swordClip()||!!useClip()||P.st==='jump'||P.st==='hurt'||(P.st==='land'&&(P.landT||.15)<.3)?1:0;
 // blended local rotation (quaternion) of every driven bone + hip height offset (m)
 // right-arm bones accumulate only from ARM_CLIPS; CLIP.armW = their share of the blend (procedural arm keeps the rest)
 function clipSample(){const acc=CLIP.acc,nb=CLIP.nb,idx=CLIP.idx,arm=CLIP.arm;acc.fill(0);let hy=0,tw=0,aw=0;

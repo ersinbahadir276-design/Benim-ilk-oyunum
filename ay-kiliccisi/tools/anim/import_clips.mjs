@@ -17,7 +17,9 @@ const CLIPS = { idle: 'Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', sprin
   // death: stagger, knees give, falls on the back (hip 6 cm by 0.93 s), legs flop, lies still from ~1.4 s
   death: 'Death01',
   // sprint attack: horizontal two-step cut (blade peak ~0.40 s); played by the run attack (runatk)
-  swR: 'Sword_Attack' };
+  swR: 'Sword_Attack',
+  // interactions: kneel and reach to the ground (chest, wolf feeding, altar rest) / standing reach forward (lever, door)
+  kneel: 'PickUp_Kneeling', inter: 'Interact' };
 // Universal Animation Library 2: one-handed sword combo (A: right-to-left cut, B: backhand return, C: overhead finisher).
 // Only the lower body + pelvis are used in game (the sword arm and the upper torso stay procedural, see src/32-anim.js).
 const CLIPS2 = { swA: 'Sword_Regular_A', swB: 'Sword_Regular_B', swC: 'Sword_Regular_C' };
@@ -30,7 +32,7 @@ const PAR = { Hips: null, Spine: 'Hips', Chest: 'Spine', UpperChest: 'Chest', Ne
 for (const S of ['left', 'right']) Object.assign(PAR, { [S + 'Shoulder']: 'UpperChest', [S + 'UpperArm']: S + 'Shoulder', [S + 'LowerArm']: S + 'UpperArm', [S + 'Hand']: S + 'LowerArm',
   [S + 'UpperLeg']: 'Hips', [S + 'LowerLeg']: S + 'UpperLeg', [S + 'Foot']: S + 'LowerLeg', [S + 'Toes']: S + 'Foot' });
 const BONES = Object.keys(MAP);
-const ONE = { jstart: 1, jloop: 1, jland: 1, hit: 1, roll: 1, swA: 1, swB: 1, swC: 1, death: 1, swR: 1 };
+const ONE = { jstart: 1, jloop: 1, jland: 1, hit: 1, roll: 1, swA: 1, swB: 1, swC: 1, death: 1, swR: 1, kneel: 1, inter: 1 };
 
 // ---------------------------------------------------------------- GLB
 let buf, J, binOff, N, parent, byName, animByName;
@@ -104,9 +106,10 @@ for (const [key, name] of Object.entries(clips)) {
     for (const b of BONES) G[b] = conv(qmul(m4quat(W[byName[MAP[b]]]), refInv[b]));
     for (const b of BONES) loc[b] = PAR[b] ? qmul(qinv(G[PAR[b]]), G[b]) : G[b];
     const hp = convP(pos(W[byName.pelvis])), fl = convP(pos(W[byName.foot_l])), fr = convP(pos(W[byName.foot_r]));
-    frames.push({ loc, hip: hp.map((v) => v * SC), fl: fl.map((v) => v * SC), fr: fr.map((v) => v * SC), hr: convP(pos(W[byName.hand_r])).map((v) => v * SC) }); }
+    frames.push({ loc, hip: hp.map((v) => v * SC), fl: fl.map((v) => v * SC), fr: fr.map((v) => v * SC), hr: convP(pos(W[byName.hand_r])).map((v) => v * SC), hl: convP(pos(W[byName.hand_l])).map((v) => v * SC) }); }
+  if (process.env.PROFZ && (key === 'kneel' || key === 'inter')) console.log('   hand L/R y,z (cm):', frames.filter((_, i) => i % 3 === 0).map((f) => [f.hl[1], f.hl[2] - f.hip[2], f.hr[1], f.hr[2] - f.hip[2]].map((v) => Math.round(v * 100)).join('/')).join(' '));
   // PROFZ=1: sword-clip diagnostics (right-hand speed per frame -> impact time in src/32-anim.js SWORD; feet/hip layout and pelvis yaw)
-  if (process.env.PROFZ && (key.startsWith('sw') || key === 'death')) console.log('   hand_r speed m/s:', frames.map((f, i) => i ? Math.round(Math.hypot(...f.hr.map((v, j) => v - frames[i - 1].hr[j])) * FPS * 10) / 10 : 0).join(' '));
+  if (process.env.PROFZ && (key.startsWith('sw') || key === 'death' || key === 'kneel' || key === 'inter')) console.log('   hand_r speed m/s:', frames.map((f, i) => i ? Math.round(Math.hypot(...f.hr.map((v, j) => v - frames[i - 1].hr[j])) * FPS * 10) / 10 : 0).join(' '));
   // ground speed from the planted (lower) foot, relative to the pelvis (works for in-place and root-motion clips)
   const minY = Math.min(...frames.map((f) => Math.min(f.fl[1], f.fr[1])));
   const v = []; for (let f = 0; f < n; f++) { const A = frames[f], B = frames[(f + 1) % n]; const low = A.fl[1] < A.fr[1] ? 'fl' : 'fr'; if (A[low][1] > minY + 0.09) continue;

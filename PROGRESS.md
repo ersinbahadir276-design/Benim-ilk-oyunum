@@ -7,11 +7,13 @@ Detailed design notes, the roadmap and the per-session game log are in `ay-kilic
 Build: `cd ay-kiliccisi && python3 tools/build.py && cp dist/ay-kiliccisi.html ../index.html`
 Tests: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/<scenario>.js`
 (s-hero = look-dev shots incl. pauldron + grip close-up, s-herolod 11, s-mech 47, s-loop 71, s-stance 11, s-assn 5, s-anim 50, s-footik 9, s-stride 9, s-turnlock 11, s-rigfik 14, s-npcstride 17,
-s-npclock 21, s-hitreact 12, s-wolfreact 11, s-crocreact 13, s-dragonreact 13, s-veyrareact 10, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-crocstride 13, s-dragonstride 12, s-dragonik 12, s-undead 16, s-cape 11, s-ui 7, s-perf)
+s-npclock 21, s-hitreact 12, s-wolfreact 11, s-crocreact 13, s-dragonreact 13, s-veyrareact 10, s-wolfik 11, s-wolfstride 10, s-crocik 14, s-crocstride 13, s-dragonstride 12, s-dragonik 12, s-undead 16, s-cape 11, s-use 17, s-ui 7, s-perf)
 
 > **Branch warning — still the biggest problem.** Every run gets its own `ccr-70a30f22-*` branch, nothing has been merged into
 > `main` since PR #3, and most runs restart from `main` (≈160 branches; the armor pass alone was redone ~20 times).
-> **Run 19 fast-forwarded `-9uzk6c` (run 18) into `ccr-70a30f22-17wflg`.** Start the next run from `-17wflg`.
+> **Run 20 fast-forwarded `-17wflg` (run 19) into `ccr-70a30f22-hj42k7`.** Start the next run from `-hj42k7`.
+> `-9wfytk` (2026-12-01 00:33, NPC stride lock restarted from `main` again) was left out; that work is already here.
+> **Run 19 fast-forwarded `-9uzk6c` (run 18) into `ccr-70a30f22-17wflg`.**
 > `-axnkbd` (22:32, a restart from `main`: hero cape springs + hero foot IK) was not merged as a branch; its cape code was ported here (foot IK already existed).
 > **Run 18 fast-forwarded `-s2esfx` (run 17) into `ccr-70a30f22-9uzk6c`.**
 > Two stale line-A restarts from today (`-ei08mu`, `-wjlewh`: NPC stride gait again) were left out; that work is already here.
@@ -33,7 +35,7 @@ _None of the seven routine features is finished yet._
 | # | Feature | Status | What's still open |
 |---|---|---|---|
 | 1 | High-quality male protagonist | **Nearly done. Everything is built; it waits only on the user's sign-off on the look.** Kael is a sculpted SDF model (~21k tris, 58 bones, PBR material channels, cape bones, greatsword). Runs 12–13 redesigned the armour: helm with glowing eye slits, V-taper breastplate, crest, tabard, fur mantle, rerebraces, vambraces, cuisses, articulated gauntlet fingers, layered pauldrons. **Run 14 added a 7.9k-triangle LOD (`heroLod`), used past 14 m and on quality tiers 2–3. Only the drawn mesh is CPU-skinned. Run 19: the cape now moves (spring-driven cape bones with leg collision; it was rigid before).** | User sign-off on the look. Knuckle bosses and talons are mostly lost to decimation at the 21k budget. |
-| 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. **Directional hit reactions (run 15): hero, goblins, skeletons, wolves, crocodiles. Run 16: the dragon (spring-driven neck/tail/wing recoil on top of its GLB clips) and Veyra (stagger slide, recoil, foot re-step).** | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. **Run 17: crocodile sprawl gait + world-space foot lock (planted-foot slide −95%).** **Run 18: dragon stride lock (walk cadence follows ground speed, planted feet/hands pinned in world space, stand + re-step when turning in place; planted slide −98 %).** No directional hit reaction yet for villagers/guards or the queen; bosses use their base species' reaction (Kül Yele = wolf, Kırık Diş = big goblin) — not checked by a test. Sword tip can graze the ground in clip B/C/sprint attack. |
+| 2 | Realistic 3D character animations | **In progress (largest line).** Real CC0 motion clips (Quaternius) for idle/walk/jog/sprint/**crouch-walk**, jump/land/hit, forward roll, light combo, sprint attack, death, **interactions (kneel at chests/altars/wolves, reach-out greeting; run 20)**; stride-matched clip cadence. Hero: terrain foot IK, heel/toe-aware stride lock, plant lock for turning in place / guarding / crouching (feet keep world yaw). All humanoid rigs: terrain IK, stride gait, world-space foot lock. Wolves: terrain fit + paw gait lock. Crocodile and dragon: terrain fit. **Directional hit reactions (run 15): hero, goblins, skeletons, wolves, crocodiles. Run 16: the dragon (spring-driven neck/tail/wing recoil on top of its GLB clips) and Veyra (stagger slide, recoil, foot re-step).** | Heavy / jump attacks and side/back dodges are procedural. NPC pinned feet don't keep world yaw. **Run 17: crocodile sprawl gait + world-space foot lock (planted-foot slide −95%).** **Run 18: dragon stride lock (walk cadence follows ground speed, planted feet/hands pinned in world space, stand + re-step when turning in place; planted slide −98 %).** No directional hit reaction yet for villagers/guards or the queen; bosses use their base species' reaction (Kül Yele = wolf, Kırık Diş = big goblin) — not checked by a test. Sword tip can graze the ground in clip B/C/sprint attack. |
 | 3 | Integration of submitted GLB models | **In progress.** Dragon (own clips), elf body (queen), hair GLB, Quaternius clip GLBs (`hero_anims1/2.glb`), skeleton proportions from berserk_armor/kawaiope/aldrich. | gwyndolin (Snake Priestess) unused; `fox.glb` only in `yaban.html`. NC/ND files can't be used. |
 | 4 | Multiple animals and creatures | **In progress.** Wolves, goblins (melee/archer/chief), crocodile, dragon, Veyra, skeleton warriors + archers. | Spider, golem, wraith; deer/birds; White Wolf; port species from `yaban.html`. |
 | 5 | Creature taming and AI | **Partial.** Vision cones, group alerts, hearing, utility-AI companion (Veyra), wolf feeding. | Real taming in Ay Kılıççısı (only in `yaban.html`); pet upgrade tree. |
@@ -41,6 +43,25 @@ _None of the seven routine features is finished yet._
 | 7 | Android performance and mobile controls | **Partial.** PlayStation-style touch layout, landscape/portrait, outlines culled past 30 m, auto quality step-down, perf test. | No real-device test, no graphics menu, no HUD editor, no LOD (a quality-preset branch `-fxpjiv` exists, unmerged). |
 
 ## Run log
+
+### Run 20 — 2026-12-01 — interaction animations: kneel and reach (feature 2 + 3)
+- **Repo review:** clean tree. This run's branch (`-hj42k7`) was cut from `main` again; fast-forwarded it to run 19 (`-17wflg`).
+  One newer branch, `-9wfytk`, restarted from `main` and redid NPC stride locking, which is already here, so it was left out. PRs #4 and #5 are still open, unmerged and superseded. No open issues.
+- **Why this:** feature 1 is still waiting on the user's sign-off. In feature 2, every interaction played no body motion. `interact()` set `P.interactT=.6`, but nothing read it. Kael opened chests, rested at altars, fed wolves and talked to people while standing still. Two clips in the submitted `hero_anims1.glb` were unused: `PickUp_Kneeling` and `Interact`.
+- **Assets** (`tools/anim/import_clips.mjs`): the importer now also retargets `kneel` (PickUp_Kneeling, 1.93 s) and `inter` (Interact, 2.0 s) into `data/anims.js`. Before the change I checked that the importer reproduces the old file byte for byte. With `PROFZ=1` it also prints hand height/forward profiles for these clips. Kneel: the hip drops 1.06 → 0.49 m and both hands reach down at 0.6–0.9 s. Interact: a left-hand reach up and forward at 0.5–1.1 s.
+- **Code:**
+  - New player state `use` (`startUse(k, face, stand)` in `src/55-player.js`). Kael turns to the target and steps in to a stand-off distance (chest 0.8 m, wolf 1.05 m, altar 1.5 m) at up to 1.8 m/s before the knee goes down, so the hands reach the object.
+  - Dodge, jump and guard cancel the motion at any time. The stick cancels it after 55 % (stand-up part). The game effect still happens immediately, so loot, rest and taming logic are unchanged.
+  - `src/32-anim.js`: `useClip`/`useTime` play the clip by normalised time, with the reach frame put at 42 % / 40 %.
+    The kneel clip also drives the sword arm. The greeting is left-handed. For it, the sword arm lowers the blade (point down, behind the leg, `USE_ARM`); the first try aimed the greatsword horizontally at the villager's throat.
+  - Wired in: chest → kneel, altar rest → kneel, wolf feeding (success path) → kneel, talking to an NPC → reach. The unused `interactT` was removed.
+- **New test `ay-kiliccisi/test/s-use.js`: 17/17.** Kneel: hip 106 → 56 cm, hands down to 47 cm (chest-lid height) at u = 0.49, feet on the ground (lowest +3.5 cm), sword tip ≥ 80 cm above the ground, no NaN, back to standing at 107 cm.
+  Greeting: left hand 109 → 151 cm and 58 cm forward. The blade tip stays 13 cm above the ground and 22 cm behind the body line.
+  Chest: Kael steps from 1.4 m to 0.84 m, faces the chest exactly, and his hands come within 0.40 m of its centre. The chest opens once. Cancel rules are tested too.
+- **Regressions:** `s-mech` 47/47, `s-loop` 71/71, `s-anim` 50/50 (its clip count 16 → 18 updated), `s-footik` 9/9, `s-stride` 9/9, `s-turnlock` 11/11, `s-hitreact` 12/12, `s-cape` 11/11, `s-stance` 11/11, `s-perf` OK (village draw prep 1.55 ms per frame; 2.05 ms on the base build in the same session — noise).
+  Not run: the other creature suites (wolf/croc/dragon/NPC IK and reactions); this change touches only the hero.
+- **Checked by eye:** side view of the kneel at a chest (`test/out/use-kneel.jpg`): one knee down, hands at the lid, blade raised clear of the chest. Greeting from the side (`use-reach.jpg`): the left hand reaches toward the villager and the blade hangs by the leg. I haven't watched it in motion.
+  Known limits: the kneel's sword is held up diagonally rather than set down. The chest lid opens on the press, not on the hand contact. Veyra's lift and the takedowns keep their own procedural motion.
 
 ### Run 19 — 2026-11-30 — Kael's cape moves (feature 1 + 2)
 - **Repo review:** clean tree. This run's branch (`-17wflg`) was cut from `main` again; fast-forwarded it to run 18 (`-9uzk6c`).
@@ -355,7 +376,7 @@ _None of the seven routine features is finished yet._
    restarting from old code. Close PRs #4/#5, which this branch supersedes.
 2. **Protagonist (needs the user):** sign-off on Kael's look. After that, mark feature 1 complete. Don't redo the armour on another branch.
 3. Fix or de-flake the `s-ui` touch tests (hold ATTACK, JUMP). They fail on the base build too, so the cause is wall-clock timing.
-4. Animations: cape vs. greatsword collision and wind; a hit-reaction test for the bosses (Kül Yele, Kırık Diş) and the queen; dragon reaction while airborne (only the ground pose is tested); clip-based heavy attack and side/back dodges.
+4. Animations: open the chest lid on hand contact (delay the effect to the reach frame, update `s-loop`'s chest test); a kneel variant that sets the sword down; cape vs. greatsword collision and wind; a hit-reaction test for the bosses (Kül Yele, Kırık Diş) and the queen; dragon reaction while airborne (only the ground pose is tested); clip-based heavy attack and side/back dodges.
 5. GLB: Snake Priestess boss on the gwyndolin skeleton. Creatures: spider, golem.
 6. Android: the quality-preset branch `-fxpjiv` (graphics menu) could now pick the hero LOD tier explicitly.
 
