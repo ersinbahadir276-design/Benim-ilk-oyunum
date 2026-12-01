@@ -24,7 +24,7 @@ function gobHurt(g,dmg,dx,dz,kind){if(g.dead)return false;g.hp-=dmg;g.flash=1;g.
  if(g.hp<=0&&g.skel&&skelCollapse(g,kind))return false;
  if(g.hp<=0){g.hp=0;g.dead=1;g.st='dead';g.t=0;g.held=null;return true}
  const kb=g.big?1.2:5;g.kx=dx*kb;g.kz=dz*kb;{const l=Math.hypot(dx,dz);if(l>1e-3){const fx=Math.sin(g.yaw),fz=Math.cos(g.yaw);g.hf=(dx*fx+dz*fz)/l;g.hs=(dx*fz-dz*fx)/l}else{g.hf=-1;g.hs=0}}
- if(g.st!=='escape'&&g.st!=='choked'&&g.st!=='pinned'){if(!g.big||kind==='heavy'||kind==='jumpatk'){if(g.st!=='stagger'){g.st='hurt';g.t=0}}else if(!g.hostile()){g.st='chase';g.t=0}}
+ if(g.st!=='escape'&&g.st!=='choked'&&g.st!=='pinned'){if(!g.big||kind==='heavy'||kind==='jumpatk'){if(g.st!=='stagger'){g.st='hurt';g.t=0}}else{if(!g.hostile()){g.st='chase';g.t=0}gobFlinch(g,dmg,kind)}}
  alertGroup(g,P,22,GOBS);return false}
 const gobTokens=()=>GOBS.filter(g=>!g.dead&&!g.big&&(g.st==='windup'||g.st==='strike')).length;
 function updateGob(g,dt){g.t+=dt;g.flash=Math.max(0,g.flash-dt*6);g.cd-=dt;const d=Math.hypot(P.x-g.x,P.z-g.z);
@@ -79,6 +79,16 @@ function gobHurtPose(g,q){const k=sst(0,.06,g.t)*(1-sst(.1,.3,g.t)),f=g.hf,sd=g.
  q.RsX=-1.1*k-.2;q.LsX=-1.0*k-.2;q.RsZ=.35+.3*k;q.LsZ=.35+.3*k;
  const lead=sd>.3?'R':sd<-.3?'L':'R';q[lead+'hX']=(.5*back-.5*fwd)*st;q.LkX=.2+.3*st;q.RkX=.2+.3*st}
 const GREACT={side:-1};
+// ===== flinch layer (GFLINCH): super-armoured foes (big goblins, Kırık Diş) used to take light hits with no movement at all.
+// They still don't stop (no 'hurt' state: the attack, horn or chase goes on), but the torso and head now recoil along the push
+// on top of whatever they're doing: the same directional curve as gobHurtPose, scaled down, torso/head channels only (arms
+// and legs keep the action). Bleed/fire ticks (no direction) don't flinch. GFLINCH.on=0 → old behaviour.
+const GFLINCH={on:1,amt:.45,dur:.32,keys:['spP','hdP','hipP','spR','hdR','spY']};
+function gobFlinch(g,dmg,kind){if(!GFLINCH.on||!HREACT.on||kind==='bleed'||kind==='fire'||g.hf===undefined)return;
+ g.flT=GT.clock;g.flA=cl(.6+dmg/Math.max(1,g.max||1)*6,.6,1)*(g.st==='windup'||g.st==='strike'?.7:1)}
+function gobFlinchAdd(g,q){if(!GFLINCH.on||g.flT===undefined||g.st==='hurt'||g.st==='dead'||g.st==='stagger')return;const t=GT.clock-g.flT;
+ if(t<0||t>GFLINCH.dur){if(t>GFLINCH.dur)g.flT=undefined;return}const tmp={};gobHurtPose({t:t*.3/GFLINCH.dur,hf:g.hf,hs:g.hs},tmp);
+ const k=GFLINCH.amt*(g.flA||1);for(const n of GFLINCH.keys)if(tmp[n])q[n]=(q[n]||0)+tmp[n]*k}
 function gobPose(g,time){const q={};const A=cl(g.spd/(g.big?2.4:5),0,1),run=g.big?0:cl((g.spd-2)/3,0,1);
  if(g.st!=='dead'&&g.st!=='choked'&&g.st!=='pinned'&&g.st!=='escape'){strideGait(q,g.ph,A,run,g.R.def,g.sc);q.spP=(q.spP||0)+(g.big?.25:.32);q.hdP=-.2;q.hdY=g.hyaw;q.LsZ=.25;q.RsZ=.25;q.ReX=(q.ReX||0)-.6;q.LeX=(q.LeX||0)-.4}
  const u=g.big?g.t/1.35:g.t/.5;
@@ -104,7 +114,7 @@ function gobPose(g,time){const q={};const A=cl(g.spd/(g.big?2.4:5),0,1),run=g.bi
  case'rise':case'reform':{const k=sst(0,1,g.t/(g.st==='rise'?SKEL_RISE:SKEL_REFORM));q.RsX=lp(-2.7,-.3,k);q.LsX=lp(-2.9,-.2,k);q.RsZ=.35;q.LsZ=.35;q.ReX=-.5;q.LeX=-.6;q.spP=lp(.6,.2,k)+Math.sin(g.t*11)*.06*(1-k);q.hdP=lp(.7,-.1,k);q.jaw=.5*(1-k)+.2*Math.abs(Math.sin(g.t*7));q.LhX=lp(-.9,0,k);q.LkX=lp(1.3,0,k);q.RhX=lp(-.5,0,k);q.RkX=lp(.9,0,k);break}
  case'dead':break}
  if(g.skel&&g.st!=='dead')q.jaw=(q.jaw||0)+.12+.08*Math.sin(time*3+g.ph);
- archerPose(g,q);g.bob=RGAIT.on&&g.st!=='dead'?q.bob||0:0;return humanPose(q)}
+ gobFlinchAdd(g,q);archerPose(g,q);g.bob=RGAIT.on&&g.st!=='dead'?q.bob||0:0;return humanPose(q)}
 // root tilt for lying states (face-down when pinned, on the back when dead)
 function gobRootTilt(g){if(g.st==='pinned')return 1.45;if(g.st==='reform')return -1.45*(1-sst(0,.55,g.t/SKEL_REFORM));if(g.st==='escape'&&g.from==='pinned')return 1.45*(1-sst(0,.85,g.t/1.4));if(g.st==='dead')return -1.45*sst(0,.6,g.t);return 0}
 // states where the feet follow the stride gait and may be pinned to the ground (attacks/reactions keep their authored leg poses)

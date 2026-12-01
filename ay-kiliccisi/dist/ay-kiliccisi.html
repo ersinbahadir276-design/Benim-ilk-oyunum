@@ -1488,7 +1488,7 @@ function wolfHurt(w,dmg,dirx,dirz,P){if(w.dead)return false;w.hp-=dmg;w.flash=1;
  if(w.st==='pin'){P.pinBy=null}
  // no stun-lock: a wolf already committed to an attack shrugs the hit off; the second hit in a row makes it leap away and counter
  if(!w.tame){w.combo=GT.clock-(w.lastHit||-9)<2.5?(w.combo||0)+1:1;w.lastHit=GT.clock;
-  if((w.st==='windup'||w.st==='pounce')&&w.combo<4){w.kx*=.2;w.kz*=.2}
+  if((w.st==='windup'||w.st==='pounce')&&w.combo<4||w.st==='howl'){w.kx*=.2;w.kz*=.2}
   else if(w.combo>=2&&w.st!=='pin'){w.st='evade';w.t=0;w.air=0;w.pitch=0;w.kx=dirx*9;w.kz=dirz*9;w.combo=0}
   else{w.st='hurt';w.t=0;w.air=0;w.pitch=0}}
  wolfReact(w,dmg,dirx,dirz);
@@ -1590,7 +1590,7 @@ function wolfGround(w,sc,H,moving,run){if(w.gp===undefined){w.gp=0;w.gd=0}
 const WREACT={on:1,pitch:.24,roll:.22,shift:.11,drop:.07,head:.35,hyaw:.4,tail:.5};
 function wolfReact(w,dmg,dirx,dirz){if(!WREACT.on)return;const fx=Math.sin(w.yaw),fz=Math.cos(w.yaw),n=Math.hypot(dirx,dirz)||1;
  w.hrF=(dirx*fx+dirz*fz)/n;w.hrS=(dirx*fz-dirz*fx)/n;w.hrX=dirx/n;w.hrZ=dirz/n;
- w.hrA=cl(.6+dmg/Math.max(1,w.max||1)*2,.6,1)*((w.st==='windup'||w.st==='pounce')?.35:1);w.hrT=GT.clock}
+ w.hrA=cl(.6+dmg/Math.max(1,w.max||1)*2,.6,1)*((w.st==='windup'||w.st==='pounce'||w.st==='howl')?.35:1);w.hrT=GT.clock}
 function wolfReactEnv(w){if(!WREACT.on||w.hrT===undefined||w.dead)return 0;const t=GT.clock-w.hrT;if(t<0||t>.75)return 0;
  if(t<.07)return sst(0,1,t/.07)*w.hrA;const u=t-.07;return Math.exp(-u*6)*Math.cos(u*8.5)*w.hrA}
 function drawWolves(P,time){const near=wolves.filter(w=>!(w.dead>8)).map(w=>[Math.hypot(w.x-P.x,w.z-P.z),w]).filter(a=>a[0]<150).sort((a,b)=>a[0]-b[0]).slice(0,WSLOTS);
@@ -1901,7 +1901,7 @@ function gobHurt(g,dmg,dx,dz,kind){if(g.dead)return false;g.hp-=dmg;g.flash=1;g.
  if(g.hp<=0&&g.skel&&skelCollapse(g,kind))return false;
  if(g.hp<=0){g.hp=0;g.dead=1;g.st='dead';g.t=0;g.held=null;return true}
  const kb=g.big?1.2:5;g.kx=dx*kb;g.kz=dz*kb;{const l=Math.hypot(dx,dz);if(l>1e-3){const fx=Math.sin(g.yaw),fz=Math.cos(g.yaw);g.hf=(dx*fx+dz*fz)/l;g.hs=(dx*fz-dz*fx)/l}else{g.hf=-1;g.hs=0}}
- if(g.st!=='escape'&&g.st!=='choked'&&g.st!=='pinned'){if(!g.big||kind==='heavy'||kind==='jumpatk'){if(g.st!=='stagger'){g.st='hurt';g.t=0}}else if(!g.hostile()){g.st='chase';g.t=0}}
+ if(g.st!=='escape'&&g.st!=='choked'&&g.st!=='pinned'){if(!g.big||kind==='heavy'||kind==='jumpatk'){if(g.st!=='stagger'){g.st='hurt';g.t=0}}else{if(!g.hostile()){g.st='chase';g.t=0}gobFlinch(g,dmg,kind)}}
  alertGroup(g,P,22,GOBS);return false}
 const gobTokens=()=>GOBS.filter(g=>!g.dead&&!g.big&&(g.st==='windup'||g.st==='strike')).length;
 function updateGob(g,dt){g.t+=dt;g.flash=Math.max(0,g.flash-dt*6);g.cd-=dt;const d=Math.hypot(P.x-g.x,P.z-g.z);
@@ -1956,6 +1956,16 @@ function gobHurtPose(g,q){const k=sst(0,.06,g.t)*(1-sst(.1,.3,g.t)),f=g.hf,sd=g.
  q.RsX=-1.1*k-.2;q.LsX=-1.0*k-.2;q.RsZ=.35+.3*k;q.LsZ=.35+.3*k;
  const lead=sd>.3?'R':sd<-.3?'L':'R';q[lead+'hX']=(.5*back-.5*fwd)*st;q.LkX=.2+.3*st;q.RkX=.2+.3*st}
 const GREACT={side:-1};
+// ===== flinch layer (GFLINCH): super-armoured foes (big goblins, Kırık Diş) used to take light hits with no movement at all.
+// They still don't stop (no 'hurt' state: the attack, horn or chase goes on), but the torso and head now recoil along the push
+// on top of whatever they're doing: the same directional curve as gobHurtPose, scaled down, torso/head channels only (arms
+// and legs keep the action). Bleed/fire ticks (no direction) don't flinch. GFLINCH.on=0 → old behaviour.
+const GFLINCH={on:1,amt:.45,dur:.32,keys:['spP','hdP','hipP','spR','hdR','spY']};
+function gobFlinch(g,dmg,kind){if(!GFLINCH.on||!HREACT.on||kind==='bleed'||kind==='fire'||g.hf===undefined)return;
+ g.flT=GT.clock;g.flA=cl(.6+dmg/Math.max(1,g.max||1)*6,.6,1)*(g.st==='windup'||g.st==='strike'?.7:1)}
+function gobFlinchAdd(g,q){if(!GFLINCH.on||g.flT===undefined||g.st==='hurt'||g.st==='dead'||g.st==='stagger')return;const t=GT.clock-g.flT;
+ if(t<0||t>GFLINCH.dur){if(t>GFLINCH.dur)g.flT=undefined;return}const tmp={};gobHurtPose({t:t*.3/GFLINCH.dur,hf:g.hf,hs:g.hs},tmp);
+ const k=GFLINCH.amt*(g.flA||1);for(const n of GFLINCH.keys)if(tmp[n])q[n]=(q[n]||0)+tmp[n]*k}
 function gobPose(g,time){const q={};const A=cl(g.spd/(g.big?2.4:5),0,1),run=g.big?0:cl((g.spd-2)/3,0,1);
  if(g.st!=='dead'&&g.st!=='choked'&&g.st!=='pinned'&&g.st!=='escape'){strideGait(q,g.ph,A,run,g.R.def,g.sc);q.spP=(q.spP||0)+(g.big?.25:.32);q.hdP=-.2;q.hdY=g.hyaw;q.LsZ=.25;q.RsZ=.25;q.ReX=(q.ReX||0)-.6;q.LeX=(q.LeX||0)-.4}
  const u=g.big?g.t/1.35:g.t/.5;
@@ -1981,7 +1991,7 @@ function gobPose(g,time){const q={};const A=cl(g.spd/(g.big?2.4:5),0,1),run=g.bi
  case'rise':case'reform':{const k=sst(0,1,g.t/(g.st==='rise'?SKEL_RISE:SKEL_REFORM));q.RsX=lp(-2.7,-.3,k);q.LsX=lp(-2.9,-.2,k);q.RsZ=.35;q.LsZ=.35;q.ReX=-.5;q.LeX=-.6;q.spP=lp(.6,.2,k)+Math.sin(g.t*11)*.06*(1-k);q.hdP=lp(.7,-.1,k);q.jaw=.5*(1-k)+.2*Math.abs(Math.sin(g.t*7));q.LhX=lp(-.9,0,k);q.LkX=lp(1.3,0,k);q.RhX=lp(-.5,0,k);q.RkX=lp(.9,0,k);break}
  case'dead':break}
  if(g.skel&&g.st!=='dead')q.jaw=(q.jaw||0)+.12+.08*Math.sin(time*3+g.ph);
- archerPose(g,q);g.bob=RGAIT.on&&g.st!=='dead'?q.bob||0:0;return humanPose(q)}
+ gobFlinchAdd(g,q);archerPose(g,q);g.bob=RGAIT.on&&g.st!=='dead'?q.bob||0:0;return humanPose(q)}
 // root tilt for lying states (face-down when pinned, on the back when dead)
 function gobRootTilt(g){if(g.st==='pinned')return 1.45;if(g.st==='reform')return -1.45*(1-sst(0,.55,g.t/SKEL_REFORM));if(g.st==='escape'&&g.from==='pinned')return 1.45*(1-sst(0,.85,g.t/1.4));if(g.st==='dead')return -1.45*sst(0,.6,g.t);return 0}
 // states where the feet follow the stride gait and may be pinned to the ground (attacks/reactions keep their authored leg poses)
@@ -3687,7 +3697,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={GFLINCH,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

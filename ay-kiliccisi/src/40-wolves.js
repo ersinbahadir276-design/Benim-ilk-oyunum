@@ -50,7 +50,7 @@ function wolfHurt(w,dmg,dirx,dirz,P){if(w.dead)return false;w.hp-=dmg;w.flash=1;
  if(w.st==='pin'){P.pinBy=null}
  // no stun-lock: a wolf already committed to an attack shrugs the hit off; the second hit in a row makes it leap away and counter
  if(!w.tame){w.combo=GT.clock-(w.lastHit||-9)<2.5?(w.combo||0)+1:1;w.lastHit=GT.clock;
-  if((w.st==='windup'||w.st==='pounce')&&w.combo<4){w.kx*=.2;w.kz*=.2}
+  if((w.st==='windup'||w.st==='pounce')&&w.combo<4||w.st==='howl'){w.kx*=.2;w.kz*=.2}
   else if(w.combo>=2&&w.st!=='pin'){w.st='evade';w.t=0;w.air=0;w.pitch=0;w.kx=dirx*9;w.kz=dirz*9;w.combo=0}
   else{w.st='hurt';w.t=0;w.air=0;w.pitch=0}}
  wolfReact(w,dmg,dirx,dirz);
@@ -152,7 +152,7 @@ function wolfGround(w,sc,H,moving,run){if(w.gp===undefined){w.gp=0;w.gd=0}
 const WREACT={on:1,pitch:.24,roll:.22,shift:.11,drop:.07,head:.35,hyaw:.4,tail:.5};
 function wolfReact(w,dmg,dirx,dirz){if(!WREACT.on)return;const fx=Math.sin(w.yaw),fz=Math.cos(w.yaw),n=Math.hypot(dirx,dirz)||1;
  w.hrF=(dirx*fx+dirz*fz)/n;w.hrS=(dirx*fz-dirz*fx)/n;w.hrX=dirx/n;w.hrZ=dirz/n;
- w.hrA=cl(.6+dmg/Math.max(1,w.max||1)*2,.6,1)*((w.st==='windup'||w.st==='pounce')?.35:1);w.hrT=GT.clock}
+ w.hrA=cl(.6+dmg/Math.max(1,w.max||1)*2,.6,1)*((w.st==='windup'||w.st==='pounce'||w.st==='howl')?.35:1);w.hrT=GT.clock}
 function wolfReactEnv(w){if(!WREACT.on||w.hrT===undefined||w.dead)return 0;const t=GT.clock-w.hrT;if(t<0||t>.75)return 0;
  if(t<.07)return sst(0,1,t/.07)*w.hrA;const u=t-.07;return Math.exp(-u*6)*Math.cos(u*8.5)*w.hrA}
 function drawWolves(P,time){const near=wolves.filter(w=>!(w.dead>8)).map(w=>[Math.hypot(w.x-P.x,w.z-P.z),w]).filter(a=>a[0]<150).sort((a,b)=>a[0]-b[0]).slice(0,WSLOTS);
