@@ -47,6 +47,8 @@ function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;co
   else for(let i=0;i<3;i++)if(s<K[i+1][1]){const t=(s-K[i][1])/(K[i+1][1]-K[i][1]),u=i===0?sst(0,1,t):t;W[K[i][0]]=1-u;W[K[i+1][0]]=u;break}}
  // combat-ready: the idle share of the blend becomes Sword_Idle (guard stance) by P.cbt (cbtUpdate, below)
  if(W.idle&&P.cbt>.005&&CLIP.clips.sidle){W.sidle=W.idle*P.cbt;W.idle*=1-P.cbt}
+ // slow lock-on side-step (32g-sidestep.js): its share of the blend plays the guard stance's legs instead of the walk
+ { const k=typeof sstW==='function'?sstW():0;if(k>0&&CLIP.clips.sidle&&!P.crouch){for(const j in W)W[j]*=1-k;W.sidle=(W.sidle||0)+k}}
  // moving clips: while a foot is on the ground the phase advances so that foot sweeps back exactly as fast as the body
  // moves (CLIP.sweep = metres the planted foot travels per unit phase, measured once on Kael's legs by clipStrides);
  // in the flight / swing parts the clip keeps its old cadence (natural cadence scaled by speed/reference, .45-1.6x).
@@ -208,6 +210,7 @@ function strafeGait(dt,s){const S=P.sf||(P.sf={w:0,a:0,back:0,ly:0}),on=strafing
   if(!S.back&&ab>PI/2+STRAFE.flip)S.back=1;else if(S.back&&ab<PI/2-STRAFE.flip)S.back=0;
   want=cl(S.back?angd(a+PI,0):a,-STRAFE.lim,STRAFE.lim)}
  else if(!on||s<.05)S.back=0;
+ want*=1-sstW();// (the slow side-step keeps the hips and legs square)
  S.ly+=cl((want*S.w-S.ly)*Math.min(1,dt*STRAFE.rate),-STRAFE.vmax*dt,STRAFE.vmax*dt);// eased, at most vmax rad/s
  if(Math.abs(S.ly)<1e-4&&!want)S.ly=0;
  return S.back&&on?-1:1}

@@ -127,7 +127,7 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);if(P.hr)P.hr.t+=dt;P.flash=
  const moveFree=(sp,turn=12)=>{if(il>.05){P.yaw+=angd(Math.atan2(wx,wz),P.yaw)*Math.min(1,dt*turn);P.vx=lp(P.vx,wx/il*sp,Math.min(1,dt*12));P.vz=lp(P.vz,wz/il*sp,Math.min(1,dt*12))}else{P.vx=lp(P.vx,0,Math.min(1,dt*14));P.vz=lp(P.vz,0,Math.min(1,dt*14))}};
  // lock-on strafe (32-anim.js): face the locked target, move along the stick at side-step / back-step speed
  const moveLock=(sp)=>{const f=P.lock,fy=Math.atan2(f.x-P.x,f.z-P.z);P.yaw+=angd(fy,P.yaw)*Math.min(1,dt*STRAFE.turn);
-  if(il>.05){const v=Math.min(sp,strafeSpd(angd(Math.atan2(wx,wz),P.yaw))*spdMul()*il);P.vx=lp(P.vx,wx/il*v,Math.min(1,dt*12));P.vz=lp(P.vz,wz/il*v,Math.min(1,dt*12))}
+  P.sfv=0;if(il>.05){const v=Math.min(sp,strafeSpd(angd(Math.atan2(wx,wz),P.yaw))*spdMul()*il);P.sfv=v;P.vx=lp(P.vx,wx/il*v,Math.min(1,dt*12));P.vz=lp(P.vz,wz/il*v,Math.min(1,dt*12))}
   else{P.vx=lp(P.vx,0,Math.min(1,dt*14));P.vz=lp(P.vz,0,Math.min(1,dt*14))}};
  const slide=(k)=>{P.vx*=Math.exp(-dt*k);P.vz*=Math.exp(-dt*k)};
  let move=true;
