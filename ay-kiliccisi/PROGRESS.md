@@ -9,6 +9,27 @@ Testler (Playwright + yazılımsal WebGL): `NODE_PATH=$(npm root -g) node test/h
 - `s-p2shots.js`, `s-p2portrait.js` → ekran görüntüleri (`test/out/`)
 Hikâye ve karakterler: `SENARYO.md`. Yayın: claude.ai artifact XSyZ8dWNspYrNFxSMeMqp4 (aynı adrese güncellenir).
 
+## Zamanlanmış görev — özellik listesi (her çalıştırmada en üstteki bitmemiş iş ilerletilir)
+- [ ] 1. Yüksek kaliteli erkek kahraman (Kael, Kara Zırh) — DEVAM EDİYOR (aşağıdaki "kahraman zırhını yeniden tasarla" maddesi)
+- [ ] 2. Gerçekçi 3B karakter animasyonları (anahtar kareli klip + IK + harmanlama; ANALIZ.md §3)
+- [ ] 3. Gönderilen GLB modellerinin entegrasyonu (elf gövdesi, saç, ejderha var; Kawaiope kızı, wolf_puppy kurtları bekliyor)
+- [ ] 4. Çok sayıda hayvan ve yaratık (iskelet, örümcek, golem, hortlak, geyik/kuş…)
+- [ ] 5. Yaratık evcilleştirme ve yapay zekâ (Veyra yoldaş YZ var; evcil yaratık sistemi Ay Kılıççısı'nda yok)
+- [ ] 6. Açık dünya, savaş, envanter, ilerleme (çoğu var; harita büyütme, zindanlar, yetenek ağacı kaldı)
+- [ ] 7. Android performansı ve mobil kontroller (gerçek cihazda ölçülemedi; HUD düzenleyici yok)
+
+### Çalıştırma günlüğü
+- 2026-12-02 (özellik 1): Kahraman miğferi ve göğüs zırhı düzeltildi. Miğferdeki ışıma artık yüzey boyası (decal) değil, T-yarığın
+  dibinde ayrı bir ışıyan parça (`eyes`) → turuncu leke vizöre taşmıyor. Vizörün altındaki kara boşluk (çene ile gaga arası)
+  dolu `chin` plakasıyla kapandı; nefes delikleri temiz koyu yarık olarak görünüyor. Göğüs zırhına bronz kabartma hilal
+  (`sigil`, Ay Kılıççısı'nın işareti) eklendi. Üçgen bütçesi aynı (~21k). Yeni araç: `tools/sculpt/unpack.mjs` — cache/ git'te
+  yok ve build.mjs models.js'i yalnızca önbellekteki .bin'lerden yeniden yazıyor; temiz kopyada ÖNCE unpack çalıştırılmalı
+  (yoksa yeniden derlenmeyen modeller oyundan düşer — bu çalıştırmada bigGoblin neredeyse kayboluyordu, düzeltildi).
+  Testler: s-mech 47/47, s-loop 71/71, s-ui 7/7; s-hero ekran görüntüleri kontrol edildi.
+  **Sıradaki (özellik 1 için):** sırt plakası ve pelerin bağlantısı (arkadan bakınca kürk altı düz), omuzlukların alt
+  kenarı, ellerin/eldivenlerin yakın görünüşü, kürkün yakından testere gibi görünmesi (daha yumuşak tutam); sonra özellik 2'ye geç
+  (kahraman için anahtar kareli yürüme/koşu/saldırı klipleri).
+
 ## Tasarım kararları (oyun yönetmeni notları)
 
 **Neden 3 saat kalır?** Her bölgenin bir hikâye sebebi, bir mini boss'u, saklı sandıkları ve bir sunağı var.
@@ -68,7 +89,7 @@ yumuşak birleşim, kesme düzlemleri, gürültü ile kürk/kumaş. Voksel ızga
 meshoptimizer sadeleştirme (~20k üçgen) → köşe başına: SDF normali, malzeme rengi + gürültü + kenar aşınması +
 oyuk kiri + gömülü gölge (AO), malzeme kanalı (parlaklık, metal, ışıma, renklenebilir), 4 kemik ağırlığı.
 Çıktı: `data/models.js` (gzip+base64), oyunda `decodeModels()` (10-engine.js) açar → `MODEL[ad]`.
-Çalıştırma: `cd tools/sculpt && npm install` (bir kez), sonra `node --max-old-space-size=6000 tools/sculpt/build.mjs [ad]`.
+Çalıştırma: `cd tools/sculpt && npm install` (bir kez), `node tools/sculpt/unpack.mjs` (temiz kopyada bir kez), sonra `node --max-old-space-size=6000 tools/sculpt/build.mjs [ad]`.
 İskeletler: `test/s-skel.js` oyundan `tools/sculpt/skeletons.json` üretir. İnceleme: `node test/view.js <ad> <çıktı>`.
 Motor: 4 ağırlıklı GPU deri (aJ/aK vec4), malzeme kanalı aM, `obj({pbr:1})` → yeni ışık (gök/zemin ortamı,
 metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
