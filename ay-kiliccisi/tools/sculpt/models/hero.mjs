@@ -83,6 +83,10 @@ export default function hero(ALL) {
   ['Proximal', 'Intermediate', 'Distal'].forEach((seg, s) => {
     L({ name: 'mitt' + seg, mat: 'plate', boneFn: fingerW(seg), rigid: false, tau: 0.004, k: 0.004, sdf: U(0.004, box([(kx[s] + kx[s + 1]) / 2, 1.648, -0.001], [(kx[s + 1] - kx[s]) / 2 + 0.002, 0.016 - s * 0.001, 0.046 - s * 0.002], null, 0.013),
       I(0.003, box([(kx[s] + kx[s + 1]) / 2 - 0.004, 1.652, -0.001], [(kx[s + 1] - kx[s]) / 2 + 0.003, 0.018, 0.048 - s * 0.002], null, 0.014), slab(1.655, 1.7))) }); });
+  const fz = ['Index', 'Middle', 'Ring', 'Little'].map((f) => B['left' + f + 'Proximal'][2]);
+  L({ name: 'knuckles', mat: 'plate', bone: 'leftHand', rigid: true, k: 0.004, sdf: U(0.004, I(0.004, shell(ellipsoid([kx[0] - 0.004, 1.648, 0], [0.026, 0.03, 0.058]), 0.007), slab(1.656, 1.69)),
+    ...fz.map((z) => cone([kx[0] - 0.002, 1.672, z], [kx[0] + 0.006, 1.703, z], 0.0105, 0.0025))) });
+  L({ name: 'knuckleTrim', mat: 'trim', bone: 'leftHand', rigid: true, k: 0.003, sdf: I(0.003, shell(ellipsoid([kx[0] - 0.004, 1.648, 0], [0.026, 0.03, 0.058]), 0.0085), slab(1.656, 1.69), xcut(kx[0] - 0.022, -1), xcut(kx[0] - 0.012, 1)) });
   const th = ['Proximal', 'Intermediate', 'Distal'].map((s) => B['leftThumb' + s]), tt = v3.add(th[2], v3.mul(v3.norm(v3.sub(th[2], th[1])), 0.03));
   [[th[0], th[1], 'Proximal'], [th[1], th[2], 'Intermediate'], [th[2], tt, 'Distal']].forEach(([a, b, s]) => L({ name: 'thumb' + s, mat: 'plate', bone: 'leftThumb' + s, rigid: true, k: 0.004, sdf: cone(a, b, 0.016, 0.014) }));
 
@@ -103,13 +107,17 @@ export default function hero(ALL) {
   L({ name: 'sole', mat: 'leather', tau: 0.02, k: 0.006, sdf: I(0.004, grow(foot, 0.006), plane([0, 0.022, 0], [0, 1, 0]), plane([0, 0.0, 0], [0, -1, 0])), boneFn: footFn });
 
   // ------------------------------------------------------------ the great helm: flat-sided skull, beaked visor with a keel, T-slit, fin crest, swept horns
-  const skull = I(0.03, ellipsoid([0, 1.935, -0.012], [0.128, 0.145, 0.152]), box([0, 1.93, 0], [0.114, 0.2, 0.2]));
-  const prow = I(0.008, ellipsoid([0, 1.885, 0.035], [0.118, 0.12, 0.165]), symX(plane([0, 0, 0.205], [0.5, 0, 0.866])), slab(1.775, 2.0), box([0, 1.9, 0], [0.116, 0.2, 0.3]));
+  const skull = I(0.024, ellipsoid([0, 1.94, -0.012], [0.126, 0.15, 0.152]), box([0, 1.93, 0], [0.106, 0.2, 0.2]));
+  const prow = I(0.008, ellipsoid([0, 1.885, 0.035], [0.118, 0.12, 0.165]), symX(plane([0, 0, 0.222], [0.6, 0, 0.8])), slab(1.775, 2.0), box([0, 1.9, 0], [0.116, 0.2, 0.3]));
   const slitH = box([0, 1.905, 0.17], [0.062, 0.0065, 0.1], null, 0.002), slitV = box([0, 1.872, 0.18], [0.006, 0.026, 0.1], null, 0.002);
   const breaths = U(0, ...[-1, 1].map((s) => U(0, ...[0, 1, 2].map((i) => box([s * (0.045 + i * 0.016), 1.84 - i * 0.004, 0.17], [0.0045, 0.018, 0.08], rot.y(s * 0.5), 0.003)))));
   const helm = Sub(0.004, U(0.02, skull, prow), slitH, slitV, breaths, cone([0, 1.6, 0.0], [0, 1.8, 0.0], 0.07, 0.068), plane([0, 1.785, 0], [0, 1, -0.3]));
   C({ name: 'helm', mat: 'plate', bone: 'Head', rigid: true, k: 0.01, sdf: helm });
-  C({ name: 'brow', mat: 'trim', bone: 'Head', rigid: true, k: 0.006, sdf: U(0.008, cone([0, 1.928, 0.19], [0.118, 1.945, 0.075], 0.011, 0.009), cone([0, 1.928, 0.19], [-0.118, 1.945, 0.075], 0.011, 0.009)) });
+  // brow band hugs the helm surface (the old floating cones read as stray sticks) + a raised keel on the chin below the T-slit
+  const helmOut = U(0.02, skull, prow);
+  C({ name: 'brow', mat: 'trim', bone: 'Head', rigid: true, k: 0.004, sdf: I(0.003, shell(helmOut, 0.0065, 0.004), I(0, plane([0, 1.935, 0], [0, 1, -0.25]), plane([0, 1.915, 0], [0, -1, 0.25])), zcut(0.02, -1)) });
+  C({ name: 'keel', mat: 'plate', bone: 'Head', rigid: true, k: 0.004, sdf: I(0.004, grow(prow, 0.009), box([0, 1.86, 0.15], [0.0075, 0.14, 0.12], null, 0.003), plane([0, 1.84, 0], [0, 1, 0]), plane([0, 1.785, 0], [0, -1, 0])) });
+  C({ name: 'cheeks', mat: 'plate', bone: 'Head', rigid: true, k: 0.004, sdf: symX(I(0.004, shell(ellipsoid([0, 1.83, 0.01], [0.13, 0.09, 0.16]), 0.0075), xcut(0.06, -1), zcut(-0.04, -1), slab(1.775, 1.88))) });
   C({ name: 'crest', mat: 'plate', bone: 'Head', rigid: true, k: 0.008, sdf: I(0.003, ellipsoid([0, 1.935, -0.02], [0.04, 0.163, 0.17]), box([0, 2.0, -0.02], [0.0085, 0.12, 0.2], null, 0.003), plane([0, 2.0, 0], [0, -1, 0.2])) });
   C({ name: 'bevor', mat: 'plate', bone: 'Head', rigid: true, k: 0.004, sdf: U(0.004, ...[0, 1].map((i) => I(0.004, shell(ellipsoid([0, 1.8 - i * 0.03, 0.02], [0.118 - i * 0.008, 0.08, 0.14 - i * 0.008]), 0.008), slab(1.77 - i * 0.032, 1.805 - i * 0.032), zcut(-0.03, -1)))) });
   C({ name: 'neckGuard', mat: 'plate', bone: 'Head', rigid: true, k: 0.004, sdf: U(0.004, ...[0, 1].map((i) => I(0.004, shell(ellipsoid([0, 1.86 - i * 0.04, -0.02], [0.13 + i * 0.008, 0.11, 0.155 + i * 0.008]), 0.008), zcut(-0.02, 1), slab(1.78 - i * 0.04, 1.84 - i * 0.04)))) });
