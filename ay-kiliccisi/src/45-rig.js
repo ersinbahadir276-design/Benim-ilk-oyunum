@@ -160,6 +160,35 @@ function humanPose(q){const r=[];r[0]=eul(q.hipP||0,q.hipY||0,q.roll||0);r[1]=eu
 function gaitPose(q,ph,a,run){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.35),B=a*(.9+run*.6);q.LhX=(q.LhX||0)-s*A;q.RhX=(q.RhX||0)+s*A;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
  q.LfX=(q.LfX||0)-Math.max(0,-c)*.25*a;q.RfX=(q.RfX||0)-Math.max(0,c)*.25*a;q.LsX=(q.LsX||0)+s*A*.8;q.RsX=(q.RsX||0)-s*A*.8;q.LeX=(q.LeX||0)-.25-run*.9*a;q.ReX=(q.ReX||0)-.25-run*.9*a;
  q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-Math.abs(s)*(.02+run*.04)*a;return q}
+// ---------- distance-matched stride for humanoid rigs (villagers, merchants, guards, goblins, skeletons, Veyra)
+// The sine gait above swings each thigh by a fixed angle whatever the speed, so a planted foot slid at 1-2x body speed.
+// rigStride keeps gaitPose's arms and spine but drives each ankle along a path: in stance (duty fraction of the cycle)
+// it sweeps back linearly by exactly the distance the body covers (the caller advances the phase by rigRate() rad per
+// metre), the rear foot rolls onto its toes (heel-off, toe stays put), and the swing returns it on a smoothstep with a
+// lift. Thigh and knee come from an analytic two-bone solve in the hip's sagittal plane; the pelvis height follows a
+// smooth curve fitted so every planted ankle stays reachable. Slow walkers take shorter steps. RGAIT.on=0 = sine gait.
+const RGAIT={on:1,toe:.1,last:null};
+function rgParams(def,sc,a,run){const A=def.rgA||(def.rgA=Math.hypot(...def[10].o)),B=def.rgB||(def.rgB=Math.hypot(...def[11].o)),L=A+B;
+ const duty=lp(.62,.36,run),h=L*lp(.36,.5,run)*lp(.6,1,sst(0,1,a));
+ return{A,B,L,duty,h,rate:PI*duty/(h*sc),lift:L*lp(.08,.2,run),reach:L*lp(.993,.96,run),th:lp(.45,.7,run),hf:lp(.4,.55,run),toe:RGAIT.toe*L/.79,run}}
+function rigRate(def,sc,a,run,old){return RGAIT.on?rgParams(def,sc,a,run).rate:old}
+// ankle path for one leg at cycle angle t (0 = touchdown, foot forward): [forward x, rise y, foot pitch, planted]
+function rgFoot(G,t){const u=t/(2*PI),T=G.toe;
+ if(u<G.duty){const s=u/G.duty,k=G.th*sst(1-G.hf,1,s);return[G.h*(1-2*s)+T*(1-Math.cos(k)),T*Math.sin(k),k,1]}
+ const v=(u-G.duty)/(1-G.duty),e=sst(0,1,v),x0=-G.h+T*(1-Math.cos(G.th)),y0=T*Math.sin(G.th);
+ return[lp(x0,G.h,e),y0*(1-e)+G.lift*Math.sin(PI*v),G.th*(1-sst(0,.55,v))-.12*G.run*Math.sin(PI*v),0]}
+function rigStride(q,ph,a,run,def,sc){const q0={LhX:q.LhX||0,RhX:q.RhX||0,LkX:q.LkX||0,RkX:q.RkX||0,LfX:q.LfX||0,RfX:q.RfX||0};gaitPose(q,ph,a,run);
+ const w=RGAIT.on?sst(0,.12,a):0;if(w<=0)return q;const G=rgParams(def,sc,a,run),R2=G.reach*G.reach,W=2*PI,md=t=>(t%W+W)%W;
+ // highest pelvis each planted foot allows, then a smooth curve (low at double support when walking, mid-stance when running) under it
+ const Dr=t=>{let m=G.reach;for(const tt of[t,md(t+PI)]){const f=rgFoot(G,tt);if(f[3])m=Math.min(m,Math.sqrt(Math.max(0,R2-f[0]*f[0]))+f[1])}return m};
+ const tm=lp(PI*(G.duty-.5),PI*G.duty,run),Bb=(G.reach-Math.sqrt(R2-G.h*G.h))*lp(.55,.8,run);
+ let D0=1e9;for(let j=0;j<48;j++){const t=j/48*W;D0=Math.min(D0,Dr(t)+Bb*Math.cos(2*(t-tm)))}
+ const tA=md(ph-PI/2),D=D0-Bb*Math.cos(2*(tA-tm)),out=[];
+ for(const[sd,t]of[['L',tA],['R',md(tA+PI)]]){const f=rgFoot(G,t),ty=-(D-f[1]),tz=f[0],A=G.A,B=G.B;
+  const Lr=cl(Math.hypot(ty,tz),Math.abs(A-B)+.01,(A+B)*.999),kx=Math.max(0,PI-Math.acos(cl((A*A+B*B-Lr*Lr)/(2*A*B),-1,1)));
+  const hx=angd(Math.atan2(tz,ty)-Math.atan2(-B*Math.sin(kx),-A-B*Math.cos(kx)),0);
+  q[sd+'hX']=lp(q[sd+'hX'],q0[sd+'hX']+hx,w);q[sd+'kX']=lp(q[sd+'kX'],q0[sd+'kX']+kx,w);q[sd+'fX']=lp(q[sd+'fX'],q0[sd+'fX']-(hx+kx)+f[2],w);out.push(f[3])}
+ q.bob=lp(q.bob||0,(D-G.L)*sc,w);RGAIT.last={D,planted:out,rate:G.rate,h:G.h};return q}
 function lerpPose(p,q,k){for(const n in q){if(n in p)p[n]+=(q[n]-p[n])*k;else p[n]=q[n]}for(const n in p)if(!(n in q))p[n]+=(0-p[n])*k;return p}
 // ---------- terrain foot IK for humanoid rigs (goblins, skeletons, villagers, guards, Veyra)
 // rot = humanPose() output (edited in place). One FK pass finds where the ankles land; each ankle is moved by the
