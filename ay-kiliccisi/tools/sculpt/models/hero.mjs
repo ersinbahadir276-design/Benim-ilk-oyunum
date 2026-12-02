@@ -31,6 +31,18 @@ export default function hero(ALL) {
   const cuirass = Sub(0.008, cuirSolid, neckHole, armHoles, engr);
   C({ name: 'cuirass', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.006, sdf: cuirass });
   C({ name: 'cuirRim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.004, U(0, I(0.004, grow(cuirSolid, 0.006), slab(1.3, 1.322)), I(0.004, grow(cuirSolid, 0.006), shell(neckHole, 0.012))), neckHole, armHoles) });
+  // gothic plackart: a second plate over the belly whose pointed top rises to the sternum, bronze-rimmed,
+  // and the order's crescent moon on the chest
+  const front = (z0) => zcut(z0, -1), vTop = (y) => symX(plane([0, y, 0], [0.62, 1, 0]));
+  const placS = I(0.006, grow(cuirSolid, 0.014), vTop(1.47), slab(1.305, 1.5), front(0.035));
+  C({ name: 'plackart', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.005, sdf: Sub(0.004, placS, grow(cuirSolid, 0.002)) });
+  C({ name: 'plackartRim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.003, I(0.003, grow(cuirSolid, 0.019), vTop(1.474), slab(1.305, 1.5), front(0.04)), vTop(1.45), grow(cuirSolid, 0.004)) });
+  const crescent = Sub(0.002, ellipsoid([0, 1.535, 0.2], [0.05, 0.05, 0.12]), ellipsoid([0.024, 1.548, 0.2], [0.043, 0.043, 0.14]));
+  C({ name: 'moon', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.002, sdf: I(0.003, grow(cuirSolid, 0.011), crescent, front(0.1)) });
+  // rivets seated on the plackart's rim (z found by marching onto the surface)
+  const surfZ = (n, x, y) => { let lo = 0, hi = 0.4; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (n.d(x, y, m) < 0) lo = m; else hi = m; } return lo; };
+  const rimOut = grow(cuirSolid, 0.019);
+  C({ name: 'cuirRivets', mat: 'rivet', bone: 'UpperChest', rigid: true, k: 0, sdf: symX(U(0, ...[0.045, 0.1, 0.155, 0.205].map((x) => { const y = 1.462 - 0.62 * x; return sphere([x, y, surfZ(rimOut, x, y) - 0.002], 0.0075); }))) });
   for (let i = 0; i < 3; i++) { const y1 = 1.315 - i * 0.05;
     C({ name: 'lame' + i, mat: 'plate', bone: i < 2 ? 'Spine' : 'Hips', rigid: true, k: 0.004, sdf: I(0.006, ellipsoid([0, 1.21, 0.005], [0.2 + i * 0.006, 0.23, 0.162 + i * 0.006]), slab(y1 - 0.056, y1)) }); }
   const beltE = ellipsoid([0, 1.13, 0.005], [0.212, 0.12, 0.172]);
