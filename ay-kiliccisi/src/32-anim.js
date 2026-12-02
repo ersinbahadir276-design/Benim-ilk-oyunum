@@ -210,7 +210,8 @@ function strafeGait(dt,s){const S=P.sf||(P.sf={w:0,a:0,back:0,ly:0}),on=strafing
   if(!S.back&&ab>PI/2+STRAFE.flip)S.back=1;else if(S.back&&ab<PI/2-STRAFE.flip)S.back=0;
   want=cl(S.back?angd(a+PI,0):a,-STRAFE.lim,STRAFE.lim)}
  else if(!on||s<.05)S.back=0;
- want*=1-sstW();// (the slow side-step keeps the hips and legs square)
+ // (cross-over: open towards the side actually travelled to, S.a, also on a back-diagonal where 'want' is flipped)
+ {const k=sstW(),x=sstX();want=want*(1-k)+(on&&s>.12?x*Math.sign(S.a)*Math.min(Math.abs(Math.sin(S.a))*PI/2,SSTX.open):0)}// (the slow side-step keeps the hips and legs square; the cross-over opens them SSTX.open)
  S.ly+=cl((want*S.w-S.ly)*Math.min(1,dt*STRAFE.rate),-STRAFE.vmax*dt,STRAFE.vmax*dt);// eased, at most vmax rad/s
  if(Math.abs(S.ly)<1e-4&&!want)S.ly=0;
  return S.back&&on?-1:1}
