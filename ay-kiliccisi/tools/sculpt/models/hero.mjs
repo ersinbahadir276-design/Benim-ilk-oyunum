@@ -3,6 +3,11 @@
 // skeleton (proportions measured from berserk_armor's bones; every surface here is our own design).
 import { v3, rot, sphere, cone, tube, ellipsoid, box, plane, horn, U, Sub, I, shell, grow, disp, mirrorX, symX, fbm, noise } from '../sdf.mjs';
 
+// distance to a polyline in the XY plane only (an infinite extrusion along Z), minus a radius
+const curveXY = (pts, r) => ({ d: (x, y) => { let m = 1e9; for (let i = 0; i < pts.length - 1; i++) { const [ax, ay] = pts[i], [bx, by] = pts[i + 1], ux = bx - ax, uy = by - ay;
+  const t = Math.max(0, Math.min(1, ((x - ax) * ux + (y - ay) * uy) / (ux * ux + uy * uy))); m = Math.min(m, Math.hypot(x - ax - ux * t, y - ay - uy * t)); } return m - r; },
+  bb: [Math.min(...pts.map((p) => p[0])) - r, Math.min(...pts.map((p) => p[1])) - r, -1, Math.max(...pts.map((p) => p[0])) + r, Math.max(...pts.map((p) => p[1])) + r, 1] });
+
 export default function hero(ALL) {
   const SK = ALL.hero, B = {}; SK.bones.forEach((b) => { B[b.n] = b.r; });
   const bones = SK.bones.map((b) => b.n), P = [];
@@ -27,8 +32,14 @@ export default function hero(ALL) {
   const taper = symX(plane([0.285, 1.66, 0], [0.36, -0.13, 0]));
   const neckHole = cone([0, 1.6, 0.02], [0, 1.9, 0.04], 0.098, 0.13), armHoles = symX(sphere([0.315, 1.645, 0], 0.1));
   const cuirSolid = I(0.012, lens, bodyE, taper, slab(1.3, 1.69));
-  const engr = U(0, symX(tube([[0.02, 1.62, 0.2], [0.11, 1.52, 0.17], [0.15, 1.4, 0.13]], () => 0.0055)), symX(tube([[0.05, 1.36, 0.19], [0.13, 1.33, 0.15]], () => 0.005)));
-  const cuirass = Sub(0.008, cuirSolid, neckHole, armHoles, engr);
+  const cuirass = Sub(0.008, cuirSolid, neckHole, armHoles);
+  // embossed bronze filigree sweeping from the collar to the flanks, and the order's crescent moon over the sternum
+  // embossed bronze filigree (2D curves pushed through the plate, so they always break its surface) and the order's crescent moon over the sternum
+  const filigree = U(0.004, symX(curveXY([[0.035, 1.6], [0.1, 1.55], [0.15, 1.46], [0.165, 1.37]], 0.006)), symX(curveXY([[0.05, 1.35], [0.1, 1.335], [0.15, 1.345]], 0.005)));
+  C({ name: 'cuirFiligree', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: I(0.003, grow(cuirSolid, 0.0055), filigree, zcut(0.05, -1)) });
+  const moonC = [0, 1.49, 0.12], moonDisc = cone(moonC, v3.add(moonC, [0, 0, 0.14]), 0.058, 0.058);
+  const crescent = Sub(0.004, moonDisc, cone(v3.add(moonC, [0.022, 0.016, 0]), v3.add(moonC, [0.022, 0.016, 0.14]), 0.05, 0.05));
+  C({ name: 'cuirMoon', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: I(0.003, grow(cuirSolid, 0.007), crescent) });
   C({ name: 'cuirass', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.006, sdf: cuirass });
   C({ name: 'cuirRim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.004, U(0, I(0.004, grow(cuirSolid, 0.006), slab(1.3, 1.322)), I(0.004, grow(cuirSolid, 0.006), shell(neckHole, 0.012))), neckHole, armHoles) });
   for (let i = 0; i < 3; i++) { const y1 = 1.315 - i * 0.05;
@@ -105,12 +116,14 @@ export default function hero(ALL) {
   // ------------------------------------------------------------ the great helm: flat-sided skull, beaked visor with a keel, T-slit, fin crest, swept horns
   const skull = I(0.03, ellipsoid([0, 1.935, -0.012], [0.128, 0.145, 0.152]), box([0, 1.93, 0], [0.114, 0.2, 0.2]));
   const prow = I(0.008, ellipsoid([0, 1.885, 0.035], [0.118, 0.12, 0.165]), symX(plane([0, 0, 0.205], [0.5, 0, 0.866])), slab(1.775, 2.0), box([0, 1.9, 0], [0.116, 0.2, 0.3]));
-  const slitH = box([0, 1.905, 0.17], [0.062, 0.0065, 0.1], null, 0.002), slitV = box([0, 1.872, 0.18], [0.006, 0.026, 0.1], null, 0.002);
-  const breaths = U(0, ...[-1, 1].map((s) => U(0, ...[0, 1, 2].map((i) => box([s * (0.045 + i * 0.016), 1.84 - i * 0.004, 0.17], [0.0045, 0.018, 0.08], rot.y(s * 0.5), 0.003)))));
-  const helm = Sub(0.004, U(0.02, skull, prow), slitH, slitV, breaths, cone([0, 1.6, 0.0], [0, 1.8, 0.0], 0.07, 0.068), plane([0, 1.785, 0], [0, 1, -0.3]));
+  const slitH = box([0, 1.905, 0.17], [0.058, 0.0048, 0.1], null, 0.0015), slitV = box([0, 1.876, 0.18], [0.0045, 0.022, 0.1], null, 0.0015);
+  const helm = Sub(0.004, U(0.02, skull, prow), slitH, slitV, cone([0, 1.6, 0.0], [0, 1.8, 0.0], 0.07, 0.068), plane([0, 1.785, 0], [0, 1, -0.3]));
   C({ name: 'helm', mat: 'plate', bone: 'Head', rigid: true, k: 0.01, sdf: helm });
-  C({ name: 'brow', mat: 'trim', bone: 'Head', rigid: true, k: 0.006, sdf: U(0.008, cone([0, 1.928, 0.19], [0.118, 1.945, 0.075], 0.011, 0.009), cone([0, 1.928, 0.19], [-0.118, 1.945, 0.075], 0.011, 0.009)) });
-  C({ name: 'crest', mat: 'plate', bone: 'Head', rigid: true, k: 0.008, sdf: I(0.003, ellipsoid([0, 1.935, -0.02], [0.04, 0.163, 0.17]), box([0, 2.0, -0.02], [0.0085, 0.12, 0.2], null, 0.003), plane([0, 2.0, 0], [0, -1, 0.2])) });
+  const helmSolid = U(0.02, skull, prow);
+  C({ name: 'brow', mat: 'trim', bone: 'Head', rigid: true, k: 0.004, sdf: I(0.003, shell(helmSolid, 0.0075), slab(1.922, 1.936), zcut(0.04, -1)) });
+  const hm = [0, 1.972, 0.1], hmDisc = cone(hm, v3.add(hm, [0, 0, 0.12]), 0.03, 0.03);
+  C({ name: 'helmMoon', mat: 'trim', bone: 'Head', rigid: true, k: 0.002, sdf: I(0.002, grow(helmSolid, 0.006), Sub(0.003, hmDisc, cone(v3.add(hm, [0.011, 0.009, 0]), v3.add(hm, [0.011, 0.009, 0.12]), 0.026, 0.026))) });
+  C({ name: 'crest', mat: 'plate', bone: 'Head', rigid: true, k: 0.008, sdf: I(0.003, ellipsoid([0, 1.935, -0.02], [0.04, 0.163, 0.17]), box([0, 2.0, -0.02], [0.0085, 0.12, 0.2], null, 0.003), plane([0, 2.0, 0], [0, -1, 0.2]), zcut(0.06, 1)) });
   C({ name: 'bevor', mat: 'plate', bone: 'Head', rigid: true, k: 0.004, sdf: U(0.004, ...[0, 1].map((i) => I(0.004, shell(ellipsoid([0, 1.8 - i * 0.03, 0.02], [0.118 - i * 0.008, 0.08, 0.14 - i * 0.008]), 0.008), slab(1.77 - i * 0.032, 1.805 - i * 0.032), zcut(-0.03, -1)))) });
   C({ name: 'neckGuard', mat: 'plate', bone: 'Head', rigid: true, k: 0.004, sdf: U(0.004, ...[0, 1].map((i) => I(0.004, shell(ellipsoid([0, 1.86 - i * 0.04, -0.02], [0.13 + i * 0.008, 0.11, 0.155 + i * 0.008]), 0.008), zcut(-0.02, 1), slab(1.78 - i * 0.04, 1.84 - i * 0.04)))) });
   const hornPts = [[0.11, 1.97, 0.02], [0.165, 2.0, -0.03], [0.215, 2.06, -0.095], [0.235, 2.14, -0.17], [0.215, 2.2, -0.24]];
