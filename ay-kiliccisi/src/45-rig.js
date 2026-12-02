@@ -155,24 +155,57 @@ function rigHide(R){R.ob.vis=false;R.sh.vis=false}
 // humanoid pose from a small parameter set; q fields default 0
 function humanPose(q){const r=[];r[0]=eul(q.hipP||0,q.hipY||0,q.roll||0);r[1]=eul(q.spP||0,q.spY||0,q.spR||0);r[2]=eul(q.hdP||0,q.hdY||0,q.hdR||0);
  r[3]=eul(q.LsX||0,q.LsY||0,(q.LsZ||0)+.12);r[4]=eul(q.LeX||0,0,0);r[5]=eul(q.LwX||0,0,0);r[6]=eul(q.RsX||0,q.RsY||0,-(q.RsZ||0)-.12);r[7]=eul(q.ReX||0,0,0);r[8]=eul(q.RwX||0,0,0);
- r[9]=eul(q.LhX||0,0,q.LhZ||0);r[10]=eul(q.LkX||0,0,0);r[11]=eul(q.LfX||0,0,0);r[12]=eul(q.RhX||0,0,-(q.RhZ||0));r[13]=eul(q.RkX||0,0,0);r[14]=eul(q.RfX||0,0,0);r[15]=eul(q.jaw||0,0,0);return r}
+ r[9]=eul(q.LhX||0,0,q.LhZ||0);r[10]=eul(q.LkX||0,0,0);r[11]=eul(q.LfX||0,0,0);r[12]=eul(q.RhX||0,0,-(q.RhZ||0));r[13]=eul(q.RkX||0,0,0);r[14]=eul(q.RfX||0,0,0);r[15]=eul(q.jaw||0,0,0);
+ if(q.plant&&q.gaitH){r.bob=q.bob||0;r.plant=[q.LhX===q.gaitH[0]?q.plant[0]:0,q.RhX===q.gaitH[1]?q.plant[1]:0]}return r}
 // walk/run cycle helper: ph = phase, a = amplitude 0..1, run = 0..1
-function gaitPose(q,ph,a,run){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.35),B=a*(.9+run*.6);q.LhX=(q.LhX||0)-s*A;q.RhX=(q.RhX||0)+s*A;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
+function gaitPoseSine(q,ph,a,run){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.35),B=a*(.9+run*.6);q.LhX=(q.LhX||0)-s*A;q.RhX=(q.RhX||0)+s*A;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
  q.LfX=(q.LfX||0)-Math.max(0,-c)*.25*a;q.RfX=(q.RfX||0)-Math.max(0,c)*.25*a;q.LsX=(q.LsX||0)+s*A*.8;q.RsX=(q.RsX||0)-s*A*.8;q.LeX=(q.LeX||0)-.25-run*.9*a;q.ReX=(q.ReX||0)-.25-run*.9*a;
  q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-Math.abs(s)*(.02+run*.04)*a;return q}
+// Stride-matched gait (RGAIT.lin): ph advances with distance at k rad/m. Each thigh sweeps back LINEARLY while its foot is
+// on the ground (duty D of the cycle) by exactly the distance the body covers, so the planted foot doesn't skate; the swing
+// returns with a smoothstep and a knee bend for clearance. legL = scaled thigh+shin length (m). Without legL/k: old sine gait.
+// Writes q.plant=[left,right] stance weights (1 = foot on the ground, mid-stance) and q.gaitH=[LhX,RhX] for rigFootIK.
+const RGAIT={lin:1,walkD:.6,runD:.38,maxA:.62,A0:.42};
+// phase rate (rad per metre) that gives a thigh sweep of RGAIT.A0 for this leg length; callers advance ph by spd*dt*gaitK
+function gaitK(legL,run,old){return RGAIT.lin&&legL?PI*lp(RGAIT.walkD,RGAIT.runD,run||0)/(RGAIT.A0*legL):old}
+function gaitPose(q,ph,a,run,legL,k){if(!RGAIT.lin||!legL||!k||a<.02)return gaitPoseSine(q,ph,a,run);
+ const s=Math.sin(ph),D=lp(RGAIT.walkD,RGAIT.runD,run),w=cl(a*4,0,1),A=Math.min(RGAIT.maxA,PI*D/(k*legL))*w,P2=2*PI,pl=[0,0],hs=[0,0];let dip=0;
+ // stance (v 0..1): thigh -A → +A linear, small mid-stance knee flex, sole kept level, last 20 %: heel lifts (knee + toe roll)
+ const stK=v=>.06+.1*w*Math.sin(PI*v)+(v>.8?(v-.8)*1.6*w:0),stF=(v,th)=>-(th+.06+.1*w*Math.sin(PI*v))*w-(v>.8?(v-.8)*2.2*w:0);
+ const k1=stK(1),f1=stF(1,A),k0=stK(0),f0=stF(0,-A);
+ for(let i=0;i<2;i++){const u=((ph-PI/2-i*PI)%P2+P2)%P2/P2;let th,kn,ft;
+  if(u<D){const v=u/D;th=-A+2*A*v;kn=stK(v);ft=stF(v,th);pl[i]=v<.08?v/.08:v>.85?(1-v)/.15:1;dip=Math.max(dip,1-Math.cos(th))}
+  // swing: continuous with the stance ends; knee bump for toe clearance
+  // the foot reaches a little past the touchdown angle by 85 % and then sweeps back at ground speed (soft landing)
+  else{const v=(u-D)/(1-D),ve=Math.min(1,v/.85),e=ve*ve*(3-2*ve),b=Math.sin(PI*ve),dl=2*A*.15*(1-D)/D,tE=-A-dl;
+   th=v<.85?lp(A,tE,e):tE+(v-.85)/.15*dl;kn=lp(k1,k0,e)+b*(.7+run*.7)*w;ft=lp(f1,f0,e)+b*.25*w-(th+A)*w}
+  const H=i?'R':'L';q[H+'hX']=(q[H+'hX']||0)+th;q[H+'kX']=(q[H+'kX']||0)+kn;q[H+'fX']=(q[H+'fX']||0)+ft;hs[i]=q[H+'hX']}
+ const A2=a*(.55+run*.35);q.LsX=(q.LsX||0)+s*A2*.8;q.RsX=(q.RsX||0)-s*A2*.8;q.LeX=(q.LeX||0)-.25-run*.9*a;q.ReX=(q.ReX||0)-.25-run*.9*a;
+ q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-legL*dip*.85-run*.03*a*Math.abs(s);q.plant=pl;q.gaitH=hs;return q}
+// scaled thigh+shin length of a humanDef-style rig
+function rigLegLen(def,sc){return(def.legL||(def.legL=Math.hypot(...def[10].o)+Math.hypot(...def[11].o)))*sc}
 function lerpPose(p,q,k){for(const n in q){if(n in p)p[n]+=(q[n]-p[n])*k;else p[n]=q[n]}for(const n in p)if(!(n in q))p[n]+=(0-p[n])*k;return p}
 // ---------- terrain foot IK for humanoid rigs (goblins, skeletons, villagers, guards, Veyra)
 // rot = humanPose() output (edited in place). One FK pass finds where the ankles land; each ankle is moved by the
 // ground height under it relative to the ground under the root, the pelvis drops to the lower foot, an analytic
 // two-bone solve in the hip's sagittal plane rebends thigh + knee, and the foot is re-levelled and tilted to the slope.
 // Returns the pelvis drop (add it to the root y). Thigh/shin lengths come from the bone offsets; gy = ground under root.
-const RFIK={on:1,dist:45,maxTilt:.35,last:null};
-function rigFootIK(def,rot,x,y,z,yaw,sc,gy,extra){if(!RFIK.on)return 0;
+// mem (optional, the entity): with a stride gait (rot.plant from gaitPose) a planted ankle is pinned at its world spot
+// until the foot lifts; it is dragged along if the leg would have to reach more than RFIK.slip from where the pose puts it.
+const RFIK={on:1,dist:45,maxTilt:.35,lock:1,slip:.3,last:null};
+function rigFootIK(def,rot,x,y,z,yaw,sc,gy,extra,mem){if(!RFIK.on)return 0;
  const tmp=rigFootIK.tmp||(rigFootIK.tmp=new Float32Array(MAXB*12));rigFK(def,rot,[x,y,z],yaw,sc,tmp,extra);
- const WP=def.WP,WR=def.WR,legs=[];
- for(const[t,s,f]of[[9,10,11],[12,13,14]]){const F=WP[f],d=cl(hAt(F[0],F[2])-gy,-.45*sc,.45*sc);legs.push({t,s,f,F:F.slice(),d})}
- const drop=cl(Math.min(legs[0].d,legs[1].d),-.4*sc,.04*sc);if(Math.abs(legs[0].d)+Math.abs(legs[1].d)<.004)return 0;
+ const WP=def.WP,WR=def.WR,legs=[],pl=RFIK.lock&&mem&&rot.plant?rot.plant:null;let locked=0;
+ if(mem&&!pl)mem.fl=null;const FL=pl?(mem.fl||(mem.fl=[null,null])):null,la=Math.hypot(...def[10].o)+Math.hypot(...def[11].o);
+ const c0=(y-(rot.bob||0)-gy)+(def[9].o[1]-la)*sc;// ankle clearance of a straight standing leg: where a planted ankle sits
+ for(const[t,s,f]of[[9,10,11],[12,13,14]]){const F=WP[f].slice(),i=legs.length;let X=F[0],Z=F[2],w=0;
+  if(FL){w=pl[i];w=w*w*(3-2*w);let k=FL[i];if(w<=0)FL[i]=k=null;else{if(!k)k=FL[i]={x:F[0],z:F[2]};const ex=k.x-F[0],ez=k.z-F[2],e=Math.hypot(ex,ez),m=RFIK.slip*sc;
+   if(e>m){k.x=F[0]+ex*m/e;k.z=F[2]+ez*m/e}X=lp(F[0],k.x,w);Z=lp(F[2],k.z,w);locked++}}
+  const d=cl(hAt(X,Z)-gy,-.45*sc,.45*sc);legs.push({t,s,f,F:[X,FL&&w>0?lp(F[1],gy+c0,w):F[1],Z],d,w:FL?w:0,P:F})}
+ let drop=cl(Math.min(legs[0].d,legs[1].d),-.4*sc,.04*sc);if(!locked&&Math.abs(legs[0].d)+Math.abs(legs[1].d)<.004)return 0;
  const a=Math.hypot(...def[10].o),b=Math.hypot(...def[11].o),fw=[Math.sin(yaw),Math.cos(yaw)],dbg=[];
+ if(locked)for(const L of legs){const H=WP[L.t],R=(a+b)*sc*.985,h=Math.hypot(L.F[0]-H[0],L.F[2]-H[2]);if(h<R)drop=Math.min(drop,Math.sqrt(R*R-h*h)-(H[1]-L.F[1]-L.d))}
+ drop=Math.max(drop,-.4*sc);
  for(const L of legs){// target ankle in the hips' local frame (unscaled), relative to the hip joint after the pelvis drop
   const H=WP[L.t],T=[L.F[0],L.F[1]+L.d,L.F[2]],R0=WR[0],v=[(T[0]-H[0])/sc,(T[1]-H[1]-drop)/sc,(T[2]-H[2])/sc];
   const tl=[R0[0]*v[0]+R0[3]*v[1]+R0[6]*v[2],R0[1]*v[0]+R0[4]*v[1]+R0[7]*v[2],R0[2]*v[0]+R0[5]*v[1]+R0[8]*v[2]];
@@ -180,9 +213,11 @@ function rigFootIK(def,rot,x,y,z,yaw,sc,gy,extra){if(!RFIK.on)return 0;
   const rt=rot[L.t]||R3I,rk=rot[L.s]||R3I,hx0=Math.atan2(rt[7],rt[4]),hz0=Math.atan2(-rt[1],rt[0]),kx0=Math.atan2(rk[7],rk[4]);
   const Lr=cl(Math.hypot(tl[1],tl[2]),Math.abs(a-b)+.01,(a+b)*.999),kx=Math.max(0,PI-Math.acos(cl((a*a+b*b-Lr*Lr)/(2*a*b),-1,1)));
   const fy=-a-b*Math.cos(kx),fz=-b*Math.sin(kx),hx=Math.atan2(tl[2],tl[1])-Math.atan2(fz,fy);
-  rot[L.t]=r3m(rX(hx),rZ(hz0));rot[L.s]=rX(kx);
+  // locked foot pulled sideways (turns): roll the leg out at the hip by the lateral offset from where the pose put it
+  let hz=hz0;if(L.w>0){const u=[(L.P[0]-H[0])/sc,(L.P[1]-H[1])/sc,(L.P[2]-H[2])/sc],ux=R0[0]*u[0]+R0[3]*u[1]+R0[6]*u[2];hz+=Math.asin(cl((tl[0]-ux)/(a+b),-.35,.35))}
+  rot[L.t]=r3m(rX(hx),rZ(hz));rot[L.s]=rX(kx);
   // foot: keep its old pitch relative to the hips, then tilt with the slope along the facing direction
   const e=.25,slope=(hAt(T[0]+fw[0]*e,T[2]+fw[1]*e)-hAt(T[0]-fw[0]*e,T[2]-fw[1]*e))/(2*e),rf=rot[L.f]||R3I,fx0=Math.atan2(rf[7],rf[4]);
   const lift=cl((L.F[1]-gy-.12*sc)/(.1*sc),0,1),tilt=-cl(Math.atan(slope),-RFIK.maxTilt,RFIK.maxTilt)*(1-lift);
   rot[L.f]=rX(fx0+(hx0+kx0)-(hx+kx)+tilt);dbg.push({d:L.d,tilt})}
- RFIK.last={drop,dbg};return drop}
+ RFIK.last={drop,dbg,locked};return drop}

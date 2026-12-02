@@ -10,6 +10,7 @@ Testler (Playwright + yazılımsal WebGL): `NODE_PATH=$(npm root -g) node test/h
 - `s-rigfik.js` → insansı rig'lerde (köylü, muhafız, goblin, iskelet, büyük goblin) eğimde ayak IK (14 test)
 - `s-ui.js`, `s-save.js`, `s-portrait.js`, `s-perf.js` → dokunmatik, kayıt, dikey ekran, performans
 - `s-p2shots.js`, `s-p2portrait.js` → ekran görüntüleri (`test/out/`)
+- `s-npcstride.js` → insansı rig'lerde adım kilidi: köylü, muhafız, goblin, iskelet, büyük goblin, Veyra (18 test)
 - `s-undead.js` → iskelet savaşçılar (13 test + yakın çekim)
 Hikâye ve karakterler: `SENARYO.md`. Yayın: claude.ai artifact XSyZ8dWNspYrNFxSMeMqp4 (aynı adrese güncellenir).
 
@@ -101,6 +102,7 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - [ ] SIRADAKİ (kullanıcı istedi): haritayı büyüt + farklı bölgeler; mağara; büyük zindan + uzun zindan kulesi (katlar, boss); daha çok yaratık türü ve olay (manhwa RPG: iskelet, hortlak, örümcek, golem, gece baskını)
 - [ ] Dünya: ağaç, kaya, ev, kale (hâlâ eski düşük poligon) — sıradaki iş
 - [x] Oturum 10 (zamanlanmış 4): kurtlar eğimde — gövde zemine göre eğilir, gerekirse çöker, her pati kendi altındaki zemine basar (WFIK, 40-wolves.js; s-wolfik.js 11/11)
+- [x] Oturum 14 (zamanlanmış 8, 2026-12-02): insansı rig'lerde adım kilidi (45-rig.js `gaitPose` doğrusal + `gaitK` + `rigFootIK` kilidi). Faz hızı bacak boyundan; basan uyluk doğrusal süpürür, salınım soft iniş; basan bilek dünyada sabit, yan kayma kalça yuvarlanmasıyla. Kayma (m/m): köylü 0,10 → 0,008, goblin 0,62 → 0, iskelet 0,41 → 0, Veyra 0,10 → 0,004, dönerken köylü 0,11 → 0,02. RGAIT.lin=0 / RFIK.lock=0 eski davranış. Test: s-npcstride.js 18/18.
 - [x] Oturum 12 (zamanlanmış 6): kurt pati kilidi — yürüyüş/koşu artık sinüs değil: pati görev oranı kadar yerde kalır ve gövdenin aldığı yol kadar doğrusal süpürülür; değdiği nokta dünyada sabitlenir (dönüş, yan yan dolanma, hız değişimi), bacak gerilirse yumuşakça bırakılır. Adım hareket yönünü izler (çemberde yan adım, kalçadan yuvarlanma). Kayma (m / m): yürüyüş 0,34 → 0,05, koşu 0,18 → 0,03, dönüş 0,37 → 0,06, yan adım 0,57 → 0,05. WFIK.lock=0 eski davranış. Test: s-wolfstride.js 10/10.
 - [ ] Uzak mesafe LOD (ikinci, daha az üçgenli model) — köy kalabalığında gerekirse
 - [ ] Şeytan Kral'ın kolları ince; aşama 3 boss dövüşünde iyileştirilecek

@@ -1194,24 +1194,57 @@ function rigHide(R){R.ob.vis=false;R.sh.vis=false}
 // humanoid pose from a small parameter set; q fields default 0
 function humanPose(q){const r=[];r[0]=eul(q.hipP||0,q.hipY||0,q.roll||0);r[1]=eul(q.spP||0,q.spY||0,q.spR||0);r[2]=eul(q.hdP||0,q.hdY||0,q.hdR||0);
  r[3]=eul(q.LsX||0,q.LsY||0,(q.LsZ||0)+.12);r[4]=eul(q.LeX||0,0,0);r[5]=eul(q.LwX||0,0,0);r[6]=eul(q.RsX||0,q.RsY||0,-(q.RsZ||0)-.12);r[7]=eul(q.ReX||0,0,0);r[8]=eul(q.RwX||0,0,0);
- r[9]=eul(q.LhX||0,0,q.LhZ||0);r[10]=eul(q.LkX||0,0,0);r[11]=eul(q.LfX||0,0,0);r[12]=eul(q.RhX||0,0,-(q.RhZ||0));r[13]=eul(q.RkX||0,0,0);r[14]=eul(q.RfX||0,0,0);r[15]=eul(q.jaw||0,0,0);return r}
+ r[9]=eul(q.LhX||0,0,q.LhZ||0);r[10]=eul(q.LkX||0,0,0);r[11]=eul(q.LfX||0,0,0);r[12]=eul(q.RhX||0,0,-(q.RhZ||0));r[13]=eul(q.RkX||0,0,0);r[14]=eul(q.RfX||0,0,0);r[15]=eul(q.jaw||0,0,0);
+ if(q.plant&&q.gaitH){r.bob=q.bob||0;r.plant=[q.LhX===q.gaitH[0]?q.plant[0]:0,q.RhX===q.gaitH[1]?q.plant[1]:0]}return r}
 // walk/run cycle helper: ph = phase, a = amplitude 0..1, run = 0..1
-function gaitPose(q,ph,a,run){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.35),B=a*(.9+run*.6);q.LhX=(q.LhX||0)-s*A;q.RhX=(q.RhX||0)+s*A;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
+function gaitPoseSine(q,ph,a,run){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.35),B=a*(.9+run*.6);q.LhX=(q.LhX||0)-s*A;q.RhX=(q.RhX||0)+s*A;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
  q.LfX=(q.LfX||0)-Math.max(0,-c)*.25*a;q.RfX=(q.RfX||0)-Math.max(0,c)*.25*a;q.LsX=(q.LsX||0)+s*A*.8;q.RsX=(q.RsX||0)-s*A*.8;q.LeX=(q.LeX||0)-.25-run*.9*a;q.ReX=(q.ReX||0)-.25-run*.9*a;
  q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-Math.abs(s)*(.02+run*.04)*a;return q}
+// Stride-matched gait (RGAIT.lin): ph advances with distance at k rad/m. Each thigh sweeps back LINEARLY while its foot is
+// on the ground (duty D of the cycle) by exactly the distance the body covers, so the planted foot doesn't skate; the swing
+// returns with a smoothstep and a knee bend for clearance. legL = scaled thigh+shin length (m). Without legL/k: old sine gait.
+// Writes q.plant=[left,right] stance weights (1 = foot on the ground, mid-stance) and q.gaitH=[LhX,RhX] for rigFootIK.
+const RGAIT={lin:1,walkD:.6,runD:.38,maxA:.62,A0:.42};
+// phase rate (rad per metre) that gives a thigh sweep of RGAIT.A0 for this leg length; callers advance ph by spd*dt*gaitK
+function gaitK(legL,run,old){return RGAIT.lin&&legL?PI*lp(RGAIT.walkD,RGAIT.runD,run||0)/(RGAIT.A0*legL):old}
+function gaitPose(q,ph,a,run,legL,k){if(!RGAIT.lin||!legL||!k||a<.02)return gaitPoseSine(q,ph,a,run);
+ const s=Math.sin(ph),D=lp(RGAIT.walkD,RGAIT.runD,run),w=cl(a*4,0,1),A=Math.min(RGAIT.maxA,PI*D/(k*legL))*w,P2=2*PI,pl=[0,0],hs=[0,0];let dip=0;
+ // stance (v 0..1): thigh -A → +A linear, small mid-stance knee flex, sole kept level, last 20 %: heel lifts (knee + toe roll)
+ const stK=v=>.06+.1*w*Math.sin(PI*v)+(v>.8?(v-.8)*1.6*w:0),stF=(v,th)=>-(th+.06+.1*w*Math.sin(PI*v))*w-(v>.8?(v-.8)*2.2*w:0);
+ const k1=stK(1),f1=stF(1,A),k0=stK(0),f0=stF(0,-A);
+ for(let i=0;i<2;i++){const u=((ph-PI/2-i*PI)%P2+P2)%P2/P2;let th,kn,ft;
+  if(u<D){const v=u/D;th=-A+2*A*v;kn=stK(v);ft=stF(v,th);pl[i]=v<.08?v/.08:v>.85?(1-v)/.15:1;dip=Math.max(dip,1-Math.cos(th))}
+  // swing: continuous with the stance ends; knee bump for toe clearance
+  // the foot reaches a little past the touchdown angle by 85 % and then sweeps back at ground speed (soft landing)
+  else{const v=(u-D)/(1-D),ve=Math.min(1,v/.85),e=ve*ve*(3-2*ve),b=Math.sin(PI*ve),dl=2*A*.15*(1-D)/D,tE=-A-dl;
+   th=v<.85?lp(A,tE,e):tE+(v-.85)/.15*dl;kn=lp(k1,k0,e)+b*(.7+run*.7)*w;ft=lp(f1,f0,e)+b*.25*w-(th+A)*w}
+  const H=i?'R':'L';q[H+'hX']=(q[H+'hX']||0)+th;q[H+'kX']=(q[H+'kX']||0)+kn;q[H+'fX']=(q[H+'fX']||0)+ft;hs[i]=q[H+'hX']}
+ const A2=a*(.55+run*.35);q.LsX=(q.LsX||0)+s*A2*.8;q.RsX=(q.RsX||0)-s*A2*.8;q.LeX=(q.LeX||0)-.25-run*.9*a;q.ReX=(q.ReX||0)-.25-run*.9*a;
+ q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-legL*dip*.85-run*.03*a*Math.abs(s);q.plant=pl;q.gaitH=hs;return q}
+// scaled thigh+shin length of a humanDef-style rig
+function rigLegLen(def,sc){return(def.legL||(def.legL=Math.hypot(...def[10].o)+Math.hypot(...def[11].o)))*sc}
 function lerpPose(p,q,k){for(const n in q){if(n in p)p[n]+=(q[n]-p[n])*k;else p[n]=q[n]}for(const n in p)if(!(n in q))p[n]+=(0-p[n])*k;return p}
 // ---------- terrain foot IK for humanoid rigs (goblins, skeletons, villagers, guards, Veyra)
 // rot = humanPose() output (edited in place). One FK pass finds where the ankles land; each ankle is moved by the
 // ground height under it relative to the ground under the root, the pelvis drops to the lower foot, an analytic
 // two-bone solve in the hip's sagittal plane rebends thigh + knee, and the foot is re-levelled and tilted to the slope.
 // Returns the pelvis drop (add it to the root y). Thigh/shin lengths come from the bone offsets; gy = ground under root.
-const RFIK={on:1,dist:45,maxTilt:.35,last:null};
-function rigFootIK(def,rot,x,y,z,yaw,sc,gy,extra){if(!RFIK.on)return 0;
+// mem (optional, the entity): with a stride gait (rot.plant from gaitPose) a planted ankle is pinned at its world spot
+// until the foot lifts; it is dragged along if the leg would have to reach more than RFIK.slip from where the pose puts it.
+const RFIK={on:1,dist:45,maxTilt:.35,lock:1,slip:.3,last:null};
+function rigFootIK(def,rot,x,y,z,yaw,sc,gy,extra,mem){if(!RFIK.on)return 0;
  const tmp=rigFootIK.tmp||(rigFootIK.tmp=new Float32Array(MAXB*12));rigFK(def,rot,[x,y,z],yaw,sc,tmp,extra);
- const WP=def.WP,WR=def.WR,legs=[];
- for(const[t,s,f]of[[9,10,11],[12,13,14]]){const F=WP[f],d=cl(hAt(F[0],F[2])-gy,-.45*sc,.45*sc);legs.push({t,s,f,F:F.slice(),d})}
- const drop=cl(Math.min(legs[0].d,legs[1].d),-.4*sc,.04*sc);if(Math.abs(legs[0].d)+Math.abs(legs[1].d)<.004)return 0;
+ const WP=def.WP,WR=def.WR,legs=[],pl=RFIK.lock&&mem&&rot.plant?rot.plant:null;let locked=0;
+ if(mem&&!pl)mem.fl=null;const FL=pl?(mem.fl||(mem.fl=[null,null])):null,la=Math.hypot(...def[10].o)+Math.hypot(...def[11].o);
+ const c0=(y-(rot.bob||0)-gy)+(def[9].o[1]-la)*sc;// ankle clearance of a straight standing leg: where a planted ankle sits
+ for(const[t,s,f]of[[9,10,11],[12,13,14]]){const F=WP[f].slice(),i=legs.length;let X=F[0],Z=F[2],w=0;
+  if(FL){w=pl[i];w=w*w*(3-2*w);let k=FL[i];if(w<=0)FL[i]=k=null;else{if(!k)k=FL[i]={x:F[0],z:F[2]};const ex=k.x-F[0],ez=k.z-F[2],e=Math.hypot(ex,ez),m=RFIK.slip*sc;
+   if(e>m){k.x=F[0]+ex*m/e;k.z=F[2]+ez*m/e}X=lp(F[0],k.x,w);Z=lp(F[2],k.z,w);locked++}}
+  const d=cl(hAt(X,Z)-gy,-.45*sc,.45*sc);legs.push({t,s,f,F:[X,FL&&w>0?lp(F[1],gy+c0,w):F[1],Z],d,w:FL?w:0,P:F})}
+ let drop=cl(Math.min(legs[0].d,legs[1].d),-.4*sc,.04*sc);if(!locked&&Math.abs(legs[0].d)+Math.abs(legs[1].d)<.004)return 0;
  const a=Math.hypot(...def[10].o),b=Math.hypot(...def[11].o),fw=[Math.sin(yaw),Math.cos(yaw)],dbg=[];
+ if(locked)for(const L of legs){const H=WP[L.t],R=(a+b)*sc*.985,h=Math.hypot(L.F[0]-H[0],L.F[2]-H[2]);if(h<R)drop=Math.min(drop,Math.sqrt(R*R-h*h)-(H[1]-L.F[1]-L.d))}
+ drop=Math.max(drop,-.4*sc);
  for(const L of legs){// target ankle in the hips' local frame (unscaled), relative to the hip joint after the pelvis drop
   const H=WP[L.t],T=[L.F[0],L.F[1]+L.d,L.F[2]],R0=WR[0],v=[(T[0]-H[0])/sc,(T[1]-H[1]-drop)/sc,(T[2]-H[2])/sc];
   const tl=[R0[0]*v[0]+R0[3]*v[1]+R0[6]*v[2],R0[1]*v[0]+R0[4]*v[1]+R0[7]*v[2],R0[2]*v[0]+R0[5]*v[1]+R0[8]*v[2]];
@@ -1219,12 +1252,14 @@ function rigFootIK(def,rot,x,y,z,yaw,sc,gy,extra){if(!RFIK.on)return 0;
   const rt=rot[L.t]||R3I,rk=rot[L.s]||R3I,hx0=Math.atan2(rt[7],rt[4]),hz0=Math.atan2(-rt[1],rt[0]),kx0=Math.atan2(rk[7],rk[4]);
   const Lr=cl(Math.hypot(tl[1],tl[2]),Math.abs(a-b)+.01,(a+b)*.999),kx=Math.max(0,PI-Math.acos(cl((a*a+b*b-Lr*Lr)/(2*a*b),-1,1)));
   const fy=-a-b*Math.cos(kx),fz=-b*Math.sin(kx),hx=Math.atan2(tl[2],tl[1])-Math.atan2(fz,fy);
-  rot[L.t]=r3m(rX(hx),rZ(hz0));rot[L.s]=rX(kx);
+  // locked foot pulled sideways (turns): roll the leg out at the hip by the lateral offset from where the pose put it
+  let hz=hz0;if(L.w>0){const u=[(L.P[0]-H[0])/sc,(L.P[1]-H[1])/sc,(L.P[2]-H[2])/sc],ux=R0[0]*u[0]+R0[3]*u[1]+R0[6]*u[2];hz+=Math.asin(cl((tl[0]-ux)/(a+b),-.35,.35))}
+  rot[L.t]=r3m(rX(hx),rZ(hz));rot[L.s]=rX(kx);
   // foot: keep its old pitch relative to the hips, then tilt with the slope along the facing direction
   const e=.25,slope=(hAt(T[0]+fw[0]*e,T[2]+fw[1]*e)-hAt(T[0]-fw[0]*e,T[2]-fw[1]*e))/(2*e),rf=rot[L.f]||R3I,fx0=Math.atan2(rf[7],rf[4]);
   const lift=cl((L.F[1]-gy-.12*sc)/(.1*sc),0,1),tilt=-cl(Math.atan(slope),-RFIK.maxTilt,RFIK.maxTilt)*(1-lift);
   rot[L.f]=rX(fx0+(hx0+kx0)-(hx+kx)+tilt);dbg.push({d:L.d,tilt})}
- RFIK.last={drop,dbg};return drop}
+ RFIK.last={drop,dbg,locked};return drop}
 // ---- 46-goblins.js
 // ===================== goblins: small ones in fast weak groups, one big club-wielder per camp =====================
 const GOBS=[];let GOBM=null,BIGM=null,SKM=null;
@@ -1295,14 +1330,14 @@ function updateGob(g,dt){g.t+=dt;g.flash=Math.max(0,g.flash-dt*6);g.cd-=dt;const
  case'hurt':g.spd=0;if(g.t>.3){g.st='chase';g.t=0}break}
  // keep goblins apart
  for(const o of GOBS){if(o===g||o.dead)continue;const ex=g.x-o.x,ez=g.z-o.z,q=ex*ex+ez*ez,m=g.rad+o.rad;if(q<m*m&&q>1e-6){const k=Math.sqrt(q);g.x+=ex/k*(m-k)*.5;g.z+=ez/k*(m-k)*.5}}
- g.y=hAt(g.x,g.z);if(g.spd>.2)g.ph+=g.spd*dt*(g.big?2.2:4.2)}
+ g.y=hAt(g.x,g.z);if(g.spd>.2)g.ph+=g.spd*dt*gaitK(g.R&&rigLegLen(g.R.def,g.sc),g.big?0:cl((g.spd-2)/3,0,1),g.big?2.2:4.2)}
 function gobFK(g,time){const tilt=gobRootTilt(g),K=g.skel?SKM.K:g.big?BIGM.K:GOBM.K,hipH=(K.th+K.sh2+.06)*g.sc,extra=tilt?rX(tilt):R3I,y=g.y+lp(hipH,g.big?.4:.15,Math.abs(Math.sin(tilt)));g.root=[g.x,y,g.z,extra];rigFK(g.R.def,gobPose(g,time),[g.x,y,g.z],g.yaw,g.sc,g.R.ob.bones,extra)}
 function clubSeg(g){gobFK(g,GT.time);const d=g.R.def;return[boneW(d,8,[0,-.08,.3],g.sc),boneW(d,8,[0,-.08,1.75],g.sc)]}
 // closest distance between segment AB (club) and segment CD (body axis) < r
 function segCapsule(A,B,C,D,r){let best=1e9;for(let i=0;i<=8;i++){const t=i/8,p=[lp(A[0],B[0],t),lp(A[1],B[1],t),lp(A[2],B[2],t)],cd=vsub(D,C),u=cl(vdot(vsub(p,C),cd)/vdot(cd,cd),0,1),q=vadd(C,vmul(cd,u));best=Math.min(best,Math.hypot(...vsub(p,q)))}return best<r+.18}
 // ---------- poses
 function gobPose(g,time){const q={};const A=cl(g.spd/(g.big?2.4:5),0,1),run=g.big?0:cl((g.spd-2)/3,0,1);
- if(g.st!=='dead'&&g.st!=='choked'&&g.st!=='pinned'&&g.st!=='escape'){gaitPose(q,g.ph,A,run);q.spP=(q.spP||0)+(g.big?.25:.32);q.hdP=-.2;q.hdY=g.hyaw;q.LsZ=.25;q.RsZ=.25;q.ReX=(q.ReX||0)-.6;q.LeX=(q.LeX||0)-.4}
+ if(g.st!=='dead'&&g.st!=='choked'&&g.st!=='pinned'&&g.st!=='escape'){gaitPose(q,g.ph,A,run,rigLegLen(g.R.def,g.sc),gaitK(rigLegLen(g.R.def,g.sc),run));q.spP=(q.spP||0)+(g.big?.25:.32);q.hdP=-.2;q.hdY=g.hyaw;q.LsZ=.25;q.RsZ=.25;q.ReX=(q.ReX||0)-.6;q.LeX=(q.LeX||0)-.4}
  const u=g.big?g.t/1.35:g.t/.5;
  switch(g.st){
  case'idle':q.spP+=Math.sin(time*1.4+g.ph)*.04;break;
@@ -1331,7 +1366,7 @@ function gobRootTilt(g){if(g.st==='pinned')return 1.45;if(g.st==='reform')return
 function drawGobs(time){for(const g of GOBS){const d=Math.hypot(g.x-P.x,g.z-P.z);if(d>140||(g.dead&&g.deadT>20)){rigHide(g.R);if(g.bowOb)g.bowOb.vis=false;continue}
   const rot=gobPose(g,time),tilt=gobRootTilt(g),K=g.skel?SKM.K:g.big?BIGM.K:GOBM.K,hipH=(K.th+K.sh2+.06)*g.sc;
   const extra=tilt?rX(tilt):R3I;let y=g.y+lp(hipH,g.big?.4:.15,Math.abs(Math.sin(tilt)))-skelSink(g);
-  if(!tilt&&d<RFIK.dist&&g.st!=='dead'&&g.st!=='rise'&&g.st!=='reform'&&!skelSink(g))y+=rigFootIK(g.R.def,rot,g.x,y,g.z,g.yaw,g.sc,g.y,extra);rigDraw(g.R,g.x,y,g.z,g.yaw,g.sc,rot,g.big?.9:.42,extra);drawGobBow(g);
+  if(!tilt&&d<RFIK.dist&&g.st!=='dead'&&g.st!=='rise'&&g.st!=='reform'&&!skelSink(g))y+=rigFootIK(g.R.def,rot,g.x,y,g.z,g.yaw,g.sc,g.y,extra,g);rigDraw(g.R,g.x,y,g.z,g.yaw,g.sc,rot,g.big?.9:.42,extra);drawGobBow(g);
   g.R.ob.flash=g.flash;g.R.ob.col=g.st==='stagger'||g.open()?[1.15,1.05,.8]:g.skel&&g.st==='rise'?[.75,1.05,1.3]:[1,1,1]}}
 // ---- 46b-skeletons.js
 // ===================== skeleton warriors: the dead of the old ruins rise at night =====================
@@ -1406,17 +1441,17 @@ function updateNpc(n,dt){n.t+=dt;const d=Math.hypot(P.x-n.x,P.z-n.z);if(d>170)re
  const want=sees&&d<9?cl(angd(Math.atan2(P.x-n.x,P.z-n.z),n.yaw),-.9,.9):0;n.hyaw=lp(n.hyaw,want,Math.min(1,dt*4));
  for(const o of NPCS){if(o===n)continue;const ex=n.x-o.x,ez=n.z-o.z,q=ex*ex+ez*ez;if(q<.5&&q>1e-6){const k=Math.sqrt(q);n.x+=ex/k*(.7-k)*.5;n.z+=ez/k*(.7-k)*.5}}
  const pd=Math.hypot(P.x-n.x,P.z-n.z);if(pd<.7&&pd>1e-4){n.x+=(n.x-P.x)/pd*(.7-pd);n.z+=(n.z-P.z)/pd*(.7-pd)}
- n.y=hAt(n.x,n.z);if(n.spd>.2)n.ph+=n.spd*dt*4.4}
+ n.y=hAt(n.x,n.z);if(n.spd>.2)n.ph+=n.spd*dt*gaitK(n.R&&rigLegLen(n.R.def,n.sc),0,4.4)}
 function npcTalk(n){const L=NPC_LINES[n.kind==='villager2'?'villager':n.kind],line=L[Math.floor(Math.random()*L.length)];n.st='watch';n.t=0;n.ls=[P.x,P.z];
  const who=n.kind==='guard'?'Muhafız':n.kind==='merchant'?'Tüccar':'Köylü';note(who+': "'+line+'"');
  if(n.kind==='merchant'){if((SYS.gold||0)>=5){SYS.gold-=5;SYS.meat++;note('[Ticaret] 5 altın → 1 çiğ et (kalan altın: '+SYS.gold+')','gold');save(P)}else note('[Ticaret] Et 5 altın. Altının: '+(SYS.gold||0))}}
 function drawNpcs(time){for(const n of NPCS){const d=Math.hypot(n.x-P.x,n.z-P.z);if(d>120){rigHide(n.R);continue}
-  const q={};const A=cl(n.spd/1.4,0,1);gaitPose(q,n.ph,A,0);q.hdY=n.hyaw;q.hdP=-.05;
+  const q={};const A=cl(n.spd/1.4,0,1);gaitPose(q,n.ph,A,0,rigLegLen(n.R.def,n.sc),gaitK(rigLegLen(n.R.def,n.sc),0));q.hdY=n.hyaw;q.hdP=-.05;
   if(n.kind==='guard'){q.ReX=-1.5;q.RsX=-.1;q.RwX=0;if(n.st==='watch'){q.hdP=.05}}
   if(n.kind==='merchant'&&n.st!=='walk'){q.LsX=-.6+Math.sin(time*1.7+n.ph)*.25;q.LeX=-1.1;q.RsX=-.3;q.ReX=-.9}
   if(n.st==='idle'&&!n.post)q.spP=Math.sin(time*1.3+n.ph)*.03;
   if(n.st==='watch'){q.spP=-.05;q.LsX=-.2;q.LeX=-.6}
-  const K=NPCM[n.kind].K,hipH=(K.th+K.sh2+.06)*n.sc,rot=humanPose(q);let y=n.y+hipH+(q.bob||0);if(d<RFIK.dist)y+=rigFootIK(n.R.def,rot,n.x,y,n.z,n.yaw,n.sc,n.y,null);rigDraw(n.R,n.x,y,n.z,n.yaw,n.sc,rot,.4,null)}}
+  const K=NPCM[n.kind].K,hipH=(K.th+K.sh2+.06)*n.sc,rot=humanPose(q);let y=n.y+hipH+(q.bob||0);if(d<RFIK.dist)y+=rigFootIK(n.R.def,rot,n.x,y,n.z,n.yaw,n.sc,n.y,null,n);rigDraw(n.R,n.x,y,n.z,n.yaw,n.sc,rot,.4,null)}}
 // ---- 48-croc.js
 // ===================== crocodiles (swamp): rush along the ground, open the jaws wide, snap =====================
 // No jumping: the body always follows the ground/water surface. The jaw opening is the tell: block right when it is
@@ -2340,9 +2375,9 @@ function updateVeyra(dt){const V=VEYRA;if(!V||!V.on||V.hidden)return;V.t+=dt;V.t
  else if(V.mode==='close'&&V.tgt)run(V.tgt.x,V.tgt.z,6.2);
  else{const a=P.yaw+PI+.7,gx=P.x+Math.sin(a)*2.3,gz=P.z+Math.cos(a)*2.3,q=Math.hypot(gx-V.x,gz-V.z);if(q>1)run(gx,gz,q>8?7.5:q>3?4.5:2.2);else{V.spd=lp(V.spd,0,.2);agentFace(V,P.x+Math.sin(P.yaw)*4,P.z+Math.cos(P.yaw)*4,dt,3)}
   if(Math.random()<dt*.01)vSay('idle')}
- V.y=hAt(V.x,V.z);if(V.spd>.2)V.ph+=V.spd*dt*4.6;if((SYS.trust||0)>=40)unlockSkill('slam')}
+ V.y=hAt(V.x,V.z);if(V.spd>.2)V.ph+=V.spd*dt*gaitK(V.R&&rigLegLen(V.R.def,1),cl((V.spd-3)/3,0,1),4.6);if((SYS.trust||0)>=40)unlockSkill('slam')}
 function drawVeyra(time){const V=VEYRA;if(!V||!V.R)return;if(!V.on&&!V.forceShow)V.y=hAt(V.x,V.z);const vis=(V.on||V.st==='chained'&&SYS.main>=7)&&!V.hidden&&Math.hypot(V.x-P.x,V.z-P.z)<150;if(!vis&&!V.forceShow){rigHide(V.R);return}
- const q={};const A=cl(V.spd/4,0,1);gaitPose(q,V.ph,A,cl((V.spd-3)/3,0,1));q.hdY=V.hyaw||0;q.RsX=(q.RsX||0)-.35;q.ReX=(q.ReX||0)-.7;q.RwX=.2;let tilt=0,dy=0;
+ const q={};const A=cl(V.spd/4,0,1);gaitPose(q,V.ph,A,cl((V.spd-3)/3,0,1),rigLegLen(V.R.def,1),gaitK(rigLegLen(V.R.def,1),cl((V.spd-3)/3,0,1)));q.hdY=V.hyaw||0;q.RsX=(q.RsX||0)-.35;q.ReX=(q.ReX||0)-.7;q.RwX=.2;let tilt=0,dy=0;
  if(V.st==='chained'){q.LsX=-2.6;q.RsX=-2.6;q.LsZ=.45;q.RsZ=.45;q.LeX=-.3;q.ReX=-.3;q.LhX=-1.5;q.LkX=2.3;q.RhX=-.3;q.RkX=2.4;q.hdP=.5;q.spP=.25;dy=-.48}
  else if(V.down){q.LhX=-1.4;q.LkX=2.2;q.RhX=-.2;q.RkX=2.3;q.spP=.5;q.hdP=.6;q.LsX=.5;q.RsX=.3;dy=-.46}
  else if(V.act==='slash'){const k=sst(0,.28,V.actT);q.RsX=lp(-2.5,.6,k);q.RsY=lp(.4,-.6,k);q.ReX=-.2;q.spY=lp(.5,-.5,k);q.LhX=-.5;q.LkX=.6}
@@ -2350,7 +2385,7 @@ function drawVeyra(time){const V=VEYRA;if(!V||!V.R)return;if(!V.on&&!V.forceShow
  else if(V.act==='heal'){q.LsX=-1.4;q.LeX=-.5;q.RsX=-1.2;q.hdP=.1}
  if(V.forcePose)Object.assign(q,V.forcePose);
  const r=humanPose(q);const sw=Math.sin(time*2.2+V.ph)*.08,sv=V.spd*.06;r[15]=eul(.15+sv*.6+sw*.3,0,sw*.3);r[19]=eul(.1+sv*.4,0,sw*.4);r[16]=eul(-(q.LhX||0)*.4-(q.RhX||0)*.4+sv*.2,0,0);r[17]=eul(.1+sv*.5,0,0);r[18]=eul(.3+Math.sin(time*3)*.2,Math.sin(time*2.4)*.5,0);
- const hipH=veyraProportions().legY+.02;let vy=V.y+hipH+(q.bob||0)+dy;if(!tilt&&!dy&&!V.down&&Math.hypot(V.x-P.x,V.z-P.z)<RFIK.dist)vy+=rigFootIK(V.R.def,r,V.x,vy,V.z,V.yaw,1,V.y,null);rigDraw(V.R,V.x,vy,V.z,V.yaw,1,r,.38,tilt?rX(tilt):null);V.R.ob.flash=0}
+ const hipH=veyraProportions().legY+.02;let vy=V.y+hipH+(q.bob||0)+dy;if(!tilt&&!dy&&!V.down&&Math.hypot(V.x-P.x,V.z-P.z)<RFIK.dist)vy+=rigFootIK(V.R.def,r,V.x,vy,V.z,V.yaw,1,V.y,null,V);rigDraw(V.R,V.x,vy,V.z,V.yaw,1,r,.38,tilt?rX(tilt):null);V.R.ob.flash=0}
 // ---- 58-story.js
 // ===================== story: main quest chain, village roles, side quests, manhwa panels, Veyra's choice =====================
 // Panels are real in-engine shots (actors posed, camera placed, mood lighting) with speech balloons, narration boxes,
@@ -2709,7 +2744,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={P,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,RFIK,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={P,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,RFIK,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,RGAIT,rigLegLen,gaitK,drawVeyra,veyraInit:typeof veyraInit!=='undefined'?veyraInit:null,drawNpcs,drawGobs,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,
