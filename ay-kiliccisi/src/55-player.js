@@ -171,17 +171,54 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-
  if(P.staT>0)P.staT-=dt;else P.sta=Math.min(100,P.sta+(P.st==='block'?12:30)*dt*(1+gear('sta')/100)*(P.berserk>0?1.5:1)*(P.exhaustT>0?.5:1));
  if(P.guardT>0)P.guardT-=dt;else P.guard=Math.min(100,P.guard+(P.st==='gbreak'?0:P.guard<25?9:16)*dt);
  if(P.st==='move'||P.st==='getup')P.hp=Math.min(maxHP(),P.hp+.45*dt);
- const mv=Math.hypot(P.x-ox,P.z-oz);P.spd=dt>0?mv/dt:0;if(P.st==='move'){SYS.walked+=mv;P.ph+=mv*(P.sprinting?2.5:P.crouch?5.2:4.3)}
+ const mv=Math.hypot(P.x-ox,P.z-oz);P.spd=dt>0?mv/dt:0;if(P.st==='move'){SYS.walked+=mv;P.ph+=mv*2*PI/(P.crouch?1.2:gaitLen(P.spd))}
  if(P.sprinting)P.noise=Math.max(P.noise,9);
  if(!SYS.gate&&Math.hypot(P.x,P.z)<46){SYS.gate=1;P.cp=[0,60]}if(!SYS.knight&&Math.hypot(P.x-10,P.z-50)<5.5)SYS.knight=1}
+// --------------------------------------------------------------- locomotion: foot-placement gait cycle
+// Each foot follows a planned path in model space: in stance it slides back at exactly the body speed (so the
+// planted foot does not skate on the ground), in swing it lifts and travels forward on an eased arc. A sagittal
+// two-bone IK turns each ankle target into thigh + knee angles. Walk, jog and sprint differ in duty factor (share
+// of the cycle a foot is on the ground), swing height, stance compression, flight bob, lean and arm action; the
+// three are blended by speed. Also: heel strike / toe-off foot roll, torso counter-twist, lean into turns and
+// into acceleration, head kept level.
+const GAIT=[// v: speed (m/s) the row is tuned for; d duty; hl swing lift; comp stance squash; fl flight bob; pel/spX lean; arm swing; elbow; heel/toe roll
+ {v:1.3,d:.62,hl:.1,comp:.006,fl:0,pel:.03,spX:.03,arm:.32,el:.32,heel:-.28,toe:.42},
+ {v:3.7,d:.4,hl:.3,comp:.05,fl:.03,pel:.1,spX:.1,arm:.55,el:1.2,heel:-.1,toe:.6},
+ {v:6.6,d:.33,hl:.44,comp:.065,fl:.045,pel:.17,spX:.2,arm:.85,el:1.45,heel:0,toe:.7}];
+const gaitLen=v=>{v=Math.max(v,.4);return 1.0+.4*v-.012*v*v};// metres per full cycle (two steps)
+function gaitRow(v){const a=sst(1.6,3.2,v),b=sst(4.4,6.2,v),A=GAIT[0],B=GAIT[1],C=GAIT[2],o={};for(const k in A)o[k]=lp(lp(A[k],B[k],a),C[k],b);return o}
+// thigh/knee for an ankle target (dz forward, dy down) relative to the hip joint; knee bends forward of the hip-ankle line
+function legIK(dz,dy,pel){const L1=SK.L1,L2=SK.L2,D=cl(Math.hypot(dz,dy),.25,(L1+L2)*.999),be=Math.atan2(dz,dy),
+ al=Math.acos(cl((L1*L1+D*D-L2*L2)/(2*L1*D),-1,1)),k=Math.acos(cl((L1*L1+L2*L2-D*D)/(2*L1*L2),-1,1));return[-(be+al)-pel,PI-k]}
+function gaitFoot(u,g,S,leg){// -> [dz, dy, foot roll, normalised fore/aft position]
+ const d=g.d,hb=Math.sqrt(Math.max(.3,Math.pow(.985*leg,2)-S*S/4));
+ if(u<d){const t=u/d,z=S/2-S*t,D=.985*leg*(1-g.comp*Math.sin(PI*t)),rise=sst(.62,1,t);
+  return[z,Math.sqrt(Math.max(.09,D*D-z*z))-.1*rise*g.toe,lp(g.heel,0,sst(0,.25,t))+g.toe*rise,z/(S/2)]}
+ const t=(u-d)/(1-d),e=.5-.5*Math.cos(PI*t),z=-S/2+S*e,h=g.hl*Math.sin(PI*Math.pow(t,.75));
+ return[z,hb-h,t<.35?lp(g.toe,-.15,t/.35):lp(-.15,g.heel,sst(.35,1,t)),z/(S/2)]}
+function gaitPose(q,v,ph,w){const g=gaitRow(v),Lc=gaitLen(v),S=g.d*Lc*w,leg=SK.L1+SK.L2,u=((ph/(2*PI))%1+1)%1;
+ q.pel=g.pel*w;q.spX=g.spX*w;
+ const fl=gaitFoot(u,g,S,leg),fr=gaitFoot((u+.5)%1,g,S,leg),il=legIK(fl[0],fl[1],q.pel),ir=legIK(fr[0],fr[1],q.pel);
+ q.LthX=il[0];q.Lkn=il[1];q.RthX=ir[0];q.Rkn=ir[1];q.LftX=fl[2]*w;q.RftX=fr[2]*w;
+ // flight phase (both feet up) lifts the body a little
+ // (a foot leaves the ground at u=d; the other lands at u=.5, so flight lasts .5-d of each half cycle)
+ {const fwin=Math.max(0,.5-g.d),x=((u-g.d)%.5+.5)%.5;if(fwin>0&&x<fwin)q.hipY=g.fl*w*Math.sin(PI*x/fwin)}
+ // arms counter the legs (left arm back while the left foot is forward); the sword arm swings less
+ const zl=fl[3],zr=fr[3];q.LaX=g.arm*w*zl;q.Lel=lp(.25,g.el,w)+.3*w*Math.max(0,-zl);q.LaZ=1.22-.08*w;
+ q.RaX=-.3+.45*g.arm*w*zr;q.Rel=lp(.55,Math.max(.55,g.el*.8),w);
+ q.chY=.13*w*zl;q.spY=-.06*w*zl;
+ // lean into turns and into acceleration, keep the gaze level
+ const dt=Math.max(GT.dt,1e-3),yr=P._gy===undefined?0:angd(P.yaw,P._gy)/dt,ac=P._gv===undefined?0:(v-P._gv)/dt;
+ P._gyr=lp(P._gyr||0,cl(yr,-4,4),Math.min(1,dt*8));P._gac=lp(P._gac||0,cl(ac,-12,12),Math.min(1,dt*6));
+ q.spZ=-P._gyr*.045*sst(.5,4,v);q.spX+=P._gac*.012;q.hdX=-(q.spX+q.pel)*.55}
 // --------------------------------------------------------------- pose targets per state
 function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
- const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;q.LthX=-s*A;q.RthX=s*A;q.Lkn=.12+Math.max(0,c)*B;q.Rkn=.12+Math.max(0,-c)*B;q.LaX=s*A*.75;q.RaX=-.3-s*A*.45;q.Lel=sprint?1.15:.4;q.Rel=sprint?.9:.55;
-  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
+ // time spent in the gait: pose tracking starts soft (blends in from attacks, dodges…) and tightens so planted feet stay put
+ const mvT=P._mvT||0;P._mvT=0;
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
   if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
-  else if(mv>.08)run(mv,P.sprinting&&P.spd>4.6);
+  else if(mv>.08){gaitPose(q,P.spd,P.ph,sst(.08,.3,mv));P._mvT=mvT+GT.dt;rate=lp(14,60,sst(0,.3,mvT))}
   else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}break}
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
@@ -219,6 +256,7 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
   q.LaZ=.35+n(23,1)*.3+lag*.4;q.LaX=-.4+n(19,2)*.4-lag*.6;q.Lel=.7+n(27,3)*.4;q.RaZ=.5+n(21,4)*.3+lag*.4;q.RaX=.3+n(25,5)*.4-lag*.5;q.Rel=.9+n(17,6)*.3;
   q.LthX=-.35+n(15,7)*.35+lag*.3;q.Lkn=.75+n(22,8)*.4;q.RthX=-.1+n(18,9)*.3+lag*.2;q.Rkn=.3+n(24,1.5)*.4;q.LthZ=.26;q.RthZ=-.2;q.hdX=-.3+lag*.5+n(29,2.5)*.25;q.hdY=n(13,3.5)*.5;q.spX=-.08+n(16,4.5)*.12;q.spY=n(14,5.5)*.2;break}
  case'getup':{rate=12;const u=P.t;q.pel=lp(.5,0,sst(.5,1,u));q.spX=lp(.6,.05,sst(.3,1,u));q.LthX=q.RthX=lp(-1.1,0,sst(.4,1,u));q.Lkn=lp(1.7,.1,sst(.4,1,u));q.Rkn=lp(1.2,.1,sst(.4,1,u));q.LaZ=.9;q.Lel=.8;q.LaX=lp(.6,0,u);break}}
+ P._gy=P.yaw;P._gv=P.spd;
  const p=P.ps,k=Math.min(1,GT.dt*rate);for(const n in q)p[n]=(p[n]===undefined?q[n]:p[n]+(q[n]-p[n])*k)}
 // model matrix: yaw, scale, ragdoll tilt about the feet in the fall direction, dodge rolls; then lifted so no bone sinks into the ground
 function playerMatrix(dt){const R=P.rag;let M=mtrs([P.x,P.y,P.z],[0,P.yaw,0]);for(let k=0;k<12;k++)M[k]*=PSC;
