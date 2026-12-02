@@ -62,7 +62,9 @@ function sdgPose(q){if(!sdgActive())return false;const e=P.sdg,u=Math.min(1,P.t/
  else{q.spZ=-.2*s*(1-.5*sst(.7,1,u));q.spX=.12;q.chY=-.15*s;q.hdY=.12*s}// lean into the leap, keep the eyes on the foe
  q.clipW=0;return true}
 // combat stance foot spots (body frame [left, forward] per ankle), learned while Kael stands still in the guard
-function sdgLearn(){if(!SDG.learn||P.st!=='move'||P.air||P.crouch||(P.spd||0)>.05||(P.cbt||0)<.95||FIK.w<.9)return;const H=HB,[fw,lf]=sdgFrame();
+// (not while the lock-on side-step owns the feet: its closing steps aim at these spots, so learning from them fed back
+// into its own homes and the stop after a cross-over took up to 1.8 s of re-steps chasing a drifting home; run 40)
+function sdgLearn(){if(!SDG.learn||(typeof SST!=='undefined'&&SST.s)||P.st!=='move'||P.air||P.crouch||(P.spd||0)>.05||(P.cbt||0)<.95||FIK.w<.9)return;const H=HB,[fw,lf]=sdgFrame();
  const o=['left','right'].map(S=>{const w=mpt(PM,SK.GP[H[S+'Foot']]),x=w[0]-P.x,z=w[2]-P.z;return[x*lf[0]+z*lf[1],x*fw[0]+z*fw[1]]});
  if(Math.abs(o[0][0]-o[1][0])>.5||Math.hypot(...o[0])>.5||Math.hypot(...o[1])>.5)return;
  const S=SDG.stance;SDG.stance=S?S.map((a,i)=>[lp(a[0],o[i][0],.1),lp(a[1],o[i][1],.1)]):o}

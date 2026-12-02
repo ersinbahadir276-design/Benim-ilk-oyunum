@@ -27,12 +27,21 @@ module.exports = async ({ page, shot, G, log }) => {
     const ang = (a) => Math.atan2(Math.sin(a), Math.cos(a));
     const prev = {}; let slide = 0, contactT = 0, n = 0, knee = 0, hip = 0, sp = 0, moveA = 0, minSep = 9, minC = 9, reach = 0, jump = 0, pj = null, ox = 0, oz = 0, both = 0, steps = 0, wasUp = [0, 0], sstOn = 0, shS = 0, shN = 0, shMx = 0, hdS = 0;
     const N = Math.round((o.sec || 3) * 60), rel = o.rel ? Math.round(o.rel * 60) : N + 1;
-    let settle = -1, endD = 0;
+    let settle = -1, endD = 0; let stSlN = 0, stSlI = '', stAnk = 9, stKnee = 9, stSteps = 0, stSlide = 0; const stSw = [g.SST.s && g.SST.s.feet[0].sw, g.SST.s && g.SST.s.feet[1].sw], stPrev = {};
     for (let i = 0; i < N; i++) { st(); if (i === rel) { IN.mx = 0; IN.mz = 0; }
       const J = ['hips', 'head', 'leftFoot', 'rightFoot', 'leftLowerLeg', 'rightLowerLeg', 'leftHand'].map((b) => W(b).map((v, k) => v - [P.x, P.y, P.z][k]));
       if (pj && i >= 20) for (let k = 0; k < J.length; k++) { const d = Math.hypot(J[k][0] - pj[k][0], J[k][1] - pj[k][1], J[k][2] - pj[k][2]); if (d > jump) { jump = d; jI = k + '@' + i + (g.SST.s ? ':' + g.SST.s.feet.map((f) => f.sw ? (f.sw.cx || 0) + '/' + f.sw.t.toFixed(2) : '-').join(',') : ''); } } pj = J;
       if (o.mx2 !== undefined && i === Math.round(o.t2 * 60)) IN.mx = o.mx2;
-      if (i >= rel) { if (settle < 0 && !g.SST.s && i > rel + 2) settle = (i - rel) / 60; continue; }
+      if (i >= rel) { if (settle < 0 && !g.SST.s && i > rel + 2) settle = (i - rel) / 60;
+        // stop phase (run 40): closing steps, legs never pass through each other, planted feet don't slide
+        if (settle < 0 || i < rel + 1 + Math.round((settle + .6) * 60)) { const la = W('leftFoot'), ra = W('rightFoot'), lk = W('leftLowerLeg'), rk = W('rightLowerLeg'); stAnk = Math.min(stAnk, Math.hypot(la[0] - ra[0], la[2] - ra[2])); stKnee = Math.min(stKnee, Math.hypot(lk[0] - rk[0], lk[1] - rk[1], lk[2] - rk[2]));
+          // closing steps = swings the side-step starts after the release (a swing already in the air at the release is not one)
+          if (g.SST.s) g.SST.s.feet.forEach((F, k) => { if (F.sw && F.sw !== stSw[k]) { if (i > rel) stSteps++; } stSw[k] = F.sw; });
+          // slide: the heel or toe contact point of a foot on the ground (same contact rule as above), per frame
+          for (const S of ['left', 'right']) { const f = HB[S + 'Foot'], t = HB[S + 'Toes'], w = W(S + 'Foot'), wt = W(S + 'Toes');
+            const ga = w[1] - B[f].r[1] - g.hAt(w[0], w[2]), gt = wt[1] - B[t].r[1] - g.hAt(wt[0], wt[2]), ti = gt < ga, cp = ti ? wt : w, c = Math.min(ga, gt) < .03;
+            if (c && stPrev[S] && stPrev[S].ti === ti) { const d = Math.hypot(cp[0] - stPrev[S].p[0], cp[2] - stPrev[S].p[2]); if (d > .003) stSlN++; if (d > stSlide) { stSlide = d; stSlI = S[0] + (i - rel) + (ti ? 't' : 'h') + (g.SST.s ? ':w' + g.SST.s.w.toFixed(2) + (g.SST.s.on ? 'on' : 'off') : ':none') + ':' + P.st; } } stPrev[S] = c ? { p: cp, ti } : null; } }
+        continue; }
       if (i < 30) { ox = P.x; oz = P.z; for (const S of ['left', 'right']) prev[S] = null; continue; }
       n++; sstOn += g.SST.s ? g.SST.s.w : 0; xs += g.sstX(); ly += Math.abs(P.sf ? P.sf.ly : 0); sp += P.spd; moveA += ang(Math.atan2(P.vx, P.vz) - P.yaw);
       for (const S of ['left', 'right']) { const hp = SK.GP[HB[S + 'UpperLeg']], kn = SK.GP[HB[S + 'LowerLeg']], ak = SK.GP[HB[S + 'Foot']]; knee += Math.abs(Math.atan2(kn[0] - (hp[0] + ak[0]) / 2, kn[2] - (hp[2] + ak[2]) / 2)) / 2; }// knee direction in the body frame (model +z = facing)
@@ -56,7 +65,7 @@ module.exports = async ({ page, shot, G, log }) => {
     const dist = Math.hypot(P.x - ox, P.z - oz);
     if (o.rel) { const S = g.SST; endD = 0; }
     const r = { sst: +(sstOn / Math.max(n, 1)).toFixed(2), spd: +(sp / Math.max(n, 1)).toFixed(2), moveA: +(moveA / Math.max(n, 1)).toFixed(2), knee: +(knee / Math.max(n, 1)).toFixed(2), hip: +(hip / Math.max(n, 1)).toFixed(2),
-      slidePerM: +(slide / Math.max(dist, .01)).toFixed(3), contactT: +contactT.toFixed(2), dist: +dist.toFixed(2), minSep: +minSep.toFixed(3), minC: +minC.toFixed(3), reach: +reach.toFixed(3), jump: +jump.toFixed(3), both, steps, settle, nan, shift: +(shS / Math.max(shN, 1)).toFixed(3), shMx: +shMx.toFixed(3), head: +(hdS / Math.max(shN, 1)).toFixed(3), ly: P.sf ? +P.sf.ly.toFixed(2) : 0, xs: +(xs / Math.max(n, 1)).toFixed(2), lyAvg: +(ly / Math.max(n, 1)).toFixed(2), cross: +(crossN / Math.max(n, 1)).toFixed(2), crossFront: +(crossFront / Math.max(crossN, 1)).toFixed(2), ankD: +ankD.toFixed(3), kneeD: +kneeD.toFixed(3), jI, kI };
+      slidePerM: +(slide / Math.max(dist, .01)).toFixed(3), contactT: +contactT.toFixed(2), dist: +dist.toFixed(2), minSep: +minSep.toFixed(3), minC: +minC.toFixed(3), reach: +reach.toFixed(3), jump: +jump.toFixed(3), both, steps, settle, nan, shift: +(shS / Math.max(shN, 1)).toFixed(3), shMx: +shMx.toFixed(3), head: +(hdS / Math.max(shN, 1)).toFixed(3), ly: P.sf ? +P.sf.ly.toFixed(2) : 0, xs: +(xs / Math.max(n, 1)).toFixed(2), lyAvg: +(ly / Math.max(n, 1)).toFixed(2), cross: +(crossN / Math.max(n, 1)).toFixed(2), crossFront: +(crossFront / Math.max(crossN, 1)).toFixed(2), ankD: +ankD.toFixed(3), kneeD: +kneeD.toFixed(3), jI, kI, stAnk: +stAnk.toFixed(3), stKnee: +stKnee.toFixed(3), stSteps, stSlide: +stSlide.toFixed(4), stSlI, stSlN };
     IN.mx = 0; IN.mz = 0; P.lock = null; g.SST.on = 1; g.SSTX.on = 1; g.SST.shift = .3; return r;
   }, [o.p || spots.flat, o]);
   const mid = .75, hi = .88;
@@ -64,7 +73,7 @@ module.exports = async ({ page, shot, G, log }) => {
     newR: await run({ mx: mid }), newL: await run({ mx: -mid }), oldR: await run({ mx: mid, x: 0 }), oldL: await run({ mx: -mid, x: 0 }),
     hiR: await run({ mx: hi }), hiOld: await run({ mx: hi, x: 0 }), stand: await run({ sec: 1.5 }), slowR: await run({ mx: .45 }),
     full: await run({ mx: 1, sec: 2 }), fullOld: await run({ mx: 1, sec: 2, x: 0 }), diag: await run({ mx: mid, mz: -mid * .3, sec: 2.5 }),
-    up: await run({ mx: .45, mx2: mid, t2: 1.5, sec: 3.5 }), down: await run({ mx: mid, mx2: .45, t2: 1.5, sec: 3.5 }), stop: await run({ mx: mid, sec: 4, rel: 2 }),
+    up: await run({ mx: .45, mx2: mid, t2: 1.5, sec: 3.5 }), down: await run({ mx: mid, mx2: .45, t2: 1.5, sec: 3.5 }), stop: await run({ mx: mid, sec: 4, rel: 2 }), stopL: await run({ mx: -mid, sec: 4, rel: 2 }), stopHi: await run({ mx: hi, sec: 4, rel: 2 }),
   };
   if (spots.slope) { R.slopeA = await run({ mx: mid, p: spots.slope }); R.slopeB = await run({ mx: -mid, p: spots.slope, yaw: 1.57 }); }
   for (const k in R) console.log(k, JSON.stringify(R[k]));
@@ -82,7 +91,11 @@ module.exports = async ({ page, shot, G, log }) => {
   log('sarsıntı: kare başı eklem kayması eski yana koşudan büyük değil', [[R.newR, R.oldR], [R.newL, R.oldL], [R.hiR, R.hiOld]].every(([a, b]) => a.jump <= Math.max(b.jump, .06) * 1.1), [[R.newR, R.oldR], [R.newL, R.oldL], [R.hiR, R.hiOld]].map(([a, b]) => cm(a.jump) + ' (eski ' + cm(b.jump) + ')').join(', ') + ' cm');
   log('yavaşta kapalı-adım (çapraz yok), tam hızda yana koşu eskisi gibi', R.slowR.xs === 0 && R.slowR.minSep > .12 && R.full.sst === 0 && Math.abs(R.full.ly - R.fullOld.ly) < .05, 'yavaş xs ' + R.slowR.xs + ', tam hız sst ' + R.full.sst + ' bacak ' + deg(R.full.ly) + '°');
   log('hızlanma / yavaşlama: sarsıntı iki sabit yürüyüşün kötüsünden büyük değil, ayak kaymıyor', [R.up, R.down].every((r) => r.jump <= Math.max(R.oldR.jump, R.slowR.jump, .06) * 1.1 && r.slidePerM <= .02 && r.both <= 2), [R.up, R.down].map((r) => cm(r.jump) + ' cm, ' + r.slidePerM + ' m/m').join('; ') + ' (yavaş kapalı-adım ' + cm(R.slowR.jump) + ', eski yana koşu ' + cm(R.oldR.jump) + ' cm)');
-  log('durunca ≤ 2 sn içinde (1,65 m/s\'den yavaşlama dahil) savunma duruşuna döner', R.stop.settle > 0 && R.stop.settle <= 2, R.stop.settle + ' sn');
+  const STOPS = [R.stop, R.stopL, R.stopHi];
+  log('durunca ≤ 1,3 sn içinde (yavaşlama dahil) savunma duruşuna döner (39. turda 1,77 sn)', STOPS.every((r) => r.settle > 0 && r.settle <= 1.3), STOPS.map((r) => r.settle.toFixed(2)).join(' / ') + ' sn');
+  log('duruşta en çok 2 kapanış adımı (çapraz ayak önce yerine)', STOPS.every((r) => r.stSteps <= 2), STOPS.map((r) => r.stSteps).join(' / ') + ' adım');
+  // (stop phase measured until 0.6 s after the side-step has handed the feet back to the guard's plant lock; 39. tur: 52-141 mm in one frame, 12-13 frames over 3 mm)
+  log('duruş ve savunmaya devirde bacaklar iç içe geçmiyor (bilek ≥ 8 cm, diz ≥ 8 cm), basan ayak kaymıyor (kare başı ≤ 8 mm, 3 mm üstü ≤ 2 kare)', STOPS.every((r) => r.stAnk > .08 && r.stKnee > .08 && r.stSlide <= .008 && r.stSlN <= 2), STOPS.map((r) => Math.round(r.stAnk * 100) + '/' + Math.round(r.stKnee * 100) + ' cm, ' + (r.stSlide * 1000).toFixed(1) + ' mm, ' + r.stSlN + ' kare').join('; '));
   log('NaN yok', Object.values(R).every((r) => !r.nan));
   if (process.env.SHOTS) for (const [nm, on] of [['crossstep-new', 1], ['crossstep-old', 0]]) for (const fr of [38, 46, 54]) {
     await G(([p, on, fr]) => { const g = __G, P = g.P; g.SSTX.on = on; g.GT.paused = true; g.tp(p[0], p[1]); P.yaw = 0; P.st = 'move'; P.vx = P.vz = 0; P.sf = null; g.SST.s = null; const tg = g.GOBS.find((f) => !f.dead && !f.boss);
