@@ -2872,7 +2872,7 @@ function foxInit(TX){if(typeof FOX==='undefined'||!FOXA.on)return;const D=foxDec
   f.o=obj(f.geo,{tex:TX.fox,out:.012,shade:.9,pos:[f.x,f.y,f.z],cull:FOXA.dist+10});foxSample(f,0);foxSkin(f);f.o.M=foxM(f);FOXES.push(f)}}
 // how far away a fox notices Kael
 function foxAlertR(){if(P.dead)return 0;const atk=P.atk||P.heavy||P.rage>0;return P.crouch||(P.st==='use'&&P.useK==='kneel')?4.5:P.spd>4.2?17:atk?15:11}
-function updateFoxes(dt){if(!FOXES.length)return;const R=Math.random,aR0=foxAlertR();foxRestore();updateBaits(dt);
+function updateFoxes(dt){if(!FOXES.length)return;const R=Math.random,aR0=foxAlertR();foxRestore();updateBaits(dt);if(FWARN.on&&FOXES.some(f=>f.tame))foxMarks(dt);
  for(const f of FOXES){const dpx=f.x-P.x,dpz=f.z-P.z,dp=Math.hypot(dpx,dpz);if(dp>220&&f.st!=='flee'&&!f.tame){f.t+=dt;continue}
   f.t+=dt;let want=0;f.dipT=0;const aR=aR0*(1-.45*f.trust/100);
   if(f.tame)want=foxPet(f,dt,dp);
@@ -2941,6 +2941,8 @@ function foxSwing(r,arc){const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw);let n=0;for
 function foxChest(f){let best=-1,bd=FTAME.sniffR;if(typeof CHESTS==='undefined')return-1;for(const[i,c]of CHESTS.entries()){if(SYS.chests&&SYS.chests[i])continue;const d=Math.hypot(c.x-P.x,c.z-P.z);if(d<bd){bd=d;best=i}}return best}
 // companion step: returns the wanted speed and sets f.tyaw
 function foxPet(f,dt,dp){if(!P.alive){f.tyaw=f.yaw;return 0}if(dp>70){foxNear(f);return 0}
+ // scout: hide while a fight is on, growl at an unaware foe nearby (FWARN)
+ const sc=foxScout(f,dt);if(sc!==null)return sc;
  const still=(P.spd||0)<.3&&P.st==='move';f.stillT=still?(f.stillT||0)+dt:0;
  if(f.st==='sniff'){const c=CHESTS[f.chest];if(!c||(SYS.chests&&SYS.chests[f.chest])||dp>FTAME.sniffR+12){f.st='pet';f.t=0}else{const dx=c.x-f.x,dz=c.z-f.z,d=Math.hypot(dx,dz);
    if(d>1.3){f.tyaw=Math.atan2(dx,dz);return d>6?FOXA.runV*.8:FOXA.walkV*1.4}const kx=P.x-f.x,kz=P.z-f.z;f.tyaw=Math.atan2(kx,kz);if(!f.yipped||f.t-f.yipped>4){f.yipped=f.t;foxYip(f)}return 0}}
@@ -2948,6 +2950,48 @@ function foxPet(f,dt,dp){if(!P.alive){f.tyaw=f.yaw;return 0}if(dp>70){foxNear(f)
  // follow slot: behind Kael, one side per fox
  const i=FOXES.filter(o=>o.tame).indexOf(f),a=P.yaw+PI+(i?-1.1:1.1),gx=P.x+Math.sin(a)*FTAME.follow,gz=P.z+Math.cos(a)*FTAME.follow,dx=gx-f.x,dz=gz-f.z,d=Math.hypot(dx,dz);
  if(d<.5){f.tyaw=Math.atan2(P.x-f.x,P.z-f.z);return 0}f.tyaw=Math.atan2(dx,dz);const pv=Math.max(P.spd||0,0);return d>5?Math.min(FOXA.runV*1.5,pv+3):cl(d*1.2,.3,Math.max(d>1.5?2:FOXA.walkV,pv*1.05))}
+// ===================== fox companion scouting (FWARN) =====================
+// A tamed fox keeps out of fights and warns Kael about foes that haven't noticed him yet.
+// - hide: an awake foe (not idle/wandering/patrolling/asleep) within FWARN.fight m of Kael, or within FWARN.near m of the fox.
+//   The fox runs to a spot FWARN.hideD m from Kael on the side away from that foe, bolts straight away from any awake foe
+//   closer than FWARN.near m, and comes back to heel FWARN.calm s after the last awake foe is gone. Foes never target it.
+// - warn: while calm, every FWARN.scan s the fox looks for the nearest unaware foe (calm state, awareness < .5) within
+//   FWARN.r m of Kael (FWARN.rCrouch while Kael sneaks). It stops, points at it nose-low for FWARN.hold s with a low growl,
+//   says which kind and which side, and the foe gets a gold "!" mark until it notices Kael or FWARN.mark s pass.
+//   Each foe is pointed out once per FWARN.again s. The growl is quiet: it doesn't raise the foe's awareness.
+// FWARN.on=0 turns both off (the fox just follows, as in run 42).
+const FWARN={on:1,fight:16,near:7,hideD:8,calm:3,scan:.5,r:32,rCrouch:40,hold:2.6,mark:9,again:90,dip:.12};
+const fwCalm=(o)=>!!CBT_CALM[o.st]||(o.st==='alert'&&(o.aware||0)<.5);
+function foxFoeName(o){if(typeof wolves!=='undefined'&&wolves.includes(o))return'kurt';if(o.skel)return skelName(o).toLowerCase();
+ if(typeof CROCS!=='undefined'&&CROCS.includes(o))return'timsah';if(typeof DRAGON!=='undefined'&&o===DRAGON)return'ejderha';return o.big?'büyük goblin':o.archer?'goblin okçu':'goblin'}
+function foxSide(o){const a=angd(Math.atan2(o.x-P.x,o.z-P.z),P.yaw);return Math.abs(a)<.7?'önünde':Math.abs(a)>2.3?'arkanda':a>0?'solunda':'sağında'}
+// nearest awake foe that makes this a fight (or null)
+function foxThreat(f){let best=null,bd=1e9;for(const o of foes()){if(o.buried||fwCalm(o))continue;const dk=Math.hypot(o.x-P.x,o.z-P.z),df=Math.hypot(o.x-f.x,o.z-f.z);
+  if(dk>FWARN.fight&&df>FWARN.near)continue;const d=Math.min(dk,df);if(d<bd){bd=d;best=o}}return best}
+function foxScout(f,dt){if(!FWARN.on)return null;f.thrT=(f.thrT||0)-dt;if(f.thrT<=0){f.thrT=.25;f.thr=foxThreat(f)}const th=f.thr&&!f.thr.dead?f.thr:null;
+ if(th){if(f.st!=='hide'){f.st='hide';f.t=0;f.warnFoe=null;if(!f.hidNote||GT.clock-f.hidNote>20){f.hidNote=GT.clock;note('[Tilki] Kavgadan uzak duruyor.','gold')}}f.calmT=0}
+ if(f.st==='hide'){if(!th){f.calmT=(f.calmT||0)+dt;if(f.calmT>FWARN.calm){f.st='pet';f.t=0;return null}}
+  // bolt from an awake foe that is too close, otherwise go to the far side of Kael
+  let fx=0,fz=0;for(const o of foes()){if(o.buried||fwCalm(o))continue;const dx=f.x-o.x,dz=f.z-o.z,d=Math.hypot(dx,dz);if(d<FWARN.near&&d>1e-3){const w=(FWARN.near-d)/d;fx+=dx*w;fz+=dz*w}}
+  if(fx||fz){f.tyaw=Math.atan2(fx,fz);return FOXA.runV}
+  const src=th||f.lastThr;if(th)f.lastThr=th;let ax=0,az=-1;if(src){ax=P.x-src.x;az=P.z-src.z;const l=Math.hypot(ax,az)||1;ax/=l;az/=l}
+  const gx=P.x+ax*FWARN.hideD,gz=P.z+az*FWARN.hideD,dx=gx-f.x,dz=gz-f.z,d=Math.hypot(dx,dz);
+  if(d<.8){if(src)f.tyaw=Math.atan2(src.x-f.x,src.z-f.z);return 0}f.tyaw=Math.atan2(dx,dz);return d>3?FOXA.runV:cl(d*1.2,.4,2)}
+ if(f.st==='warn'){const o=f.warnFoe;if(!o||o.dead||!fwCalm(o)||(o.aware||0)>=.5||f.t>FWARN.hold){f.st='pet';f.t=0;f.warnFoe=null;return null}
+  f.tyaw=Math.atan2(o.x-f.x,o.z-f.z);f.dipT=FWARN.dip;return 0}
+ if(f.st!=='pet')return null;
+ f.scanT=(f.scanT||Math.random()*FWARN.scan)-dt;if(f.scanT>0)return null;f.scanT=FWARN.scan;
+ const r=P.crouch?FWARN.rCrouch:FWARN.r;let best=null,bd=r;for(const o of foes()){if(o.buried||o===DRAGON||!fwCalm(o)||(o.aware||0)>=.5)continue;
+  if(o.foxSeen&&GT.clock-o.foxSeen<FWARN.again)continue;const d=Math.hypot(o.x-P.x,o.z-P.z);if(d<bd){bd=d;best=o}}
+ if(!best)return null;
+ // only one fox points at a given foe
+ for(const g of FOXES)if(g!==f&&g.warnFoe===best)return null;
+ best.foxSeen=GT.clock;best.foxMark=GT.clock+FWARN.mark;f.st='warn';f.t=0;f.warnFoe=best;foxGrowl(f);
+ note('[Tilki] Hırlıyor: '+foxSide(best)+' bir '+foxFoeName(best)+' var ('+Math.round(bd)+' m).','gold');f.tyaw=Math.atan2(best.x-f.x,best.z-f.z);return 0}
+function foxGrowl(f){if(typeof sfx==='undefined')return;const d=Math.hypot(f.x-P.x,f.z-P.z);if(d>40)return;sfx.tone(.55,150,110,.12*(1-d/45),'sawtooth')}
+// gold "!" over foes the fox pointed out, until they notice Kael or the mark runs out
+function foxMarks(dt){FWARN.mT=(FWARN.mT||0)-dt;if(FWARN.mT>0)return;FWARN.mT=1.2;for(const o of foes()){if(!o.foxMark)continue;
+  if(GT.clock>o.foxMark||o.dead||!fwCalm(o)||(o.aware||0)>=.5){o.foxMark=0;continue}if(Math.hypot(o.x-P.x,o.z-P.z)<60)floatText(o.x,(o.y||hAt(o.x,o.z))+(o.big?3:o===DRAGON?5:1.9),o.z,'!','gold')}}
 // ---- 50-system.js
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
@@ -4188,7 +4232,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={save,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={save,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,
