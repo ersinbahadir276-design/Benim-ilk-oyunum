@@ -8,7 +8,7 @@
 // The submitted run clip is authored slowly (~1 m/s stride speed), so a fleeing fox plays it at up to 4.5x (a ~0.26 s gallop
 // cycle, close to a real fox). The walk clip's front and back paws disagree on stride speed (0.5 vs 1.0 m/s), so some walk slide
 // (~0.18 m per m) is in the asset itself.
-const FOXA={on:1,n:9,sc:.0068,dist:75,nat:{walk:1,run:4},walkV:.95,runV:4.6,rateMax:4.5,fade:.25};const FOXES=[];
+const FOXA={on:1,n:9,sc:.0068,dist:75,nat:{walk:1,run:4},walkV:.95,runV:4.6,rateMax:6.5,fade:.25};const FOXES=[];
 function foxDecode(){const D=FOX,nb=D.par.length;if(D.cd)return D;
  D.cd={};for(const c of D.clips){const u=b64u8(c.D);D.cd[c.name]={nf:c.nf,len:c.len,a:new Int16Array(u.buffer)}}
  D.nT=D.tB.filter(x=>x).length;D.tIdx=[];let k=0;for(let i=0;i<nb;i++)D.tIdx.push(D.tB[i]?k++:-1);
@@ -44,31 +44,41 @@ function foxSkin(f){const D=FOX,S=f.S,p=D.restP,q=D.restN,J=D.Jb,W=D.Wf,P2=f.P,N
    ax+=w*(S[o]*nx+S[o+1]*ny+S[o+2]*nz);ay+=w*(S[o+4]*nx+S[o+5]*ny+S[o+6]*nz);az+=w*(S[o+8]*nx+S[o+9]*ny+S[o+10]*nz)}
   P2[v3]=px*sc;P2[v3+1]=py*sc;P2[v3+2]=pz*sc;const l=Math.hypot(ax,ay,az)||1;N2[v3]=ax/l;N2[v3+1]=ay/l;N2[v3+2]=az/l}updGeo(f.geo,P2,N2)}
 // world matrix: translate, yaw (model faces +Z), pitch with the slope (nose up uphill)
-function foxM(f){const cy=Math.cos(f.yaw),sy=Math.sin(f.yaw),cp=Math.cos(f.pitch),sp=Math.sin(f.pitch),M=new Float32Array(16);
+function foxM(f){const pt=f.pitch+(f.dip||0),cy=Math.cos(f.yaw),sy=Math.sin(f.yaw),cp=Math.cos(pt),sp=Math.sin(pt),M=new Float32Array(16);
  M[0]=cy;M[1]=0;M[2]=-sy;M[4]=sy*sp;M[5]=cp;M[6]=cy*sp;M[8]=sy*cp;M[9]=-sp;M[10]=cy*cp;M[12]=f.x;M[13]=f.y;M[14]=f.z;M[15]=1;return M}
 function foxSpot(R){for(let t=0;t<400;t++){const a=R()*6.283,d=170+R()*480,x=Math.cos(a)*d,z=Math.sin(a)*d;const zn=zoneAt(x,z);
   if((zn==='forest'||zn==='dense')&&depthAt(x,z)<.01&&Math.abs(hAt(x+1,z)-hAt(x-1,z))<.9&&Math.abs(hAt(x,z+1)-hAt(x,z-1))<.9)return[x,z]}return[200,200]}
 function foxInit(TX){if(typeof FOX==='undefined'||!FOXA.on)return;const D=foxDecode(),nb=D.par.length,R=mkRng(77);
  for(let i=0;i<FOXA.n;i++){const[hx,hz]=foxSpot(R),f={x:hx,z:hz,y:hAt(hx,hz),yaw:R()*6.283,pitch:0,hx,hz,st:'idle',t:0,dur:2+R()*5,tx:hx,tz:hz,v:0,
    clip:'survey',ct:R()*3,prev:null,pt:0,fade:1,fadeT:.25,rate:1,prate:1,L:new Float32Array(nb*7),L2:new Float32Array(nb*7),G:new Float32Array(nb*16),S:new Float32Array(nb*12),
-   P:new Float32Array(D.nv*3),N:new Float32Array(D.nv*3),scared:0,id:i};
+   P:new Float32Array(D.nv*3),N:new Float32Array(D.nv*3),scared:0,id:i,trust:0,tame:0,dip:0,dipT:0,bait:null};
   f.geo=geo({P:new Float32Array(D.restP),N:new Float32Array(D.restN),U:D.U,C:new Float32Array(D.nv*3).fill(1),W:new Float32Array(D.nv),I:D.I},true);
   f.o=obj(f.geo,{tex:TX.fox,out:.012,shade:.9,pos:[f.x,f.y,f.z],cull:FOXA.dist+10});foxSample(f,0);foxSkin(f);f.o.M=foxM(f);FOXES.push(f)}}
 // how far away a fox notices Kael
-function foxAlertR(){if(P.dead)return 0;const atk=P.atk||P.heavy||P.rage>0;return P.crouch?4.5:P.spd>4.2?17:atk?15:11}
-function updateFoxes(dt){if(!FOXES.length)return;const R=Math.random,aR=foxAlertR();
- for(const f of FOXES){const dpx=f.x-P.x,dpz=f.z-P.z,dp=Math.hypot(dpx,dpz);if(dp>220&&f.st!=='flee'){f.t+=dt;continue}
-  f.t+=dt;let want=0;
-  if(dp<aR&&f.st!=='flee'){f.st='flee';f.t=0;f.scared=1}
+function foxAlertR(){if(P.dead)return 0;const atk=P.atk||P.heavy||P.rage>0;return P.crouch||(P.st==='use'&&P.useK==='kneel')?4.5:P.spd>4.2?17:atk?15:11}
+function updateFoxes(dt){if(!FOXES.length)return;const R=Math.random,aR0=foxAlertR();foxRestore();updateBaits(dt);
+ for(const f of FOXES){const dpx=f.x-P.x,dpz=f.z-P.z,dp=Math.hypot(dpx,dpz);if(dp>220&&f.st!=='flee'&&!f.tame){f.t+=dt;continue}
+  f.t+=dt;let want=0;f.dipT=0;const aR=aR0*(1-.45*f.trust/100);
+  if(f.tame)want=foxPet(f,dt,dp);
+  else{
+  if(dp<aR&&f.st!=='flee'){if(f.st==='approach'||f.st==='eat')note('Tilki ürktü ve kaçtı: yemden uzak dur, EĞİL');f.st='flee';f.t=0;f.scared=1}
+  if((f.st==='idle'||f.st==='wander')&&f.scared<.3){const b=foxBaitFor(f);if(b){f.st='approach';f.t=0;f.bait=b;b.fox=f}}
+  if(f.st==='approach'){const b=f.bait;if(!b||b.gone){f.st='idle';f.t=0;f.dur=1}else{const dx=b.x-f.x,dz=b.z-f.z,d=Math.hypot(dx,dz),kb=Math.hypot(P.x-b.x,P.z-b.z);f.tyaw=Math.atan2(dx,dz);
+   // cautious: stops and watches while Kael is too close to the bait, gives up after a while
+   if(kb<FTAME.back){want=0;f.dipT=0;if(f.t>FTAME.wait){f.st='idle';f.t=0;f.dur=4;b.fox=null;f.bait=null}}else want=FTAME.creep*cl(d/1.5,.35,1);
+   if(d<FTAME.eatR){f.st='eat';f.t=0;f.v=0;want=0}}}
+  if(f.st==='eat'){const b=f.bait;want=0;f.dipT=FTAME.dip;if(!b||b.gone){f.st='idle';f.t=0;f.dur=2}else{const dx=b.x-f.x,dz=b.z-f.z;f.tyaw=Math.atan2(dx,dz);
+   if(f.t>FTAME.eatT)foxAte(f,b)}}
+  }
   if(f.st==='flee'){want=FOXA.runV;const ay=Math.atan2(dpx,dpz);f.tyaw=ay+Math.sin(f.t*1.7+f.id)*.35;if(dp>34&&f.t>2.5){f.st='idle';f.t=0;f.dur=3+R()*4;f.hx=f.x;f.hz=f.z}}
   else if(f.st==='idle'){if(f.t>f.dur){f.st='wander';f.t=0;const a=R()*6.283,d=4+R()*16;f.tx=f.hx+Math.cos(a)*d;f.tz=f.hz+Math.sin(a)*d}}
   else if(f.st==='wander'){const dx=f.tx-f.x,dz=f.tz-f.z,d=Math.hypot(dx,dz);f.tyaw=Math.atan2(dx,dz);want=FOXA.walkV*cl(d/1.2,.35,1);if(d<.4||f.t>25){f.st='idle';f.t=0;f.dur=3+R()*6}}
   // turn toward target heading, then move; water and steep ground turn it around
-  if(f.tyaw!==undefined&&want>0){let da=f.tyaw-f.yaw;da=Math.atan2(Math.sin(da),Math.cos(da));const tr=(f.st==='flee'?5:2.4)*dt;f.yaw+=cl(da,-tr,tr);if(Math.abs(da)>1.4)want*=.4}
+  if(f.tyaw!==undefined&&(want>0||f.st==='eat'||f.st==='approach'||f.tame)){let da=f.tyaw-f.yaw;da=Math.atan2(Math.sin(da),Math.cos(da));const tr=(f.st==='flee'||f.tame?5:2.4)*dt;f.yaw+=cl(da,-tr,tr);if(Math.abs(da)>1.4&&!f.tame)want*=.4}
   f.v+=(want-f.v)*Math.min(1,dt*(want>f.v?3:5));
   const fx=Math.sin(f.yaw),fz=Math.cos(f.yaw),nx=f.x+fx*f.v*dt,nz=f.z+fz*f.v*dt;
   if(depthAt(nx+fx*.6,nz+fz*.6)>.05||Math.abs(nx)>WS-40||Math.abs(nz)>WS-40){f.yaw+=PI*.6;f.v*=.5;if(f.st==='wander'){f.st='idle';f.t=0;f.dur=1}}else{f.x=nx;f.z=nz}
-  f.y=hAt(f.x,f.z);const pf=hAt(f.x+fx*.45,f.z+fz*.45),pb=hAt(f.x-fx*.45,f.z-fz*.45);f.pitch+=(cl(Math.atan2(pb-pf,.9),-.45,.45)-f.pitch)*Math.min(1,dt*8);
+  f.y=hAt(f.x,f.z);const pf=hAt(f.x+fx*.45,f.z+fz*.45),pb=hAt(f.x-fx*.45,f.z-fz*.45);f.pitch+=(cl(Math.atan2(pb-pf,.9),-.45,.45)-f.pitch)*Math.min(1,dt*8);f.dip+=(f.dipT+(f.dipT?Math.sin(f.t*9)*.04:0)-f.dip)*Math.min(1,dt*6);
   // clip from speed; playback rate = ground speed / clip stride speed
   const clip=f.v>2.2?'run':f.v>.12?'walk':'survey';foxPlay(f,clip);f.prate=f.rate;f.rate=clip==='survey'?1:cl(f.v/FOXA.nat[clip],.3,FOXA.rateMax);f.scared=Math.max(0,f.scared-dt*.2)}}
 function drawFoxes(){const dmax=FOXA.dist*([1,1,.8,.6][QUAL.QL]||1),dt=GT.dt||1/60;for(const f of FOXES){const d=Math.hypot(f.x-CAM.tx,f.z-CAM.tz),vis=d<dmax;f.o.vis=vis;if(!vis)continue;
@@ -76,3 +86,49 @@ function drawFoxes(){const dmax=FOXA.dist*([1,1,.8,.6][QUAL.QL]||1),dt=GT.dt||1/
  f.acc=(f.acc||0)+dt;if(d>35&&f.acc<1/20)continue;foxSample(f,f.acc);f.acc=0;foxSkin(f);f.o.M=foxM(f);f.o.pos=[f.x,f.y,f.z]}}
 // test/look-dev hook: hide or restore the grass (returns the previous instance count)
 function foxGrass(n){if(!grassGeo)return 0;const o=grassGeo.n;if(n>=0)grassGeo.n=n;return o}
+
+// ===================== fox taming + fox companion (features 4 + 5) =====================
+// Taming (the old game's fox method, yaban.html): crouch, drop raw meat on the ground with ETKİLEŞ while a wild fox is within
+// 20 m, then back off at least 7 m. A calm fox creeps to the bait, eats it (head down), and gains 50 trust; a fox that has
+// eaten once lets Kael come closer before it bolts. Two baits -> tamed. Standing up close or swinging the sword scares it off;
+// hitting a wild fox makes it yelp, flee and forget all trust (no damage, no loot).
+// Companion: a tamed fox trots after Kael (runs to catch up, sits and looks around when he stops) and, when he stands still,
+// sniffs out the nearest unopened chest within 45 m: it runs there, yips and waits by it until the chest is opened or Kael
+// walks away. Tamed foxes are saved (SYS.foxes = fox ids) and rejoin Kael on load.
+const FTAME={baitR:20,back:7,creep:.75,eatR:.55,eatT:3.2,dip:.32,wait:40,gain:50,max:2,sniffR:45,sniffIdle:2.5,follow:2.3};const BAITS=[];let baitGeo=null;
+function foxRestore(){if(FTAME.restored)return;FTAME.restored=1;const ids=SYS.foxes||[];for(const id of ids){const f=FOXES[id];if(!f)continue;f.tame=1;f.trust=100;foxNear(f)}}
+function foxNear(f){const a=P.yaw+PI+1.1;f.x=P.x+Math.sin(a)*FTAME.follow;f.z=P.z+Math.cos(a)*FTAME.follow;f.y=hAt(f.x,f.z);f.st='pet';f.t=0;f.v=0}
+const foxTameN=()=>FOXES.filter(f=>f.tame).length;
+// ETKİLEŞ fallback: drop bait for a wild fox nearby. Returns true when it handled the button.
+function foxInteract(){let n=null,nd=FTAME.baitR;for(const f of FOXES){if(f.tame)continue;const d=Math.hypot(f.x-P.x,f.z-P.z);if(d<nd){nd=d;n=f}}if(!n)return false;
+ if(foxTameN()>=FTAME.max){note('En fazla '+FTAME.max+' tilki yoldaşın olabilir');return true}
+ if(!P.crouch){note('Tilki ürkek: EĞİL, sonra yere et bırak');return true}if(SYS.meat<1){note('Çiğ et yok (kurtlardan düşer, tüccardan alınır)');return true}
+ if(BAITS.some(b=>!b.gone&&Math.hypot(b.x-P.x,b.z-P.z)<4)){note('Burada zaten yem var. 7 m geri çekil ve bekle.');return true}
+ const x=P.x+Math.sin(P.yaw)*.7,z=P.z+Math.cos(P.yaw)*.7;startUse('kneel',[x,z],.75,()=>{dropBait(x,z);P.crouch=true});return true}
+function dropBait(x,z){if(SYS.meat<1)return null;SYS.meat--;if(!baitGeo){const g=G();box(g,-.11,0,-.07,.11,.07,.07,[.55,.13,.12],[.72,.26,.22]);box(g,-.04,.02,-.1,.05,.09,.1,[.86,.8,.7]);baitGeo=geo(g)}
+ const b={x,z,t:0,gone:0,fox:null,ob:obj(baitGeo,{shade:1,pos:[x,0,z],cull:120})};b.ob.M=mtrs([x,hAt(x,z),z],[0,Math.random()*6,0]);BAITS.push(b);
+ note('Yem bırakıldı. En az '+FTAME.back+' m geri çekil ve eğilip bekle.');save(P);return b}
+function updateBaits(dt){for(let i=BAITS.length-1;i>=0;i--){const b=BAITS[i];b.t+=dt;if(b.gone||b.t>300){if(b.fox){b.fox.bait=null;b.fox=null}unobj(b.ob);BAITS.splice(i,1)}}}
+// the nearest free bait this fox can smell, only once Kael has backed off
+function foxBaitFor(f){let best=null,bd=FTAME.baitR+4;for(const b of BAITS){if(b.gone||b.fox)continue;const d=Math.hypot(b.x-f.x,b.z-f.z);if(d<bd&&Math.hypot(P.x-b.x,P.z-b.z)>=FTAME.back){bd=d;best=b}}return best}
+function foxAte(f,b){b.gone=1;const bi=BAITS.indexOf(b);if(bi>=0){unobj(b.ob);BAITS.splice(bi,1)}b.fox=null;f.bait=null;f.trust=Math.min(100,f.trust+FTAME.gain);f.st='idle';f.t=0;f.dur=2+Math.random()*2;foxYip(f);
+ if(f.trust>=100&&foxTameN()<FTAME.max){f.tame=1;f.st='pet';f.t=0;SYS.foxes=(SYS.foxes||[]).filter(i=>i!==f.id).concat([f.id]);SYS.tamed++;addXP(40,P);
+  note('[Sistem] Tilki evcilleşti! Peşinden gelir ve yakındaki açılmamış sandıkları koklayıp bulur.','gold');questEvent('tame',f)}
+ else note('Tilki yemi yedi. Güven %'+f.trust+(f.trust<100?' — bir yem daha':''));save(P)}
+function foxYip(f){if(typeof sfx==='undefined')return;const d=Math.hypot(f.x-P.x,f.z-P.z);if(d>40)return;const v=.16*(1-d/45);sfx.tone(.09,900,1400,v,'triangle');setTimeout(()=>sfx.tone(.11,1000,1500,v,'triangle'),130)}
+function foxYelp(f){if(typeof sfx==='undefined')return;sfx.tone(.28,1500,600,.2,'sawtooth')}
+// Kael's swing reached a wild fox: it yelps, bolts and forgets its trust (foxes take no damage)
+function foxHit(f){if(f.tame)return;foxYelp(f);if(f.bait){f.bait.fox=null;f.bait=null}f.trust=0;f.st='flee';f.t=0;f.scared=1;f.v=FOXA.runV;floatText(f.x,f.y+.7,f.z,'!','red')}
+function foxSwing(r,arc){const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw);let n=0;for(const f of FOXES){if(f.tame)continue;const dx=f.x-P.x,dz=f.z-P.z,d=Math.hypot(dx,dz);if(d>r+.4)continue;
+  if(d>.8&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>arc)continue;foxHit(f);n++}return n}
+// nearest unopened chest within reach of the fox's nose
+function foxChest(f){let best=-1,bd=FTAME.sniffR;if(typeof CHESTS==='undefined')return-1;for(const[i,c]of CHESTS.entries()){if(SYS.chests&&SYS.chests[i])continue;const d=Math.hypot(c.x-P.x,c.z-P.z);if(d<bd){bd=d;best=i}}return best}
+// companion step: returns the wanted speed and sets f.tyaw
+function foxPet(f,dt,dp){if(!P.alive){f.tyaw=f.yaw;return 0}if(dp>70){foxNear(f);return 0}
+ const still=(P.spd||0)<.3&&P.st==='move';f.stillT=still?(f.stillT||0)+dt:0;
+ if(f.st==='sniff'){const c=CHESTS[f.chest];if(!c||(SYS.chests&&SYS.chests[f.chest])||dp>FTAME.sniffR+12){f.st='pet';f.t=0}else{const dx=c.x-f.x,dz=c.z-f.z,d=Math.hypot(dx,dz);
+   if(d>1.3){f.tyaw=Math.atan2(dx,dz);return d>6?FOXA.runV*.8:FOXA.walkV*1.4}const kx=P.x-f.x,kz=P.z-f.z;f.tyaw=Math.atan2(kx,kz);if(!f.yipped||f.t-f.yipped>4){f.yipped=f.t;foxYip(f)}return 0}}
+ if(f.stillT>FTAME.sniffIdle&&f.st==='pet'&&f.t>3){const ci=foxChest(f);if(ci>=0&&ci!==f.lastChest){f.st='sniff';f.chest=ci;f.lastChest=ci;f.t=0;f.yipped=0;note('[Tilki] Bir şey kokladı… peşinden git.','gold');return 0}}
+ // follow slot: behind Kael, one side per fox
+ const i=FOXES.filter(o=>o.tame).indexOf(f),a=P.yaw+PI+(i?-1.1:1.1),gx=P.x+Math.sin(a)*FTAME.follow,gz=P.z+Math.cos(a)*FTAME.follow,dx=gx-f.x,dz=gz-f.z,d=Math.hypot(dx,dz);
+ if(d<.5){f.tyaw=Math.atan2(P.x-f.x,P.z-f.z);return 0}f.tyaw=Math.atan2(dx,dz);const pv=Math.max(P.spd||0,0);return d>5?Math.min(FOXA.runV*1.5,pv+3):cl(d*1.2,.3,Math.max(d>1.5?2:FOXA.walkV,pv*1.05))}

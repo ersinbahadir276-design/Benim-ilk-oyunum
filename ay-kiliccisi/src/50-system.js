@@ -1,13 +1,13 @@
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
-const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,gfx:0,fps30:0,showFps:0,lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
+const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,gfx:0,fps30:0,showFps:0,lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,foxes:[],walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
 const maxHP=()=>Math.round(110+(stat('vit')-5)*12+gear('hp')),dmgMul=()=>(1+(stat('str')-5)*.06+gear('dmg')/100)*(SYS.title==='Kurt Avcısı'?1.05:1),spdMul=()=>1+(stat('agi')-5)*.01,iframes=()=>.36+(stat('agi')-5)*.006+(SYS.dodgeLv-1)*.06,radarR=()=>30+(stat('per')-5)*4,xpNeed=()=>60*SYS.lv*SYS.lv+40;
 const QUESTS=[
  {id:'wake',name:'Uyanış',desc:'Çimenlerin arasında 40 m yürü',goal:40,get:()=>SYS.walked,xp:20},
  {id:'hunt1',name:'İlk Av',desc:'Bir kurt öldür',goal:1,get:()=>SYS.kills,xp:60},
  {id:'dodge',name:'Kusursuz Kaçınma',desc:'Kurt atlayışından 3 kez kaçın',goal:3,get:()=>SYS.dodges,xp:90,skill:1},
  {id:'hunt5',name:'Sürü Avcısı',desc:'5 kurt öldür',goal:5,get:()=>SYS.kills,xp:150,title:'Kurt Avcısı'},
- {id:'tame',name:'Yoldaş',desc:'Bir kurdu besleyerek evcilleştir',goal:1,get:()=>SYS.tamed,xp:120},
+ {id:'tame',name:'Yoldaş',desc:'Bir kurdu ya da tilkiyi besleyerek evcilleştir',goal:1,get:()=>SYS.tamed,xp:120},
  {id:'gate',name:'Krallığa Yolculuk',desc:'Krallığın kapısına ulaş',goal:1,get:()=>SYS.gate,xp:150},
  {id:'knight',name:'Unutulmuş Şövalye',desc:'Meydandaki şövalye heykeline yaklaş',goal:1,get:()=>SYS.knight,xp:200,title:'Şövalyenin Varisi',pts:5},
  {id:'parry',name:'Kılıçla Savunma',desc:'3 saldırıyı tam zamanında savuştur (BLOK)',goal:3,get:()=>SYS.parries,xp:150},
