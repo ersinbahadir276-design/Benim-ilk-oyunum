@@ -41,7 +41,7 @@ function plantState(legs){if(!PLANT.on||P.air||P.td||P.pinBy)return null;const s
 function fikLockable(){return FIK.lock&&P.st==='move'&&!P.air&&P.spd>.3&&!P.td&&!P.pinBy}
 function fikTarget(){const st=P.st;if(!FIK.on)return 0;
  if(P.air||st==='jump'||st==='down'||st==='dead'||st==='getup'||st==='td'||P.td||P.pinBy)return 0;
- if(st==='dodge'&&(P.spin||P.roll))return 0;
+ if(st==='dodge'&&(P.spin||P.roll||sdgActive()))return 0;
  if(P.rag&&P.rag.ang>.05)return 0;if(P.lift>.002)return 0;
  if(waterAt(P.x,P.z)-1.25>hAt(P.x,P.z)-.05)return 0;// swimming / wading deep
  return 1}

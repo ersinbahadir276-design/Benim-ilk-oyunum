@@ -62,7 +62,7 @@ function startJumpAtk(){if(!canAct())return;spend(COST.jumpAtk);P.st='jumpatk';P
 function startDodge(){if(!canAct())return;spend(COST.dodge);P.st='dodge';P.t=0;P.inv=iframes();P.crouch=false;P.charge=0;const l=Math.hypot(IN.wx,IN.wz);
  if(l>.3){const a=angd(Math.atan2(IN.wx,IN.wz),P.yaw);if(Math.abs(a)<.8){P.dodgeKind='fwd';P.yaw=Math.atan2(IN.wx,IN.wz)}else if(Math.abs(a)>2.35)P.dodgeKind='back';else P.dodgeKind=a>0?'left':'right';P.ddx=IN.wx/l;P.ddz=IN.wz/l}
  else{P.dodgeKind='back';P.ddx=-Math.sin(P.yaw);P.ddz=-Math.cos(P.yaw)}
- P.dodgeT={fwd:.56,back:.4,left:.5,right:.5}[P.dodgeKind];P.dodgeSp={fwd:8.4,back:7.2,left:8,right:8}[P.dodgeKind];sfx.dodge()}
+ P.dodgeT={fwd:.56,back:.4,left:.5,right:.5}[P.dodgeKind];P.dodgeSp={fwd:8.4,back:7.2,left:8,right:8}[P.dodgeKind];sfx.dodge();sdgStart()}
 // interaction body motion: k = 'kneel' (chest, altar, wolf) or 'inter' (standing reach / greeting), T = seconds, face = [x,z] to turn to.
 // The game effect happens at once (callers); this only plays the motion. Moving the stick late in it, dodging or guarding cancels it.
 const USE_T={kneel:1.5,inter:1.3},USE_ARM={RaZ:1.2,RaX:.4,RaY:0,Rel:.05,RwX:1.2,RwY:0,RwZ:0};
@@ -168,7 +168,7 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);if(P.hr)P.hr.t+=dt;P.flash=
  case'jumpatk':{slide(2);P.vy-=8*dt;if(!P.air&&!P.hitDone){P.hitDone=true;doHit('jumpatk');P.t=0;P.st='land';P.landT=.38;P.landAtk=1}break}
  case'land':{slide(14);if(P.t>(P.landT||.15)){P.st='move';P.t=0}break}
  case'dodge':{const u=Math.min(1,P.t/P.dodgeT),sp=P.dodgeSp*(1-u*.7);P.vx=P.ddx*sp;P.vz=P.ddz*sp;const e=u*u*(3-2*u);
-  P.spin=P.dodgeKind==='fwd'&&!rollClip()?2*PI*e:0;P.roll=P.dodgeKind==='left'?2*PI*e:P.dodgeKind==='right'?-2*PI*e:0;if(u>=1){P.st='move';P.t=0;P.spin=0;P.roll=0}break}
+  P.spin=P.dodgeKind==='fwd'&&!rollClip()?2*PI*e:0;P.roll=P.sdg?0:P.dodgeKind==='left'?2*PI*e:P.dodgeKind==='right'?-2*PI*e:0;if(u>=1){P.st='move';P.t=0;P.spin=0;P.roll=0;P.sdg=null}break}
  case'block':{const sp=1.5*il;moveFree(sp,6);if(il>.05&&!nearestFoe(8,PI))P.yaw+=angd(Math.atan2(wx,wz),P.yaw)*Math.min(1,dt*6);else{const f=nearestFoe(10,PI);if(f)P.yaw+=angd(Math.atan2(f.x-P.x,f.z-P.z),P.yaw)*Math.min(1,dt*8)}
   if(!IN.blockHeld){P.st='move';P.t=0}else if(take('atk')){P.st='move';startLight(0)}else if(take('dodge'))startDodge();break}
  case'parry':slide(10);if(P.t>.32){P.st=IN.blockHeld?'block':'move';P.t=0}break;
@@ -276,7 +276,7 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
  case'runatk':{rate=30;const u=P.t/.6,sl=sst(.25,.5,u);q.RaZ=.3;q.RaX=lp(-.9,.2,sl);q.RaY=lp(-1.1,1.9,sl);q.Rel=lp(.7,.05,sl);q.chY=lp(-.7,.7,sl);q.spX=.35;q.pel=.2;q.LthX=-.9;q.Lkn=.9;q.RthX=.55;q.Rkn=.3;q.LaX=.7;q.Lel=1.1;q.clipW=clipStateW();break}
  case'jump':{rate=16;const up=P.vy>0;q.pel=.15;q.LthX=up?-.9:-.5;q.Lkn=up?1.4:.9;q.RthX=up?-.2:-.35;q.Rkn=up?.9:.6;q.LaZ=.7;q.LaX=-.5;q.RaZ=.8;q.RaX=-.5;q.Rel=.8;q.spX=.1;q.clipW=1;break}
  case'jumpatk':{rate=26;if(airStrikePose(q,GT.dt))break;q.two=1;q.RaZ=-1.4;q.RaX=lp(-1.1,1.5,sst(0,.25,P.t));q.Rel=.2;q.RaY=.2;q.chX=.45;q.spX=.35;q.pel=.3;q.LthX=-1.2;q.Lkn=1.6;q.RthX=-.6;q.Rkn=1.4;break}
- case'dodge':{rate=30;if(P.dodgeKind==='back'){q.pel=-.15;q.spX=-.25;q.LthX=.3;q.Lkn=.6;q.RthX=-.4;q.Rkn=.9;q.LaZ=.8;q.LaX=-.3;q.RaX=-.6;q.Rel=.9}
+ case'dodge':{rate=30;if(sdgPose(q)){rate=20;break}if(P.dodgeKind==='back'){q.pel=-.15;q.spX=-.25;q.LthX=.3;q.Lkn=.6;q.RthX=-.4;q.Rkn=.9;q.LaZ=.8;q.LaX=-.3;q.RaX=-.6;q.Rel=.9}
   else{q.pel=.9;q.spX=.7;q.chX=.4;q.hdX=.5;q.LthX=q.RthX=-1.5;q.Lkn=q.Rkn=2.1;q.LaZ=.9;q.LaX=-.6;q.Lel=1.6;q.RaZ=.9;q.RaX=-.6;q.Rel=1.6}q.clipW=clipStateW();break}
  case'block':case'parry':{rate=22;q.two=1;q.RaZ=.55;q.RaX=-1.05;q.RaY=-.35;q.Rel=1.45;q.RwX=-.35;q.RwZ=.35;q.spX=.12;q.pel=.12;q.LthX=-.45;q.Lkn=.55;q.RthX=.2;q.Rkn=.35;q.hdX=-.1;
   if(P.st==='parry'){const k=1-P.t/.32;q.RaX-=.6*k;q.chX=-.2*k;q.hdX=-.3*k}break}
@@ -312,7 +312,7 @@ function playerMatrix(dt){const R=P.rag;let M=mtrs([P.x,P.y,P.z],[0,P.yaw,0]);fo
  if(P.st==='dodge'&&P.spin)M=mmul(mmul(M,mtrs([0,.42,0],[P.spin,0,0])),mtrs([0,-.42,0],[0,0,0]));
  if(P.st==='dodge'&&P.roll)M=mmul(mmul(M,mtrs([0,.42,0],[0,0,P.roll])),mtrs([0,-.42,0],[0,0,0]));
  // ground clearance: lowest body point must stay above the terrain (prevents sinking while lying, rolling, kneeling)
-const lying=P.st==='down'||P.st==='dead'||P.st==='getup'||P.st==='dodge'||P.st==='td'||P.rag.ang>.05;
+const lying=P.st==='down'||P.st==='dead'||P.st==='getup'||(P.st==='dodge'&&!sdgActive())||P.st==='td'||P.rag.ang>.05;
  let need=0;const H=HB,chk=[[H.head,.11],[H.upperChest,.1],[H.hips,.09],[H.leftHand,.03],[H.rightHand,.03],[H.leftLowerArm,.04],[H.rightLowerArm,.04],[H.leftLowerLeg,.05],[H.rightLowerLeg,.05],[H.leftFoot,.03],[H.rightFoot,.03]];
  if(lying)for(const[b,m]of chk){const w=mpt(M,SK.GP[b]);need=Math.max(need,m-(w[1]-hAt(w[0],w[2])))}
  if(P.air||P.st==='td')need=Math.max(0,need);P.lift=Math.max(need,P.lift-(dt||0)*2.5);if(P.lift<1e-4)P.lift=0;M[13]+=P.lift;return M}
