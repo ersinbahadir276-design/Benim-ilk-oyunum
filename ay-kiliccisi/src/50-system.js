@@ -67,7 +67,7 @@ function renderWin(P){const tabs=[['durum','DURUM'],['envanter','ENVANTER'],['ye
   '<div class="wt2">MODELLER VE LİSANSLAR</div><div class="cr" style="opacity:.85;font-size:11px;line-height:1.4">Kahraman Kael: iskelet oranları «Berserk Armor» (Angy97, CC BY 4.0) modelinden alındı; zırh, miğfer, pelerin ve kılıç bu oyun için kodla tasarlandı. Yürüme, koşma, depar, çömelme ve bekleme hareketleri: «Universal Animation Library» — Quaternius, CC0 1.0 (Kael’in iskeletine aktarıldı).<br>'+
   'Şeytan Kral: «body base low poly elf» — Yamato (Sketchfab), CC BY 4.0; saç: «Long reddish hair for game» — CarlosTorresVFX (Sketchfab), CC BY 4.0.<br>'+
   'Veyra: iskelet oranları «Kawaiope» (chained_tan, CC BY 4.0); görünüş bu oyun için kodla tasarlandı.<br>Şeytan Kral oranları: «Aldrich» (9S, CC BY 4.0) iskeletinden ölçüldü.<br>'+
-  'Ejderha: «Tarisland - Dragon (High Poly)» — Doctor A. (Sketchfab), CC BY 4.0; oyuncunun eklediği model, sadeleştirildi. Not: tasarım Tarisland oyununa aittir.<br>'+
+  'Ejderha: «Tarisland - Dragon (High Poly)» — Doctor A. (Sketchfab), CC BY 4.0; oyuncunun eklediği model, sadeleştirildi. Not: tasarım Tarisland oyununa aittir.<br>Tilkiler: «Fox» (Khronos glTF örnekleri) — model PixelMannen (CC0), iskelet ve animasyon @tomkranis (CC BY 4.0), glTF dönüşümü @AsoboStudio ve @scurest; oyuncunun eklediği model, kendi klipleriyle.<br>'+
   'Meydan heykeli: «The Forgotten Knight» — dark_igorek, CC BY 4.0.<br>Kurtlar, goblinler, köylüler, timsahlar, dünya ve sesler: bu oyun için kodla üretildi.</div>'}
  $('winb').innerHTML=h+'<button id="winx">KAPAT</button>';
  $('winb').querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{winTab=b.dataset.tab;winSel=null;renderWin(P)}));
