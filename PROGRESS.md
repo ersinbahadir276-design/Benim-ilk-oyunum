@@ -88,7 +88,7 @@ _None of the seven routine features is finished yet._
   - Largest per-frame joint jump 7–8 cm (old 8–10). Speed and direction are identical to the old gait.
   - Speeding up from the shuffle and slowing back down: 8–9 cm per-frame jumps, the same as the slow shuffle's own steps.
   - Stopping from 1.65 m/s settles in 1.77 s, including the slow-down.
-- **Tests:** new `s-crossstep.js` 15/15. Regressions (final code): `s-sidestep` 17/17, `s-strafe` 18/18, `s-mech` 47/47; the rest of the suite is still running at commit time and is reported in the next commit.
+- **Tests:** new `s-crossstep.js` 15/15. Regressions (final code): `s-sidestep` 17/17, `s-strafe` 18/18, `s-mech` 47/47, `s-loop` 71/71, `s-stance` 11/11, `s-cbt` 17/17, `s-stopstep` 9/9, `s-stepdodge` 10/10, `s-guardfoot` 12/12, `s-anim` 50/50, `s-footik` 9/9, `s-stride` 9/9, `s-turnlock` 11/11, `s-ui` 7/7, `s-hitreact` 12/12, `s-assn` 5/5, `s-startwalk` 8/8, `s-perf` runs (village draw prep 1.72 ms per frame).
 - **Checked by eye:** `SHOTS=1` frames from the front three-quarter (`crossstep-new/old-38/46/54`). New: compact crossed stance, knees forward, guard up. Old: one knee kicked out sideways. Not watched in motion.
 - **Limits:** travel 43°–60° / 120°–137° from the facing between 1.3 and 2.0 m/s is still the yawed walk/jog. The full-stick side-run (2.2 m/s) is still the yawed jog, so on a keyboard (always full stick) the cross-over shows only with a partial touch-stick push. Stopping from a cross-over takes up to 1.8 s of closing steps. The step timing values are hand-picked, not tuned against reference footage.
 
