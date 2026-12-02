@@ -102,20 +102,30 @@ export default function hero(ALL) {
   L({ name: 'sabatonLames', mat: 'plate', tau: 0.02, k: 0.003, sdf: U(0, ...[0, 1, 2].map((i) => I(0.003, shell(grow(foot, 0.006 + i * 0.002), 0.004), I(0, plane([0, 0, 0.06 + i * 0.035], [0, 0, 1]), plane([0, 0, 0.035 + i * 0.035], [0, 0, -1])), plane([0, 0.035, 0], [0, -1, 0])))), boneFn: footFn });
   L({ name: 'sole', mat: 'leather', tau: 0.02, k: 0.006, sdf: I(0.004, grow(foot, 0.006), plane([0, 0.022, 0], [0, 1, 0]), plane([0, 0.0, 0], [0, -1, 0])), boneFn: footFn });
 
-  // ------------------------------------------------------------ the great helm: flat-sided skull, beaked visor with a keel, T-slit, fin crest, swept horns
-  const skull = I(0.03, ellipsoid([0, 1.935, -0.012], [0.128, 0.145, 0.152]), box([0, 1.93, 0], [0.114, 0.2, 0.2]));
+  // ------------------------------------------------------------ the great helm (v2): flat-sided skull, beaked visor with a keel,
+  // two angled eye slits under a V brow ridge (angry look, glowing from inside), wide breathing slots, fin crest, swept horns.
+  // Every opening is at least 2.5 voxels wide so it meshes cleanly at 5 mm.
+  const skull = I(0.03, ellipsoid([0, 1.935, -0.012], [0.128, 0.145, 0.152]), box([0, 1.93, 0], [0.114, 0.2, 0.2], null, 0.012));
   const prow = I(0.008, ellipsoid([0, 1.885, 0.035], [0.118, 0.12, 0.165]), symX(plane([0, 0, 0.205], [0.5, 0, 0.866])), slab(1.775, 2.0), box([0, 1.9, 0], [0.116, 0.2, 0.3]));
-  const slitH = box([0, 1.905, 0.17], [0.062, 0.0065, 0.1], null, 0.002), slitV = box([0, 1.872, 0.18], [0.006, 0.026, 0.1], null, 0.002);
-  const breaths = U(0, ...[-1, 1].map((s) => U(0, ...[0, 1, 2].map((i) => box([s * (0.045 + i * 0.016), 1.84 - i * 0.004, 0.17], [0.0045, 0.018, 0.08], rot.y(s * 0.5), 0.003)))));
-  const helm = Sub(0.004, U(0.02, skull, prow), slitH, slitV, breaths, cone([0, 1.6, 0.0], [0, 1.8, 0.0], 0.07, 0.068), plane([0, 1.785, 0], [0, 1, -0.3]));
+  const eyes = symX(box([0.047, 1.902, 0.17], [0.037, 0.0075, 0.1], rot.z(0.2), 0.003));
+  const breaths = symX(U(0, ...[[0.045, 1.842], [0.068, 1.85], [0.056, 1.82], [0.08, 1.826]].map(([x, y]) => cone([x, y, 0.08], [x, y, 0.3], 0.0072))));
+  const helm = Sub(0.004, U(0.02, skull, prow), eyes, breaths, cone([0, 1.6, 0.0], [0, 1.8, 0.0], 0.07, 0.068), plane([0, 1.785, 0], [0, 1, -0.3]));
   C({ name: 'helm', mat: 'plate', bone: 'Head', rigid: true, k: 0.01, sdf: helm });
-  C({ name: 'brow', mat: 'trim', bone: 'Head', rigid: true, k: 0.006, sdf: U(0.008, cone([0, 1.928, 0.19], [0.118, 1.945, 0.075], 0.011, 0.009), cone([0, 1.928, 0.19], [-0.118, 1.945, 0.075], 0.011, 0.009)) });
+  // brow: one continuous V-shaped ridge (the old two-cone brow left a gold knob where the caps met)
+  // brow: a raised V band that hugs the helm surface (the old two-cone brow left a gold knob and floated off the sides)
+  const helmOuter = U(0.02, skull, prow);
+  const browBand = I(0, symX(plane([0, 1.906, 0], [0.3, -1, 0])), symX(plane([0, 1.924, 0], [-0.3, 1, 0])), zcut(0.02, -1));
+  C({ name: 'brow', mat: 'trim', bone: 'Head', rigid: true, k: 0.004, sdf: Sub(0.003, I(0.003, shell(helmOuter, 0.0065), browBand), eyes) });
+  // nasal keel: a raised bronze strip from the brow down the prow to the chin
+  C({ name: 'keel', mat: 'trim', bone: 'Head', rigid: true, k: 0.004, sdf: I(0.003, grow(prow, 0.005), box([0, 1.85, 0.15], [0.0075, 0.065, 0.1], null, 0.003)) });
   C({ name: 'crest', mat: 'plate', bone: 'Head', rigid: true, k: 0.008, sdf: I(0.003, ellipsoid([0, 1.935, -0.02], [0.04, 0.163, 0.17]), box([0, 2.0, -0.02], [0.0085, 0.12, 0.2], null, 0.003), plane([0, 2.0, 0], [0, -1, 0.2])) });
   C({ name: 'bevor', mat: 'plate', bone: 'Head', rigid: true, k: 0.004, sdf: U(0.004, ...[0, 1].map((i) => I(0.004, shell(ellipsoid([0, 1.8 - i * 0.03, 0.02], [0.118 - i * 0.008, 0.08, 0.14 - i * 0.008]), 0.008), slab(1.77 - i * 0.032, 1.805 - i * 0.032), zcut(-0.03, -1)))) });
   C({ name: 'neckGuard', mat: 'plate', bone: 'Head', rigid: true, k: 0.004, sdf: U(0.004, ...[0, 1].map((i) => I(0.004, shell(ellipsoid([0, 1.86 - i * 0.04, -0.02], [0.13 + i * 0.008, 0.11, 0.155 + i * 0.008]), 0.008), zcut(-0.02, 1), slab(1.78 - i * 0.04, 1.84 - i * 0.04)))) });
+  // horns grow out of bronze bosses at the temples
   const hornPts = [[0.11, 1.97, 0.02], [0.165, 2.0, -0.03], [0.215, 2.06, -0.095], [0.235, 2.14, -0.17], [0.215, 2.2, -0.24]];
+  C({ name: 'hornBoss', mat: 'trim', bone: 'Head', rigid: true, k: 0.004, sdf: symX(I(0.003, ellipsoid([0.112, 1.968, 0.018], [0.03, 0.036, 0.036]), xcut(0.1, -1))) });
   C({ name: 'horns', mat: 'horn', bone: 'Head', rigid: true, k: 0.014, sdf: symX(disp(horn(hornPts, 0.037, 0.004), (x, y, z) => 0.0028 * Math.sin(Math.hypot(x - 0.11, y - 1.97, z - 0.02) * 115), 0.003)) });
-  C({ name: 'helmRivets', mat: 'rivet', bone: 'Head', rigid: true, k: 0, sdf: symX(U(0, sphere([0.115, 1.925, 0.05], 0.0085), sphere([0.115, 1.89, -0.04], 0.0085), sphere([0.11, 1.97, -0.06], 0.0085))) });
+  C({ name: 'helmRivets', mat: 'rivet', bone: 'Head', rigid: true, k: 0, sdf: symX(U(0, sphere([0.116, 1.89, -0.04], 0.0085), sphere([0.11, 1.975, -0.07], 0.0085), sphere([0.1, 1.83, 0.09], 0.0075))) });
 
   // ------------------------------------------------------------ tattered cape (folds shaped before the shell so the cloth never tears into strips)
   const y0 = 1.63, y1 = 0.5;
@@ -132,7 +142,7 @@ export default function hero(ALL) {
 
   return {
     name: 'hero', voxel: 0.005, tris: 21000, err: 0.0014, bones, parts: P,
-    decals: [{ mat: 'glow', sdf: grow(U(0, slitH, slitV), 0.0012), onPart: ['helm'] }],
+    decals: [{ mat: 'glow', sdf: grow(eyes, 0.0016), onPart: ['helm'] }],
     mats: {
       plate: { col: [0.2, 0.205, 0.235], gloss: 0.62, metal: 1, wear: 0.55, edge: [0.7, 0.72, 0.78], dirt: 0.45, var: 0.1, freq: 22 },
       trim: { col: [0.42, 0.3, 0.13], gloss: 0.72, metal: 1, wear: 0.55, edge: [1.0, 0.82, 0.45], var: 0.12, freq: 30, tint: 0 },
@@ -141,7 +151,7 @@ export default function hero(ALL) {
       leather: { col: [0.24, 0.155, 0.095], gloss: 0.28, var: 0.22, freq: 45, dirt: 0.5 },
       fur: { col: [0.3, 0.27, 0.24], col2: [0.12, 0.11, 0.1], freq: 40, freq2: 14, var: 0.32, gloss: 0.04, dirt: 0.6 },
       cloth: { col: [0.42, 0.06, 0.07], col2: [0.24, 0.035, 0.04], freq2: 5, var: 0.15, freq: 30, gloss: 0.12, dirt: 0.55, grad: [0.5, 1.2, [0.5, 0.5, 0.5]] },
-      horn: { col: [0.36, 0.32, 0.28], col2: [0.6, 0.55, 0.46], freq2: 9, var: 0.18, freq: 60, gloss: 0.45, dirt: 0.5 },
+      horn: { col: [0.5, 0.45, 0.38], col2: [0.68, 0.62, 0.52], freq2: 9, var: 0.18, freq: 60, gloss: 0.45, dirt: 0.5, grad: [1.98, 2.2, [0.28, 0.26, 0.25]] },
       glow: { col: [1.0, 0.34, 0.12], em: 1, gloss: 0 },
     },
   };
