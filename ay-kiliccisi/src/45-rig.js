@@ -196,7 +196,11 @@ const RFIK={on:1,dist:45,maxTilt:.35,last:null};
 // turns, changes speed, strafes or gets shoved. If the pinned foot drifts more than maxD from where the pose wants it
 // (turning on the spot, a sideways step) it is released into a quick re-step: the offset decays over relT seconds with
 // a small lift; only one foot re-steps at a time unless the drift passes `hard`. Teleports / gaps drop the locks.
-const RLOCK={on:1,maxD:.2,maxYaw:.5,relT:.22,lift:.08,reach:.985,maxDrop:.14,last:null};
+const RLOCK={on:1,maxD:.2,maxYaw:.5,relT:.22,lift:.08,reach:.985,maxDrop:.14,yaw:1,maxYawFoot:.7,last:null};
+// RLOCK.yaw (run 35): a pinned foot also keeps its world yaw (the heading it touched down with), like the hero's plant
+// lock, instead of swivelling on the ground with the hips when the body turns on the spot or walks a curve. The twist
+// (clamped to maxYawFoot) eases out during the re-step. rigLockOffsets returns it as out.fy; rigFootIK turns the foot
+// about the world vertical through the ankle. RLOCK.yaw=0 = the old foot that follows the hips' yaw.
 // e._step (optional, the hero's plant lock passes PLANT.step): re-step shape. The foot keeps its spot while it lifts, moves
 // across only between r = _step.b and _step.a (where the lift is already >= 45 % of _step.lift) and sets down in place, instead of
 // the default smoothstep that moved it 8 % of the way while still within 3 cm of the ground (read as sliding).
@@ -215,14 +219,15 @@ function rigLockOffsets(e,F,st,x,z,yaw,sc){const S=e._step,relT=S?S.relT:RLOCK.r
   if(l.on)out.push([l.p[0]-F[i][0],l.p[1]-F[i][2],0]);
   else if(l.r>0){const k=S?sst(S.a,S.b,l.r):l.r*l.r*(3-2*l.r);out.push([l.o[0]*k,l.o[1]*k,Math.sin(PI*l.r)*lift*sc])}
   else out.push([0,0,0])}
- RLOCK.last={dev,on:[L[0].on,L[1].on],r:[L[0].r,L[1].r],off:out};return out}
+ const mf=RLOCK.maxYawFoot;out.fy=L.map(l=>!RLOCK.yaw?0:l.on?cl(angd(l.y,yaw),-mf,mf):l.r>0&&l.y!==undefined?cl(angd(l.y,yaw),-mf,mf)*l.r*l.r*(3-2*l.r):0);
+ RLOCK.last={dev,on:[L[0].on,L[1].on],r:[L[0].r,L[1].r],off:out,fy:out.fy};return out}
 function rigFootIK(def,rot,x,y,z,yaw,sc,gy,extra,e){if(!RFIK.on)return 0;
  const tmp=rigFootIK.tmp||(rigFootIK.tmp=new Float32Array(MAXB*12));rigFK(def,rot,[x,y,z],yaw,sc,tmp,extra);
  const WP=def.WP,WR=def.WR,legs=[];
  const lk=e&&RLOCK.on&&rot.st?rigLockOffsets(e,[WP[11],WP[14]],rot.st,x,z,yaw,sc):(e&&(e._fl=null),null);
  for(const[t,s,f]of[[9,10,11],[12,13,14]]){const F=WP[f].slice(),o=lk?lk[legs.length]:null;if(o){F[0]+=o[0];F[2]+=o[1]}
   const d=cl(hAt(F[0],F[2])-gy,-.45*sc,.45*sc)+(o?o[2]:0);legs.push({t,s,f,F,d,o})}
- const moved=lk&&(Math.abs(lk[0][0])+Math.abs(lk[0][1])+Math.abs(lk[1][0])+Math.abs(lk[1][1])+lk[0][2]+lk[1][2]>1e-4);
+ const fyw=lk&&lk.fy?lk.fy:[0,0],moved=lk&&(Math.abs(lk[0][0])+Math.abs(lk[0][1])+Math.abs(lk[1][0])+Math.abs(lk[1][1])+lk[0][2]+lk[1][2]+Math.abs(fyw[0])+Math.abs(fyw[1])>1e-4);
  let drop=cl(Math.min(legs[0].d,legs[1].d),-.4*sc,.04*sc);
  const a=Math.hypot(...def[10].o),b=Math.hypot(...def[11].o);
  if(moved){// a pinned foot far from the hip: lower the pelvis so the leg still reaches it, or let it re-step next frame
@@ -241,5 +246,8 @@ function rigFootIK(def,rot,x,y,z,yaw,sc,gy,extra,e){if(!RFIK.on)return 0;
   // foot: keep its old pitch relative to the hips, then tilt with the slope along the facing direction
   const e2=.25,slope=(hAt(T[0]+fw[0]*e2,T[2]+fw[1]*e2)-hAt(T[0]-fw[0]*e2,T[2]-fw[1]*e2))/(2*e2),rf=rot[L.f]||R3I,fx0=Math.atan2(rf[7],rf[4]);
   const lift=cl((L.F[1]-gy-.12*sc)/(.1*sc),0,1),tilt=-cl(Math.atan(slope),-RFIK.maxTilt,RFIK.maxTilt)*(1-lift),want=fx0+(hx0+kx0)+tilt;
-  rot[L.f]=lat?r3m(rX(-kx),r3m(rZ(-hz),rX(want-hx))):rX(want-(hx+kx));dbg.push({d:L.d,tilt,hz,reach:Lr/(a+b)})}
+  rot[L.f]=lat?r3m(rX(-kx),r3m(rZ(-hz),rX(want-hx))):rX(want-(hx+kx));
+  // keep the pinned foot's world yaw: turn it about the world vertical, expressed in the shin's frame (Ws^T rY Ws)
+  const fyL=fyw[legs.indexOf(L)];if(Math.abs(fyL)>1e-4){const Ws=r3m(R0,r3m(rot[L.t],rot[L.s])),WsT=[Ws[0],Ws[3],Ws[6],Ws[1],Ws[4],Ws[7],Ws[2],Ws[5],Ws[8]];rot[L.f]=r3m(WsT,r3m(rY(fyL),r3m(Ws,rot[L.f])))}
+  dbg.push({d:L.d,tilt,hz,reach:Lr/(a+b),fy:fyL})}
  RFIK.last={drop,dbg};return drop}
