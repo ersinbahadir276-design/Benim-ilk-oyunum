@@ -1253,7 +1253,7 @@ const BIMP={on:1,thr:.03,u0:.36,u1:.9,kick:.22,kT:.24,prev:null,keys:['RaZ','RaX
 // The impact frame itself is drawn as swung (the clearance pass lifts it out of the ground); the hold starts next frame.
 function bladeImpact(M){
  if(!BIMP.on||P.st!=='heavy'){if(P.st!=='heavy'){P.hvImp=null;BIMP.prev=null}return}
- if(P.hvImp)return;
+ if(P.hvImp||mspinOn())return;
  const u=P.t/(P.hvT||.7),gap=bladeGap(M),ps=P.ps,pv=BIMP.prev;
  if(u<BIMP.u0||u>BIMP.u1||gap>BIMP.thr){BIMP.prev={gap,p:Object.fromEntries(BIMP.keys.map(k=>[k,ps[k]]))};return}
  // the blade crossed the ground between the last frame and this one: hold the pose at the crossing (linear in the pose
@@ -1328,6 +1328,60 @@ function airImpact(M){const A=airStrike();if(!A){ASTR.dbg=null;return}
  if(A.ph==='air')P.aswGnd=0;
  // the swing stops: hold the arm where it is drawn now (the pose filter lags the target), so the blade doesn't sink on
  if(A.ph==='ground'&&!P.aswStop&&(P.asw||0)<1&&bladeGap(M)<BIMP.thr){P.aswStop=1;P.aswHold={};for(const k in ASTR.dn)P.aswHold[k]=P.ps[k]}}
+// ---- 32e-moonspin.js
+// ===================== Moon stance heavy: a real spinning slash (MSPIN) =====================
+// The Ay (Moon) stance's heavy attack "cuts all around" (hvArc = PI). Before, it was the normal overhead slam with the whole
+// body yawed through 360° on top (measured, flat ground): the blade tip stood 2.7 m up during the wind-up, then came down
+// in front of the feet while the body turned (tip 0.02-1.8 m above the ground, 0.75 m from the root), the pivot foot slid
+// 0.78 m and the outside foot 4.5 m over the ground during the turn, and all foes within 3.2 m were hit on the same frame
+// (u = .5), even the ones behind Kael that a real blade would only reach later.
+// Now:
+//  - Wind-up (u < .3): Kael coils against the turn: chest and spine twisted back, the greatsword drawn back at hip
+//    height on the trailing side with both hands (tip ~1.0 m up, behind), knees bent, weight on the pivot leg.
+//  - Spin (u .3-.75, the same 2π yaw as before): the torso unwinds ahead of the hips, the arms extend and carry the
+//    blade out to the side at waist height (tip 0.6-1.25 m up, >= 1.4 m from the root). Kael turns on the ball of the
+//    pivot foot: the root is moved each frame so the pivot foot stays where it was planted (it only turns in place); the
+//    other leg is lifted and swung round. The forward lunge of the slam is off.
+//  - Follow-through (u > .75): the blade carries on across the front and settles into the guard.
+//  - Hits follow the blade: each foe is hit on the frame the blade's azimuth sweeps past its bearing (once per spin),
+//    not all at once. Foes still unswept when the blade stops (a hit-stop, a very short spin) are hit then.
+// MSPIN.on=0 restores the old overhead-slam spin.
+const MSPIN={on:1,piv:'left',u0:.3,u1:.75,uh:.88,
+ A:{two:1,RaZ:0,RaX:.6,RaY:-1.05,Rel:.55,RwX:-.2,chY:-.75,spY:-.35,chX:.05,spX:.18,pel:.2,hipY:-.07,LthX:-.55,Lkn:.75,RthX:.3,Rkn:.5},
+ B:{two:1,RaZ:-.05,RaX:-.12,RaY:.9,Rel:.08,RwX:.05,chY:.9,spY:.4,chX:.0,spX:.2,pel:.16,hipY:-.05,LthX:-.42,Lkn:.62,RthX:-.15,Rkn:.85},
+ C:{two:1,RaZ:.1,RaX:-.05,RaY:2.0,Rel:.2,RwX:.1,chY:.6,spY:.25,chX:.05,spX:.15,pel:.12,hipY:-.03,LthX:-.4,Lkn:.55,RthX:.25,Rkn:.35},
+ st:null,dbg:null};
+const mspinOn=()=>MSPIN.on&&P.st==='heavy'&&!!curStance().hvArc;
+// pose target for the current phase (q comes in with the default pose); returns true when it set the pose
+function moonSpinPose(q,u){if(!mspinOn())return false;const S=MSPIN,a=sst(0,.24,u),b=sst(S.u0,S.u0+.12,u),c=sst(S.u1-.05,1,u);
+ for(const k in S.A){const v0=q[k]||0,vA=lp(v0,S.A[k],a),vB=lp(vA,S.B[k],b);q[k]=lp(vB,S.C[k],c)}
+ // the swinging leg lifts off the ground while it is carried round, and sets down again in the follow-through
+ const sw=sst(S.u0,S.u0+.1,u)*(1-sst(S.u1-.08,S.u1+.06,u)),fr=S.piv==='left'?'R':'L';q[fr+'thX']=(q[fr+'thX']||0)-.25*sw;q[fr+'kn']=(q[fr+'kn']||0)+.35*sw;
+ return true}
+// world position of the pivot foot as last drawn
+function mspinFoot(){const f=HB[MSPIN.piv+'Foot'];if(f===undefined||!SK.GP[f]||!PM)return null;return mpt(PM,SK.GP[f])}
+// blade tip azimuth (world yaw from the root to the tip), or null when the tip is too close to the root to tell
+function mspinAz(){if(!SK.tipRest||!PM)return null;const t=bladeSeg(PM).w[0],dx=t[0]-P.x,dz=t[2]-P.z;return Math.hypot(dx,dz)<.45?null:Math.atan2(dx,dz)}
+function moonSpinStart(){MSPIN.st={piv:null,o:null,aw:null,raw:null,max:null,hit:new Set(),sweep:0,hits:[]};MSPIN.dbg=MSPIN.st}
+// update step (called from the heavy state after P.yaw is set for this frame); returns true when it handled the hit
+function moonSpinStep(u){const S=MSPIN.st;if(!S)moonSpinStart();const s=MSPIN.st;
+ // pivot: keep the pivot foot on its spot while the body turns over it
+ if(u>=MSPIN.u0&&u<=MSPIN.u1+.04){const f=mspinFoot();
+  if(f){if(!s.piv){s.piv=[f[0],f[2]]}
+   // body-frame offset of the foot from the root, from the last drawn frame (yaw it was drawn with = s.yd)
+   const yd=s.yd===undefined?P.yaw:s.yd,dx=f[0]-P.x,dz=f[2]-P.z,cy=Math.cos(yd),sy=Math.sin(yd),ox=dx*cy-dz*sy,oz=dx*sy+dz*cy;
+   const c=Math.cos(P.yaw),sn=Math.sin(P.yaw);P.x=s.piv[0]-(ox*c+oz*sn);P.z=s.piv[1]-(-ox*sn+oz*c);P.y=hAt(P.x,P.z)}}
+ s.yd=P.yaw;P.vx=P.vz=0;
+ // blade sweep hits
+ if(u>=MSPIN.u0&&u<MSPIN.uh){const az=mspinAz();
+  if(az!==null){if(s.raw===null){s.aw=s.max=az;s.raw=az}else{s.aw+=angd(az,s.raw);s.raw=az}
+   if(s.aw>s.max){const lo=s.max,span=s.aw-lo;s.max=s.aw;s.sweep+=span;
+    const pick=f=>{if(s.hit.has(f))return false;const r=((Math.atan2(f.x-P.x,f.z-P.z)-lo)%(2*PI)+2*PI)%(2*PI);return r<=span||s.sweep>=2*PI};
+    const got=foes().filter(f=>!f.dead&&foeDist(f)<=ATK.heavy.r&&pick(f));
+    if(got.length){for(const f of got)s.hit.add(f);s.hits.push({u:+u.toFixed(3),n:got.length,sw:+s.sweep.toFixed(2)});doHit('heavy',{only:f=>got.includes(f),spin:1})}}}}
+ if(u>=MSPIN.uh&&!s.done){s.done=1;const got=foes().filter(f=>!f.dead&&!s.hit.has(f)&&foeDist(f)<=ATK.heavy.r);
+  if(got.length&&s.sweep<2*PI-.01){for(const f of got)s.hit.add(f);s.hits.push({u:+u.toFixed(3),n:got.length,late:1});doHit('heavy',{only:f=>got.includes(f),spin:1})}}
+ return true}
 // ---- 33-cape.js
 // ===================== Kael's cape: secondary motion on the three cape bones =====================
 // The sculpted cape (tools/sculpt/models/hero.mjs) is skinned to CapeA/B/C, but nothing ever rotated those bones,
@@ -2841,7 +2895,7 @@ function spend(c){P.sta=Math.max(0,P.sta-c);P.staT=.85}
 function aimAssist(range=4.2){const f=P.lock&&!P.lock.dead&&foeDist(P.lock)<range+3?P.lock:nearestFoe(range,1.7);if(f)P.yaw=Math.atan2(f.x-P.x,f.z-P.z);else if(Math.hypot(IN.wx,IN.wz)>.3)P.yaw=Math.atan2(IN.wx,IN.wz)}
 function startLight(i){if(!canAct())return;const S=curStance();spend(COST.light[Math.min(i,2)]*S.cost);P.atkT=S.T;P.st='attack';P.t=0;P.combo=i;P.hitDone=false;P.queued=false;P.crouch=false;aimAssist();sfx.swing()}
 function startCharge(){if(!canAct())return;P.st='charge';P.t=0;P.charge=0;P.crouch=false;aimAssist();sfx.charge()}
-function startHeavy(){spend(COST.heavy+COST.heavyMax*P.charge);P.hvT=curStance().hvT;P.spin0=P.yaw;P.st='heavy';P.t=0;P.hitDone=false;P.hvImp=null;aimAssist(4.6);sfx.swing()}
+function startHeavy(){spend(COST.heavy+COST.heavyMax*P.charge);P.hvT=curStance().hvT;P.spin0=P.yaw;P.st='heavy';P.t=0;P.hitDone=false;P.hvImp=null;aimAssist(4.6);P.spin0=P.yaw;MSPIN.st=null;sfx.swing()}
 function startRunAtk(){if(!canAct())return;spend(COST.run);P.st='runatk';P.t=0;P.hitDone=false;aimAssist(6);sfx.swing()}
 function startJump(){if(!canAct())return;spend(COST.jump);P.vy=6.6;P.air=true;P.st='jump';P.t=0;P.crouch=false;P.jumpAt=GT.clock;sfx.jump()}
 function startJumpAtk(){if(!canAct())return;spend(COST.jumpAtk);P.st='jumpatk';P.t=0;P.hitDone=false;P.asw=0;P.aswStop=0;P.aswGnd=0;P.vy=Math.min(P.vy,1.5);aimAssist(5);sfx.swing()}
@@ -2865,9 +2919,9 @@ function startBlock(){if(P.guard<25){note('Savunma toparlanıyor…');return fal
 // --------------------------------------------------------------- damage dealing
 const ATK={light0:{r:2.75,arc:1.2,m:1,t:'hit'},light1:{r:2.75,arc:1.2,m:1.05,t:'hit'},light2:{r:2.9,arc:1.1,m:1.6,t:'big'},heavy:{r:3.2,arc:1.05,m:2.1,t:'big'},
  runatk:{r:3.0,arc:.95,m:1.5,t:'hit'},jumpatk:{r:2.7,arc:PI,m:1.8,t:'big'},stab:{r:1.4,arc:PI,m:99,t:'big'}};
-function doHit(kind){const S=curStance(),lt=kind.startsWith('light'),A=lt?{r:S.r,arc:S.arc,m:S.dm[P.combo]||1,t:P.combo>=S.combo-1?'big':'hit'}:kind==='heavy'?{r:ATK.heavy.r,arc:S.hvArc||ATK.heavy.arc,m:S.hvM,t:'big'}:ATK[kind],cnt=P.counterT>0;if(cnt)P.counterT=0;spawnArc(kind==='heavy'||kind==='jumpatk'?2:kind==='light1'?1:kind==='light2'?2:0);P.noise=14;let any=false;const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw);
- for(const f of foes()){const d=foeDist(f),dx=f.x-P.x,dz=f.z-P.z,dc=Math.hypot(dx,dz);if(d>A.r)continue;if(dc>.8&&!f.hitPts&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>A.arc)continue;
-  if(f.hitPts&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>A.arc+.5&&d>1)continue;if(f.alt&&f.alt()>2.2&&kind!=='jumpatk')continue;
+function doHit(kind,o){const S=curStance(),lt=kind.startsWith('light'),A=lt?{r:S.r,arc:S.arc,m:S.dm[P.combo]||1,t:P.combo>=S.combo-1?'big':'hit'}:kind==='heavy'?{r:ATK.heavy.r,arc:S.hvArc||ATK.heavy.arc,m:S.hvM,t:'big'}:ATK[kind],cnt=P.counterT>0;if(cnt)P.counterT=0;spawnArc(o&&o.spin?0:kind==='heavy'||kind==='jumpatk'?2:kind==='light1'?1:kind==='light2'?2:0);P.noise=14;let any=false;const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw);
+ for(const f of foes()){if(o&&o.only&&!o.only(f))continue;const d=foeDist(f),dx=f.x-P.x,dz=f.z-P.z,dc=Math.hypot(dx,dz);if(d>A.r)continue;const sw=!!(o&&o.only);if(!sw&&dc>.8&&!f.hitPts&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>A.arc)continue;
+  if(!sw&&f.hitPts&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>A.arc+.5&&d>1)continue;if(f.alt&&f.alt()>2.2&&kind!=='jumpatk')continue;
   const sneak=!foeHostile(f)&&(f.aware||0)<.5&&f.st!=='mounted',weak=isWolf(f)?f.st==='recover':(f.open&&f.open()),air=f.st==='pounce';
   const adv=S.strong(f),crit=Math.random()*100<5+gear('crit');let dmg=weaponDmg()*(.9+rnd()*.2)*dmgMul()*(adv?1.25:1)*(cnt?1.8:1)*A.m*(kind==='heavy'?1+P.charge*.6:1)*(sneak?2:1)*(weak?1.5:1)*(air?1.4:1)*(crit?1.6:1)*(P.berserk>0?1.4:1)*(P.roarBuff>0?1.2:1);dmg=Math.round(dmg);
   const k=dc||1,dead=foeHurt(f,dmg,dc>.3?dx/k:fx,dc>.3?dz/k:fz,kind);any=true;if(!dead)addPosture(f,(lt?11*(S.pm[P.combo]||1):({heavy:30+P.charge*25,runatk:18,jumpatk:30}[kind]||12))*(adv?1.8:1)*(cnt?1.8:1));gainRage(4);
@@ -2875,7 +2929,7 @@ function doHit(kind){const S=curStance(),lt=kind.startsWith('light'),A=lt?{r:S.r
   spawnSparks(hp[0],hp[1],hp[2],dead?22:A.t==='big'?14:7,[1,.95,.7]);floatText(hp[0],hp[1]+.4,hp[2],(sneak?'GİZLİ ':cnt?'KARŞI ':air?'KARŞI ':weak?'AÇIK ':adv?'DURUŞ ':crit?'KRİTİK ':'')+dmg,sneak||cnt||air||weak||adv||crit||A.t==='big'?'crit':'');
   if(dead)onFoeKilled(f,false)}
  if(any){const big=A.t==='big';GT.stop=Math.max(GT.stop,big?.12:.06);CAM.shake=Math.max(CAM.shake,big?.65:.4);sfx.hit()}
- if(kind==='jumpatk'||kind==='heavy'){const tp=swordTip();spawnSparks(tp[0],hAt(tp[0],tp[2])+.1,tp[2],6,[.8,.75,.6],3);if(hasFx('fire'))for(let i=0;i<4;i++)BURNS.push({x:P.x+Math.sin(P.yaw)*(1.2+i*.9),z:P.z+Math.cos(P.yaw)*(1.2+i*.9),t:0,life:4,mine:1})}
+ if(kind==='jumpatk'||(kind==='heavy'&&!(o&&o.spin))){const tp=swordTip();spawnSparks(tp[0],hAt(tp[0],tp[2])+.1,tp[2],6,[.8,.75,.6],3);if(hasFx('fire'))for(let i=0;i<4;i++)BURNS.push({x:P.x+Math.sin(P.yaw)*(1.2+i*.9),z:P.z+Math.cos(P.yaw)*(1.2+i*.9),t:0,life:4,mine:1})}
  return any}
 function onFoeKilled(f,byPet){if(isWolf(f))GS.onKill(f,byPet);else if(f.onKilled)f.onKilled(byPet);
  const tier=f===DRAGON?3:f.boss?2:f.elite||(GOBS.includes(f)&&f.big)?1:0;lootFor(f,tier,isWolf(f)?2:GOBS.includes(f)?(f.big?14:4):f===DRAGON?200:6);if(isWolf(f)&&Math.random()<.35)SYS.pelts=(SYS.pelts||0)+1;if(P.lock===f)P.lock=null;questEvent('kill',f)}
@@ -2947,7 +3001,7 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);if(P.hr)P.hr.t+=dt;P.flash=
   if(u>=1){if(P.queued&&P.combo<S.combo-1)startLight(P.combo+1);else{P.st='move';P.t=0}}break}
  case'charge':{slide(12);P.charge=Math.min(1,P.t/.9);if(il>.2)P.yaw+=angd(Math.atan2(wx,wz),P.yaw)*Math.min(1,dt*4);if(P.t>.9&&!P.chargedFx){P.chargedFx=1;sfx.charged();const tp=swordTip();spawnSparks(tp[0],tp[1],tp[2],10,[.6,.8,1],2)}
   if(!IN.atkHeld||P.t>1.3){P.chargedFx=0;startHeavy()}else if(take('dodge')){P.chargedFx=0;startDodge()}break}
- case'heavy':{const T=P.hvT||.7,u=P.t/T;slide(10);if(curStance().hvArc){P.yaw=P.spin0+sst(.3,.75,u)*2*PI}if(u>.3&&u<.55&&!(BIMP.on&&P.hvImp)){P.vx=Math.sin(P.yaw)*2.6;P.vz=Math.cos(P.yaw)*2.6}if(!P.hitDone&&u>=.5){P.hitDone=true;doHit('heavy')}if(u>=1){P.st='move';P.t=0;P.charge=0}break}
+ case'heavy':{const T=P.hvT||.7,u=P.t/T;slide(10);const ms=mspinOn();if(curStance().hvArc){P.yaw=P.spin0+sst(.3,.75,u)*2*PI}if(ms){moonSpinStep(u);P.hitDone=true}if(!ms&&u>.3&&u<.55&&!(BIMP.on&&P.hvImp)){P.vx=Math.sin(P.yaw)*2.6;P.vz=Math.cos(P.yaw)*2.6}if(!P.hitDone&&u>=.5){P.hitDone=true;doHit('heavy')}if(u>=1){P.st='move';P.t=0;P.charge=0}break}
  case'runatk':{const T=.6,u=P.t/T,sp=lp(7.5,0,sst(.2,.75,u));P.vx=Math.sin(P.yaw)*sp;P.vz=Math.cos(P.yaw)*sp;if(!P.hitDone&&u>=.38){P.hitDone=true;doHit('runatk')}if(u>=1){P.st='move';P.t=0}break}
  case'jump':{moveFree((P.sprinting?5:3.4)*il,4);if(atkEdge||take('atk')){IN.atkUsed=true;startJumpAtk()}
   else if(P.t<.55&&take('jump',.05)){const v=tdTarget(4.8);if(v&&!isWolf(v)&&v.big)note('Büyük goblin tutulamaz');else if(v)startLeap(v);else if(tdTarget(9))note('Çok uzak: hedefin arkasına daha çok yaklaş')}
@@ -3058,7 +3112,7 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
   else if(pc===1){q.RaZ=.45;q.RaX=0;q.RaY=lp(2.15,-.55,sl);q.Rel=lp(.3,.08,sl);q.chY=lp(.6,-.55,sl);q.spY=lp(.25,-.2,sl);q.RthX=-.5;q.Rkn=.55;q.LthX=.35;q.Lkn=.25}
   else{q.RaZ=-1.3;q.RaY=.25;q.RaX=lp(-.65,1.8,sl);q.Rel=lp(.6,.05,sl);q.chX=lp(-.2,.5,sl);q.spX=lp(-.05,.3,sl);q.LthX=-.6;q.Lkn=.7;q.RthX=.3;q.Rkn=.3;q.RwX=lp(-.3,.3,sl);q.two=.0}q.clipW=clipStateW();break}
  case'charge':{rate=12;const k=P.charge;q.two=1;q.RaZ=-1.25-k*.35;q.RaY=.2;q.RaX=-.85-k*.25;q.Rel=.75;q.chX=-.25*k;q.spX=-.12*k;q.LthX=-.55;q.Lkn=.7;q.RthX=.35;q.Rkn=.35;q.pel=.1;q.hipY=-.04*k;q.RwX=-.3-k*.3;break}
- case'heavy':{rate=30;const u=P.t/(P.hvT||.7),sl=sst(.32,.55,u);q.two=1;q.RaZ=lp(-1.6,-.7,sl);q.RaY=.25;q.RaX=lp(-1.1,1.7,sl);q.Rel=lp(.75,.05,sl);q.chX=lp(-.3,.55,sl);q.spX=lp(-.15,.35,sl);q.pel=lp(.1,.25,sl);
+ case'heavy':{rate=30;const u=P.t/(P.hvT||.7);if(moonSpinPose(q,u)){rate=26;break}const sl=sst(.32,.55,u);q.two=1;q.RaZ=lp(-1.6,-.7,sl);q.RaY=.25;q.RaX=lp(-1.1,1.7,sl);q.Rel=lp(.75,.05,sl);q.chX=lp(-.3,.55,sl);q.spX=lp(-.15,.35,sl);q.pel=lp(.1,.25,sl);
   q.LthX=lp(-.55,-.9,sl);q.Lkn=lp(.7,1.0,sl);q.RthX=.4;q.Rkn=.4;q.hipY=-.08*sl;q.RwX=lp(-.6,.4,sl);heavyImpactPose(q);break}
  case'runatk':{rate=30;const u=P.t/.6,sl=sst(.25,.5,u);q.RaZ=.3;q.RaX=lp(-.9,.2,sl);q.RaY=lp(-1.1,1.9,sl);q.Rel=lp(.7,.05,sl);q.chY=lp(-.7,.7,sl);q.spX=.35;q.pel=.2;q.LthX=-.9;q.Lkn=.9;q.RthX=.55;q.Rkn=.3;q.LaX=.7;q.Lel=1.1;q.clipW=clipStateW();break}
  case'jump':{rate=16;const up=P.vy>0;q.pel=.15;q.LthX=up?-.9:-.5;q.Lkn=up?1.4:.9;q.RthX=up?-.2:-.35;q.Rkn=up?.9:.6;q.LaZ=.7;q.LaX=-.5;q.RaZ=.8;q.RaX=-.5;q.Rel=.8;q.spX=.1;q.clipW=1;break}
@@ -3697,7 +3751,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={GFLINCH,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

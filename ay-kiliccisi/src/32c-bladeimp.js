@@ -15,7 +15,7 @@ const BIMP={on:1,thr:.03,u0:.36,u1:.9,kick:.22,kT:.24,prev:null,keys:['RaZ','RaX
 // The impact frame itself is drawn as swung (the clearance pass lifts it out of the ground); the hold starts next frame.
 function bladeImpact(M){
  if(!BIMP.on||P.st!=='heavy'){if(P.st!=='heavy'){P.hvImp=null;BIMP.prev=null}return}
- if(P.hvImp)return;
+ if(P.hvImp||mspinOn())return;
  const u=P.t/(P.hvT||.7),gap=bladeGap(M),ps=P.ps,pv=BIMP.prev;
  if(u<BIMP.u0||u>BIMP.u1||gap>BIMP.thr){BIMP.prev={gap,p:Object.fromEntries(BIMP.keys.map(k=>[k,ps[k]]))};return}
  // the blade crossed the ground between the last frame and this one: hold the pose at the crossing (linear in the pose
