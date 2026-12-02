@@ -126,12 +126,42 @@ export default function hero(ALL) {
   C({ name: 'cape', mat: 'cloth', k: 0.01, tau: 0.03, sdf: Sub(0.004, capeD, holes), boneFn: (x, y) => { const t = (y0 - y) / (y0 - y1);
     if (y > y0 - 0.08) return [['UpperChest', 1]]; return [['CapeA', Math.max(0, 1 - t * 2.2) + 1e-3], ['CapeB', Math.max(0, 1 - Math.abs(t - 0.5) * 2.2)], ['CapeC', Math.max(0, t * 2.2 - 1.2)]]; } });
 
+  // ------------------------------------------------------------ oturum 8: ay kılıççısı arması, kayış, kese, hançer, miğfer süsü (ön peş denendi: sadeleştirme büyük üçgenlerle renkleri bulandırdı, çıkarıldı)
+  // a crescent prism along z (relief stamped onto a curved surface by intersecting with a grown copy of it)
+  const cylZ = (c, r, z0, z1) => ({ d: (x, y, z) => Math.max(Math.hypot(x - c[0], y - c[1]) - r, z0 - z, z - z1), bb: [c[0] - r, c[1] - r, z0, c[0] + r, c[1] + r, z1] });
+  const crescent = (c, r, inner, off, z0, z1) => Sub(0.002, cylZ(c, r, z0, z1), cylZ(v3.add(c, off), inner, z0 - 0.01, z1 + 0.01));
+  // chest: raised bronze crescent with a star gem inside its horns, on the breastplate's keel
+  const chestMoon = crescent([0, 1.49, 0], 0.066, 0.056, [0.028, 0.02, 0], 0.1, 0.26);
+  C({ name: 'chestMoon', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: I(0.002, chestMoon, grow(cuirSolid, 0.007)) });
+  C({ name: 'chestGem', mat: 'gem', bone: 'UpperChest', rigid: true, k: 0, sdf: I(0.002, ellipsoid([0.024, 1.508, 0.19], [0.016, 0.016, 0.02]), grow(cuirSolid, 0.01)) });
+  // baldric: a leather strap from the left shoulder to the right hip, wrapping front and back
+  const bn = [0.837, -0.548, 0], bc = [0, 1.33, 0], hw = 0.0225;
+  const torsoS = U(0.02, cuirSolid, ellipsoid([0, 1.21, 0.005], [0.215, 0.23, 0.175]));
+  const strapBand = I(0, plane(v3.add(bc, v3.mul(bn, hw)), bn), plane(v3.sub(bc, v3.mul(bn, hw)), v3.mul(bn, -1)));
+  const strapFn = (x, y) => { const t = Math.max(0, Math.min(1, (y - 1.28) / 0.14)); return [['UpperChest', t], ['Spine', 1 - t]]; };
+  C({ name: 'baldric', mat: 'leather', tau: 0.02, k: 0.003, boneFn: strapFn, sdf: I(0.003, shell(torsoS, 0.0055, 0.013), strapBand, slab(1.16, 1.7)) });
+  C({ name: 'baldricStuds', mat: 'rivet', tau: 0.02, k: 0, boneFn: strapFn, sdf: U(0, ...[1.24, 1.36, 1.56, 1.62].map((y) => I(0.001, cylZ([0.548 * (y - 1.33) / 0.837, y, 0], 0.0075, 0, 0.3), shell(torsoS, 0.005, 0.019)))) });
+  C({ name: 'baldricBuckle', mat: 'trim', tau: 0.02, k: 0.002, boneFn: strapFn, sdf: Sub(0.002, I(0.003, shell(torsoS, 0.007, 0.016), box([0.065, 1.43, 0.2], [0.03, 0.026, 0.1], rot.z(-0.58), 0.006)), box([0.065, 1.43, 0.2], [0.017, 0.013, 0.2], rot.z(-0.58), 0.003)) });
+  // belt kit: a stitched pouch at the left back, a sheathed dagger at the right back
+  const pa = 2.05, pp = [Math.sin(pa) * 0.236, 1.085, 0.005 + Math.cos(pa) * 0.195];
+  C({ name: 'pouch', mat: 'leather', bone: 'Hips', rigid: true, k: 0.006, sdf: box(pp, [0.042, 0.045, 0.024], rot.y(pa), 0.012) });
+  C({ name: 'pouchFlap', mat: 'leather2', bone: 'Hips', rigid: true, k: 0.004, sdf: I(0.003, box(v3.add(pp, [Math.sin(pa) * 0.006, 0.02, Math.cos(pa) * 0.006]), [0.046, 0.03, 0.028], rot.y(pa), 0.012), plane([0, pp[1] - 0.005, 0], [0, -1, 0])) });
+  C({ name: 'pouchStud', mat: 'trim', bone: 'Hips', rigid: true, k: 0, sdf: sphere([Math.sin(pa) * 0.27, 1.088, 0.005 + Math.cos(pa) * 0.225], 0.009) });
+  const da = -2.0, dTop = [Math.sin(da) * 0.235, 1.12, 0.005 + Math.cos(da) * 0.192], dTip = v3.add(dTop, [-0.06, -0.24, -0.05]), dDir = v3.norm(v3.sub(dTip, dTop));
+  C({ name: 'sheath', mat: 'leather2', bone: 'Hips', rigid: true, k: 0.004, sdf: U(0.004, cone(dTop, dTip, 0.022, 0.011), sphere(dTip, 0.012)) });
+  C({ name: 'sheathFittings', mat: 'trim', bone: 'Hips', rigid: true, k: 0.002, sdf: U(0, cone(v3.add(dTop, v3.mul(dDir, 0.0)), v3.add(dTop, v3.mul(dDir, 0.018)), 0.025, 0.025), cone(v3.add(dTip, v3.mul(dDir, -0.03)), dTip, 0.016, 0.014)) });
+  C({ name: 'daggerHilt', mat: 'leather', bone: 'Hips', rigid: true, k: 0.004, sdf: cone(v3.add(dTop, v3.mul(dDir, -0.012)), v3.add(dTop, v3.mul(dDir, -0.085)), 0.012, 0.011) });
+  C({ name: 'daggerGuard', mat: 'trim', bone: 'Hips', rigid: true, k: 0.004, sdf: U(0.004, box(v3.add(dTop, v3.mul(dDir, -0.01)), [0.04, 0.008, 0.012], rot.mul(rot.y(da), rot.z(0.24)), 0.004), sphere(v3.add(dTop, v3.mul(dDir, -0.095)), 0.017)) });
+  // helm: small crescent crest on the brow between the horns, and hinge rosettes where the visor pivots
+  C({ name: 'helmMoon', mat: 'trim', bone: 'Head', rigid: true, k: 0.002, sdf: I(0.002, crescent([0, 1.99, 0], 0.03, 0.026, [0, 0.016, 0], 0.05, 0.26), grow(U(0.02, skull, prow), 0.007)) });
+  C({ name: 'visorHinge', mat: 'trim', bone: 'Head', rigid: true, k: 0.003, sdf: symX(U(0.002, cone([0.11, 1.9, 0.0], [0.128, 1.9, 0.0], 0.022, 0.02), sphere([0.13, 1.9, 0.0], 0.009))) });
+
   // ------------------------------------------------------------ mirror the left side
   const swap = (n) => n.startsWith('left') ? 'right' + n.slice(4) : n.startsWith('right') ? 'left' + n.slice(5) : n;
   for (const p of P.slice()) if (p.side) P.push({ ...p, side: 0, name: p.name + 'R', sdf: mirrorX(p.sdf), bone: p.bone && swap(p.bone), boneFn: p.boneFn && ((x, y, z) => p.boneFn(-x, y, z).map(([b, w]) => [swap(b), w])) });
 
   return {
-    name: 'hero', voxel: 0.005, tris: 21000, err: 0.0014, bones, parts: P,
+    name: 'hero', voxel: 0.005, tris: 24000, err: 0.0014, bones, parts: P,
     decals: [{ mat: 'glow', sdf: grow(U(0, slitH, slitV), 0.0012), onPart: ['helm'] }],
     mats: {
       plate: { col: [0.2, 0.205, 0.235], gloss: 0.62, metal: 1, wear: 0.55, edge: [0.7, 0.72, 0.78], dirt: 0.45, var: 0.1, freq: 22 },
@@ -139,6 +169,8 @@ export default function hero(ALL) {
       rivet: { col: [0.5, 0.47, 0.42], gloss: 0.8, metal: 1, wear: 0.4, tint: 0 },
       mail: { col: [0.24, 0.24, 0.26], gloss: 0.5, metal: 0.85, var: 0.45, freq: 180, dirt: 0.5 },
       leather: { col: [0.24, 0.155, 0.095], gloss: 0.28, var: 0.22, freq: 45, dirt: 0.5 },
+      leather2: { col: [0.15, 0.1, 0.07], gloss: 0.35, var: 0.2, freq: 60, dirt: 0.4, wear: 0.4, edge: [0.32, 0.22, 0.15] },
+      gem: { col: [0.85, 0.22, 0.1], gloss: 0.9, em: 0.55 },
       fur: { col: [0.3, 0.27, 0.24], col2: [0.12, 0.11, 0.1], freq: 40, freq2: 14, var: 0.32, gloss: 0.04, dirt: 0.6 },
       cloth: { col: [0.42, 0.06, 0.07], col2: [0.24, 0.035, 0.04], freq2: 5, var: 0.15, freq: 30, gloss: 0.12, dirt: 0.55, grad: [0.5, 1.2, [0.5, 0.5, 0.5]] },
       horn: { col: [0.36, 0.32, 0.28], col2: [0.6, 0.55, 0.46], freq2: 9, var: 0.18, freq: 60, gloss: 0.45, dirt: 0.5 },
