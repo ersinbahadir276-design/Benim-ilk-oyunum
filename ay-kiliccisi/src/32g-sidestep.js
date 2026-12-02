@@ -15,7 +15,11 @@
 //  - stopping: the feet take closing steps until both are on their homes, then the shuffle hands back to the guard;
 //  - leaving (faster, forward/back, lock lost, attack, dodge…): the IK fades out over ~4/SST.blendOut s.
 // SST.on=0 restores the yawed-walk side-strafe at every speed.
-const SST={on:1,vIn:1.3,vOut:1.55,aLo:.75,aHi:2.4,R:.16,over:.55,swH:.075,lat:.15,gap:.17,blend:9,blendOut:14,splay:.3,reach:.985,dk:10,settle:.05,hold:.18,s:null,out:null};
+// Run 38: hip weight shift. While one foot swings, the pelvis moves sideways over the planted foot (SST.shift of the
+// hip-to-support distance, at most SST.shMax, rising and falling with the swing), so the weight visibly passes from
+// foot to foot instead of the body gliding at a constant height and side offset; the chest leans a little the other
+// way (SST.lean) so the head travels less than the hips. SST.shift=0 turns it off.
+const SST={on:1,vIn:1.3,vOut:1.55,aLo:.75,aHi:2.4,R:.16,over:.55,swH:.075,lat:.15,gap:.17,blend:9,blendOut:14,splay:.3,reach:.985,shift:.3,shMax:.05,shk:18,lean:.6,dk:10,settle:.05,hold:.18,s:null,out:null};
 // is the slow side-step wanted this frame? (hysteresis on the speed; keeps going through a stop until the feet settle)
 function sstWant(){if(!SST.on||!strafing())return 0;const v=Math.hypot(P.vx,P.vz),S=SST.s,on=S&&S.on;
  if(v<.1)return on?1:0;// standing still: only finishes what it started
@@ -63,6 +67,15 @@ function sideStep(M,dt){const H=HB,B=PLD.bones,want=sstWant();let S=SST.s;dt=dt|
   F.h*=Math.exp(-dt*12);if(F.sw)lift=Math.max(lift,F.h);
   return{p:[x,hAt(x,z)+ah+Math.max(lift,F.h),z],pl:!F.sw,v:v01}});
  const toM=p=>fikToModel(M,[p[0]-M[12],p[1]-M[13],p[2]-M[14]]),T=O.map(o=>toM(o.p)),wb=S.w,wp=S.on?1:S.w;// (position: at once on the way in)
+ // hip weight shift over the support foot (model +x = Kael's left); applied before the drop, so the reach check sees it
+ let tx=0;const swi=S.feet[0].sw?0:S.feet[1].sw?1:-1;
+ if(SST.shift&&swi>=0){const w=S.feet[swi].sw,u=Math.min(1,w.t/w.T),hm=(SK.GP[H.leftUpperLeg][0]+SK.GP[H.rightUpperLeg][0])/2;
+  tx=cl((T[1-swi][0]-hm)*SST.shift,-SST.shMax,SST.shMax)*Math.pow(Math.sin(PI*u),.7)}
+ S.sx=(S.sx||0)+(tx*wp-(S.sx||0))*Math.min(1,dt*SST.shk);
+ if(Math.abs(S.sx)>1e-5){SK.root=vadd(SK.root,[S.sx,0,0]);
+  // chest counter-lean: the upper body tilts back over the midline a little (about the body's forward axis)
+  const sp2=H.spine;if(sp2!==undefined&&SST.lean){const len=Math.max(.3,SK.GP[H.head][1]-SK.GP[sp2][1]);SK.R[sp2]=r3m(r3m(r3t(SK.GR[H.hips]),r3m(rZ(Math.atan(S.sx*SST.lean/len)),SK.GR[H.hips])),SK.R[sp2])}
+  skUpdate()}
  // pelvis drop so the planted legs reach (drops at once, rises smoothly)
  let need=0;for(let i=0;i<2;i++){const n=i?'right':'left',U=H[n+'UpperLeg'],Lo=H[n+'LowerLeg'],hp=SK.GP[U],len=vlen(vsub(SK.GP[Lo],hp))+vlen(vsub(SK.GP[H[n+'Foot']],SK.GP[Lo]));
   const r=len*SST.reach,hx=Math.hypot(T[i][0]-hp[0],T[i][2]-hp[2]),dy=hp[1]-T[i][1];need=Math.max(need,(hx<r?dy-Math.sqrt(r*r-hx*hx):dy)*wp)}

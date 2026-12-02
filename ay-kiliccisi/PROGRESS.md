@@ -121,6 +121,7 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - [ ] Uzak mesafe LOD (ikinci, daha az üçgenli model) — köy kalabalığında gerekirse
 - [ ] Şeytan Kral'ın kolları ince; aşama 3 boss dövüşünde iyileştirilecek
 
+- [x] Tur 38 (zamanlanmış, 2026-12-02): yavaş yana adımda ağırlık aktarımı — salınımda kalça basan ayağın üstüne kayar (en çok 5 cm), göğüs ters yöne hafif eğilir; s-sidestep 17/17.
 ### Aşama 3 — sonraki oturumlar (öncelik sırası)
 - [ ] Şeytan Kral Azgal: savaşılabilir model (aldrich iskelet oranları), Kül Kale bölgesi, 3 aşamalı final
 - [ ] Ejderha 2. aşama (öfkeli) + Kül Kanat sonrası manhwa
