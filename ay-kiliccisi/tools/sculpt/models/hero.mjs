@@ -26,10 +26,26 @@ export default function hero(ALL) {
   const bodyE = ellipsoid([0, 1.48, -0.005], [0.27, 0.27, 0.2]);
   const taper = symX(plane([0.285, 1.66, 0], [0.36, -0.13, 0]));
   const neckHole = cone([0, 1.6, 0.02], [0, 1.9, 0.04], 0.098, 0.13), armHoles = symX(sphere([0.315, 1.645, 0], 0.1));
-  const cuirSolid = I(0.012, lens, bodyE, taper, slab(1.3, 1.69));
-  const engr = U(0, symX(tube([[0.02, 1.62, 0.2], [0.11, 1.52, 0.17], [0.15, 1.4, 0.13]], () => 0.0055)), symX(tube([[0.05, 1.36, 0.19], [0.13, 1.33, 0.15]], () => 0.005)));
-  const cuirass = Sub(0.008, cuirSolid, neckHole, armHoles, engr);
+  // sculpted pectorals swell out of the keeled lens so the chest reads as a heroic torso, not a flat slab
+  const pecs = symX(ellipsoid([0.088, 1.535, 0.1], [0.108, 0.078, 0.104], rot.mul(rot.z(-0.18), rot.y(0.22))));
+  const cuirSolid = I(0.012, U(0.035, lens, pecs), bodyE, taper, slab(1.3, 1.69));
+  // find the breastplate's front surface so gilded filigree can sit on it
+  const surfZ = (x, y) => { let z = 0.4; while (z > -0.1 && cuirSolid.d(x, y, z) > 0) z -= 0.001; return z; };
+  const onPlate = (pts, lift = 0.002) => pts.map(([x, y]) => [x, y, surfZ(x, y) + lift]);
+  const cuirass = Sub(0.008, cuirSolid, neckHole, armHoles);
   C({ name: 'cuirass', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.006, sdf: cuirass });
+  // plackart: an arched belly plate riveted over the breastplate's lower half, with its own bronze rim
+  const arch = { d: (x, y, z) => y - (1.425 - 2.6 * x * x), bb: [-1, -1, -1, 1, 3, 1] };
+  const plackSrc = I(0.004, shell(grow(cuirSolid, 0.009), 0.0055), arch, slab(1.3, 1.45), zcut(0.04, -1));
+  C({ name: 'plackart', mat: 'plate', bone: 'Spine', rigid: true, k: 0.003, sdf: plackSrc });
+  C({ name: 'plackRim', mat: 'trim', bone: 'Spine', rigid: true, k: 0.002, sdf: I(0.003, shell(grow(cuirSolid, 0.0105), 0.006), I(0, arch, { d: (x, y, z) => (1.411 - 2.6 * x * x) - y, bb: arch.bb }), slab(1.3, 1.45), zcut(0.04, -1)) });
+  C({ name: 'plackRivets', mat: 'rivet', bone: 'Spine', rigid: true, k: 0, sdf: U(0, ...[-0.13, -0.065, 0.065, 0.13].map((x) => sphere(onPlate([[x, 1.4 - 2.6 * x * x]], 0.016)[0], 0.0075))) });
+  // gilded filigree: pectoral underline, central keel and a crescent moon — the Moon Swordsman's sigil
+  const pecLine = (s) => tube(onPlate([[s * 0.012, 1.505], [s * 0.06, 1.468], [s * 0.115, 1.475], [s * 0.165, 1.51], [s * 0.19, 1.56]], 0.003), () => 0.0032, 0.003);
+  const keel = tube(onPlate([[0, 1.515], [0, 1.49], [0, 1.465]], 0.003), (t) => 0.004 - t * 0.0012, 0.003);
+  const mz = surfZ(0, 1.56) + 0.004;
+  const moon = Sub(0.002, ellipsoid([0, 1.56, mz], [0.04, 0.04, 0.008]), ellipsoid([0.017, 1.571, mz], [0.035, 0.035, 0.02]));
+  C({ name: 'filigree', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.002, sdf: U(0.003, pecLine(1), pecLine(-1), keel, moon) });
   C({ name: 'cuirRim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.004, U(0, I(0.004, grow(cuirSolid, 0.006), slab(1.3, 1.322)), I(0.004, grow(cuirSolid, 0.006), shell(neckHole, 0.012))), neckHole, armHoles) });
   for (let i = 0; i < 3; i++) { const y1 = 1.315 - i * 0.05;
     C({ name: 'lame' + i, mat: 'plate', bone: i < 2 ? 'Spine' : 'Hips', rigid: true, k: 0.004, sdf: I(0.006, ellipsoid([0, 1.21, 0.005], [0.2 + i * 0.006, 0.23, 0.162 + i * 0.006]), slab(y1 - 0.056, y1)) }); }
@@ -88,14 +104,17 @@ export default function hero(ALL) {
 
   // ------------------------------------------------------------ legs
   const kn = B.leftLowerLeg, an = B.leftFoot, toe = B.leftToes;
-  L({ name: 'cuisse', mat: 'plate', bone: 'leftUpperLeg', rigid: true, k: 0.006, sdf: U(0.004, I(0.005, shell(cone([0.099, 0.99, 0.005], [0.099, 0.71, 0.01], 0.112, 0.088), 0.0095), zcut(-0.035, -1), slab(0.71, 0.99)),
+  const thighS = U(0.05, cone([0.099, 0.99, 0.005], [0.099, 0.71, 0.01], 0.108, 0.084), ellipsoid([0.104, 0.86, 0.045], [0.088, 0.15, 0.072]), ellipsoid([0.135, 0.9, 0.0], [0.07, 0.11, 0.08]));
+  L({ name: 'cuisse', mat: 'plate', bone: 'leftUpperLeg', rigid: true, k: 0.006, sdf: U(0.004, I(0.005, shell(thighS, 0.0095), zcut(-0.035, -1), slab(0.71, 0.99)),
     I(0.003, cone([0.099, 0.97, 0.118], [0.099, 0.74, 0.096], 0.0095, 0.008), zcut(0.08, -1))) });
   L({ name: 'poleyn', mat: 'plate', boneFn: () => [['leftLowerLeg', 0.55], ['leftUpperLeg', 0.45]], rigid: true, k: 0.005, sdf: U(0.008,
     I(0.004, shell(ellipsoid(v3.add(kn, [0, 0, 0.03]), [0.077, 0.082, 0.072]), 0.0095), zcut(-0.01, -1)), I(0.004, shell(ellipsoid(v3.add(kn, [0.068, 0, 0.0]), [0.024, 0.072, 0.066]), 0.008), xcut(0.078, -1)),
     horn([v3.add(kn, [0, 0.0, 0.095]), v3.add(kn, [0, 0.02, 0.125]), v3.add(kn, [0, 0.045, 0.142])], 0.015)) });
-  L({ name: 'greave', mat: 'plate', bone: 'leftLowerLeg', rigid: true, k: 0.006, sdf: U(0.006, I(0.004, shell(cone([0.099, 0.58, 0.005], [0.099, 0.15, 0.01], 0.08, 0.062), 0.0095), slab(0.15, 0.58)),
+  // greave follows a calf muscle and pinches at the ankle instead of being a straight pipe
+  const calfS = U(0.06, cone([0.099, 0.58, 0.005], [0.099, 0.15, 0.01], 0.076, 0.056), ellipsoid([0.101, 0.43, -0.03], [0.07, 0.125, 0.068]), ellipsoid([0.099, 0.5, 0.03], [0.066, 0.08, 0.05]));
+  L({ name: 'greave', mat: 'plate', bone: 'leftLowerLeg', rigid: true, k: 0.006, sdf: U(0.006, I(0.004, shell(calfS, 0.0095), slab(0.15, 0.58)),
     I(0.003, cone([0.099, 0.57, 0.084], [0.099, 0.17, 0.068], 0.0105, 0.0085), zcut(0.06, -1))) });
-  L({ name: 'greaveTrim', mat: 'trim', bone: 'leftLowerLeg', rigid: true, k: 0.003, sdf: I(0.003, shell(cone([0.099, 0.58, 0.005], [0.099, 0.15, 0.01], 0.083, 0.065), 0.011), slab(0.55, 0.568)) });
+  L({ name: 'greaveTrim', mat: 'trim', bone: 'leftLowerLeg', rigid: true, k: 0.003, sdf: I(0.003, shell(grow(calfS, 0.003), 0.011), slab(0.55, 0.568)) });
   const foot = U(0.03, ellipsoid([an[0], 0.075, 0.02], [0.063, 0.075, 0.105]), cone([an[0], 0.06, 0.05], [an[0], 0.04, toe[2] + 0.06], 0.058, 0.026));
   const footFn = (x, y, z) => { const t = Math.max(0, Math.min(1, (z - 0.08) / 0.06)); return [['leftFoot', 1 - t], ['leftToes', t]]; };
   L({ name: 'sabaton', mat: 'plate', tau: 0.02, k: 0.008, sdf: I(0.004, foot, plane([0, 0.0, 0], [0, -1, 0])), boneFn: footFn });
@@ -131,7 +150,7 @@ export default function hero(ALL) {
   for (const p of P.slice()) if (p.side) P.push({ ...p, side: 0, name: p.name + 'R', sdf: mirrorX(p.sdf), bone: p.bone && swap(p.bone), boneFn: p.boneFn && ((x, y, z) => p.boneFn(-x, y, z).map(([b, w]) => [swap(b), w])) });
 
   return {
-    name: 'hero', voxel: 0.005, tris: 21000, err: 0.0014, bones, parts: P,
+    name: 'hero', voxel: 0.005, tris: 21000, err: 0.0016, matAttr: 0.3, bones, parts: P,
     decals: [{ mat: 'glow', sdf: grow(U(0, slitH, slitV), 0.0012), onPart: ['helm'] }],
     mats: {
       plate: { col: [0.2, 0.205, 0.235], gloss: 0.62, metal: 1, wear: 0.55, edge: [0.7, 0.72, 0.78], dirt: 0.45, var: 0.1, freq: 22 },

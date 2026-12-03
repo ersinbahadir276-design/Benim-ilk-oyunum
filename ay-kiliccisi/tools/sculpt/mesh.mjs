@@ -55,7 +55,15 @@ export async function sculpt(M) {
   // simplify
   const pos = new Float32Array(P), idx32 = new Uint32Array(I);
   const target = Math.min(I.length, (M.tris || 12000) * 3);
-  const [simp] = MeshoptSimplifier.simplify(idx32, pos, 3, target, M.err ?? 0.004, []);
+  // matAttr (opt-in): give the simplifier each raw vertex's material colour so thin trims keep their own edge loops
+  // instead of a few bronze vertices being stretched across a whole plate by long triangles
+  let simp;
+  if (M.matAttr) { const nr = P.length / 3, A = new Float32Array(nr * 3);
+    for (let v = 0; v < nr; v++) { const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2]; let best = null, bd = 1e9;
+      for (const p of listAt(x, y, z)) if (p.op === 'add') { const d = p.sdf.d(x, y, z); if (d < bd) { bd = d; best = p; } }
+      const c = best ? M.mats[best.mat].col : [0, 0, 0]; A[v * 3] = c[0]; A[v * 3 + 1] = c[1]; A[v * 3 + 2] = c[2]; }
+    [simp] = MeshoptSimplifier.simplifyWithAttributes(idx32, pos, 3, A, 3, [M.matAttr, M.matAttr, M.matAttr], null, target, M.err ?? 0.004, []);
+  } else [simp] = MeshoptSimplifier.simplify(idx32, pos, 3, target, M.err ?? 0.004, []);
   const remap = new Int32Array(P.length / 3).fill(-1), V = []; const outI = [];
   for (const q of simp) { if (remap[q] < 0) { remap[q] = V.length / 3; V.push(P[q * 3], P[q * 3 + 1], P[q * 3 + 2]); } outI.push(remap[q]); }
   // attributes
