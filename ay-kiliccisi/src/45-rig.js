@@ -160,6 +160,36 @@ function humanPose(q){const r=[];r[0]=eul(q.hipP||0,q.hipY||0,q.roll||0);r[1]=eu
 function gaitPose(q,ph,a,run){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.35),B=a*(.9+run*.6);q.LhX=(q.LhX||0)-s*A;q.RhX=(q.RhX||0)+s*A;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
  q.LfX=(q.LfX||0)-Math.max(0,-c)*.25*a;q.RfX=(q.RfX||0)-Math.max(0,c)*.25*a;q.LsX=(q.LsX||0)+s*A*.8;q.RsX=(q.RsX||0)-s*A*.8;q.LeX=(q.LeX||0)-.25-run*.9*a;q.ReX=(q.ReX||0)-.25-run*.9*a;
  q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-Math.abs(s)*(.02+run*.04)*a;return q}
+// ---------- stride-matched gait for humanoid rigs (villagers, guards, merchants, goblins, skeletons, Veyra)
+// gaitPose swings the thighs on a sine at a phase rate unrelated to the leg, so a planted foot slid along the ground
+// at up to 4 m/s. rigGait instead defines each ankle's path in the hips' sagittal plane: during stance (duty D) the
+// ankle sweeps back on the ground by exactly the distance the body covers (the caller advances ph by
+// distance × rigRate), during swing it returns on a smoothstep with a sine lift. The pelvis vaults over the planted
+// leg: it sinks only as far as a leg needs to reach its ankle target. Thigh and knee come from an analytic two-bone
+// solve; the sole stays level and rolls onto the toes (heel-off) at the end of stance. RGAIT.on=0 → old sine gait.
+const RGAIT={on:1,ease:1,walk:1.25,run:2.2,dW:.6,dR:.34,reach:.99995,clrW:.09,clrR:.16,heel:.32};
+const legLen=def=>def.legL||(def.legL=[Math.hypot(...def[10].o),Math.hypot(...def[11].o)]);
+// phase advance per metre travelled (rad/m) for this rig at this run blend
+function rigRate(def,sc,run){const[a,b]=legLen(def);return 2*PI/((a+b)*sc*lp(RGAIT.walk,RGAIT.run,run||0))}
+// a = 0..1 gait weight (0 = standing), run = 0..1. Writes leg angles + q.bob (world units) and the upper-body swing.
+function rigGait(q,ph,a,run,def,sc){if(!RGAIT.on)return gaitPose(q,ph,a,run);
+ // rest ankle (standing pose: knee bent .08) relative to the hip joint: height hS, forward offset z0, distance R0
+ const[la,lb]=legLen(def),L=la+lb,hS=la+lb*Math.cos(.08),z0=-lb*Math.sin(.08),Lm=Math.min(Math.hypot(hS,z0),L*RGAIT.reach),D=lp(RGAIT.dW,RGAIT.dR,run),cyc=L*lp(RGAIT.walk,RGAIT.run,run);
+ const S=D*cyc*a,clr=lp(RGAIT.clrW,RGAIT.clrR,run)*L*a,legs=[];
+ for(const o of[0,PI]){const u=(((ph+o)/(2*PI))%1+1)%1;let x,lift,heel;
+  if(u<D){const t=u/D;x=S*(.5-t);lift=0;heel=sst(.7,1,t)}
+  else{const v=(u-D)/(1-D),v2=v*v,v3=v2*v,m=-S*Math.min(1,(1-D)/D);// Hermite: leaves and lands with the stance sweep speed (no skate at lift-off/touch-down)
+   x=RGAIT.ease?-S/2*(2*v3-3*v2+1)+S/2*(3*v2-2*v3)+m*(v3-2*v2+v)+m*(v3-v2):S*(sst(0,1,v)-.5);lift=Math.sin(PI*v)*clr;heel=1-sst(0,.35,v)}
+  // heel-off: the toe stays on the ground and the ankle rises with it (foot ≈ .3 of the leg's thigh length)
+  const hr=heel*RGAIT.heel*a,hl=.3*la*Math.sin(hr);legs.push({x,lift:lift+hl,hr})}
+ // pelvis vault: the hips may only be as high as every leg can still reach its ankle target
+ let hy=hS;for(const g of legs)hy=Math.min(hy,Math.sqrt(Math.max(0,Lm*Lm-(g.x+z0)**2))+g.lift);
+ const drop=hS-hy,s=Math.sin(ph),A=a*(.55+run*.35);
+ legs.forEach((g,i)=>{const y=-(hS-drop)+g.lift,z=g.x+z0,Lr=cl(Math.hypot(y,z),Math.abs(la-lb)+.01,L*.99995);
+  const kx=Math.max(0,PI-Math.acos(cl((la*la+lb*lb-Lr*Lr)/(2*la*lb),-1,1))),hx=Math.atan2(z,y)-Math.atan2(-lb*Math.sin(kx),-la-lb*Math.cos(kx));
+  const hxn=Math.atan2(Math.sin(hx),Math.cos(hx)),S_=i?'R':'L';q[S_+'hX']=(q[S_+'hX']||0)+hxn;q[S_+'kX']=(q[S_+'kX']||0)+kx;q[S_+'fX']=(q[S_+'fX']||0)-(hxn+kx)+g.hr});
+ q.LsX=(q.LsX||0)+s*A*.8;q.RsX=(q.RsX||0)-s*A*.8;q.LeX=(q.LeX||0)-.25-run*.9*a;q.ReX=(q.ReX||0)-.25-run*.9*a;
+ q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-drop*sc;q.gaitDrop=drop;return q}
 function lerpPose(p,q,k){for(const n in q){if(n in p)p[n]+=(q[n]-p[n])*k;else p[n]=q[n]}for(const n in p)if(!(n in q))p[n]+=(0-p[n])*k;return p}
 // ---------- terrain foot IK for humanoid rigs (goblins, skeletons, villagers, guards, Veyra)
 // rot = humanPose() output (edited in place). One FK pass finds where the ankles land; each ankle is moved by the

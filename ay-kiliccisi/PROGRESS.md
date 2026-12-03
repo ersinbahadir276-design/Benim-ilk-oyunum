@@ -146,3 +146,4 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
   öfke çubuğu, boss adı + duruş çubuğu, hızlı yolculuk, manhwa görünümü (sabit oranlı paneller, sıra kuyruğu),
   görev pusulası, yeni sesler. Düzeltilenler: açılış sırası (Veyra/hikâye), kese ve mühür toplama artık oyun
   adımında, kavgada 4 m algı, Veyra'ya düşman vuruşu, Kırık Diş yere vurma halkası. s-loop.js 71/71.
+- Oturum 15 (zamanlanmış, 8. çalıştırma): rutin dalı (`-ul9yx5`) güncel main ile birleştirildi. İnsansı rig'ler için hıza eşli adım (`rigGait`/`rigRate`/`RGAIT`, 45-rig.js): kalçanın düzleminde ayak yolu, basma süresince gövdenin aldığı yol kadar geri süpürme, Hermite salınım, kalça kubbesi, topuk kalkışı. Köylü/muhafız/tüccar, goblin/büyük goblin/okçu/iskelet, Veyra. Basan ayak kayması: köylü 0,50 → 0,06, goblin 1,58 → 0,03, Veyra 0,91 → 0,03 m/m. Goblin kalça salınımı artık uygulanıyor (gobPose q.bob'u atıyordu). Test: s-rigstride.js 19/19.
