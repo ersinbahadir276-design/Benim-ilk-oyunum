@@ -157,9 +157,34 @@ function humanPose(q){const r=[];r[0]=eul(q.hipP||0,q.hipY||0,q.roll||0);r[1]=eu
  r[3]=eul(q.LsX||0,q.LsY||0,(q.LsZ||0)+.12);r[4]=eul(q.LeX||0,0,0);r[5]=eul(q.LwX||0,0,0);r[6]=eul(q.RsX||0,q.RsY||0,-(q.RsZ||0)-.12);r[7]=eul(q.ReX||0,0,0);r[8]=eul(q.RwX||0,0,0);
  r[9]=eul(q.LhX||0,0,q.LhZ||0);r[10]=eul(q.LkX||0,0,0);r[11]=eul(q.LfX||0,0,0);r[12]=eul(q.RhX||0,0,-(q.RhZ||0));r[13]=eul(q.RkX||0,0,0);r[14]=eul(q.RfX||0,0,0);r[15]=eul(q.jaw||0,0,0);return r}
 // walk/run cycle helper: ph = phase, a = amplitude 0..1, run = 0..1
-function gaitPose(q,ph,a,run){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.35),B=a*(.9+run*.6);q.LhX=(q.LhX||0)-s*A;q.RhX=(q.RhX||0)+s*A;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
+function gaitPose(q,ph,a,run,rig){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.35),B=a*(.9+run*.6);q.LhX=(q.LhX||0)-s*A;q.RhX=(q.RhX||0)+s*A;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
  q.LfX=(q.LfX||0)-Math.max(0,-c)*.25*a;q.RfX=(q.RfX||0)-Math.max(0,c)*.25*a;q.LsX=(q.LsX||0)+s*A*.8;q.RsX=(q.RsX||0)-s*A*.8;q.LeX=(q.LeX||0)-.25-run*.9*a;q.ReX=(q.ReX||0)-.25-run*.9*a;
- q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-Math.abs(s)*(.02+run*.04)*a;return q}
+ q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-Math.abs(s)*(.02+run*.04)*a;if(rig&&RGAIT.on&&a>.01)gaitLegs(q,ph,a,run,rig.def,rig.sc,rig.spd);return q}
+// ---------- distance-matched stride for humanoid rigs (villagers, guards, goblins, skeletons, Veyra)
+// Old gait: thighs swing on a sine at a phase rate unrelated to the leg, so a planted foot slides. With a rig
+// (gaitPose(q,ph,a,run,{def,sc})) each ankle gets an explicit target in the hips' sagittal plane instead: in stance
+// (duty beta) it sweeps back linearly by exactly the stride S that the body covers while the phase advances
+// 2*PI*beta (rigGaitRate gives that phase-per-metre, use it for ph); in swing it returns with a smoothstep and a lift.
+// The pelvis drops just enough that the planted legs reach (inverted-pendulum bob). Knee/thigh: analytic 2-bone IK.
+const RGAIT={on:1,beta:.6,last:null};
+function rigLegs(def){return def.LG||(def.LG={a:Math.hypot(...def[10].o),b:Math.hypot(...def[11].o)})}
+function gaitBeta(run){return RGAIT.beta-.1*run}
+// stride grows with the square root of speed relative to leg length (Froude-like), capped by what the legs can reach
+function gaitStride(def,sc,spd,run){const L=rigLegs(def),Ls=(L.a+L.b)*sc,v=Math.max(0,spd||0);return Ls*Math.max(.06,Math.min(.85+.25*run,.3+.4*Math.sqrt(v/Ls))*Math.min(1,v/(.35*Ls)))}
+function rigGaitRate(def,sc,spd,run,oldK){if(!RGAIT.on||!def)return oldK;return 2*PI*gaitBeta(run)/gaitStride(def,sc,spd,run)}
+function gaitLegs(q,ph,a,run,def,sc,spd){const L=rigLegs(def),la=L.a,lb=L.b,Lt=la+lb,rL=.995*Lt,V0=la+lb*Math.cos(.08),beta=gaitBeta(run);
+ const S=gaitStride(def,sc,spd,run)/sc,w=Math.min(1,a/.25),clr=(.09+.07*run)*Lt*w,legs=[];
+ for(const[side,off]of[['L',0],['R',PI]]){let u=((ph-PI/2-off)/(2*PI))%1;if(u<0)u+=1;
+  if(u<beta){const z=S*(.5-u/beta);legs.push({side,z,lift:0,st:1,t:u/beta})}
+  else{const t=(u-beta)/(1-beta),k=t*t*(3-2*t);legs.push({side,z:S*(-.5+k),lift:clr*Math.sin(PI*t),st:0,t})}}
+ // pelvis drop (local units, <=0): the planted legs must reach their ground spot
+ let D=0;for(const g of legs)if(g.st)D=Math.min(D,Math.sqrt(Math.max(0,rL*rL-g.z*g.z))-V0);
+ D-=(.012+.03*run)*Lt*w;// a little extra give in the knees while moving
+ for(const g of legs){const ty=-(V0+D)+g.lift,tz=g.z,Lr=cl(Math.hypot(ty,tz),Math.abs(la-lb)+.01,rL);
+  const kx=Math.max(0,PI-Math.acos(cl((la*la+lb*lb-Lr*Lr)/(2*la*lb),-1,1))),fy=-la-lb*Math.cos(kx),fz=-lb*Math.sin(kx),hx=Math.atan2(tz,ty)-Math.atan2(fz,fy);
+  const hxN=Math.atan2(Math.sin(hx),Math.cos(hx)),fx=-(hxN+kx)+(g.st?0:Math.sin(PI*g.t)*(.35-.5*g.t)*w);
+  q[g.side+'hX']=hxN;q[g.side+'kX']=kx;q[g.side+'fX']=fx}
+ q.bob=D*sc;RGAIT.last={D,S,legs};return q}
 function lerpPose(p,q,k){for(const n in q){if(n in p)p[n]+=(q[n]-p[n])*k;else p[n]=q[n]}for(const n in p)if(!(n in q))p[n]+=(0-p[n])*k;return p}
 // ---------- terrain foot IK for humanoid rigs (goblins, skeletons, villagers, guards, Veyra)
 // rot = humanPose() output (edited in place). One FK pass finds where the ankles land; each ankle is moved by the
