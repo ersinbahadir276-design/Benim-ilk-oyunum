@@ -856,6 +856,36 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
   SK.R[f]=r3m(r3t(SK.GR[Lo]),r3m(fromTo([0,1,0],tn),Gf0));skUpdate();
   L.err=SK.GP[f][1]-T[1]}
  FIK.dbg=legs}
+// ---- 33-hitreact.js
+// ---------- directional hit reactions (additive spring layer on top of any pose)
+// A hit kicks a small spring in the victim's own frame: the upper body snaps along the push direction (struck from the
+// front → leans back, from behind → pitches forward, from a side → bends away and twists toward the blow), the head whips
+// a beat later on a slower spring, the arms fly out and the knees give a little. The spring rings once and settles in
+// ~0.4 s, so a flurry of hits from different sides stacks naturally and big foes can flinch without leaving their attack.
+// HITR.on=0 turns the layer off (the old fixed lean-back flinch stays as the base pose).
+const HITR={on:1,k:170,c:13,hk:80,hc:8,v:7.5,sr:-1};
+// o: actor (gets o.hr), dx,dz: world push direction (from the attacker toward the victim), mag: ~0.3 block … 1.6 heavy
+function hitKick(o,dx,dz,mag,yaw){if(!HITR.on||!o||!(mag>0))return;const L=Math.hypot(dx,dz);if(L<1e-6)return;dx/=L;dz/=L;
+ if(yaw===undefined)yaw=o.yaw||0;const sy=Math.sin(yaw),cy=Math.cos(yaw);
+ const f=dx*sy+dz*cy,s=dx*cy-dz*sy,h=o.hr||(o.hr={f:0,s:0,w:0,vf:0,vs:0,vw:0,hf:0,hs:0,vhf:0,vhs:0,t:9});
+ const v=HITR.v*Math.min(mag,2);h.vf+=f*v;h.vs+=s*v;h.vw+=-s*v*.45*(1-Math.abs(f)*.5);h.vhf+=f*v*.8;h.vhs+=s*v*.8;h.t=0}
+function hitStep(o,dt){const h=o&&o.hr;if(!h||h.t>2)return;h.t+=dt;const n=Math.max(1,Math.ceil(dt/.008)),e=Math.min(dt,.1)/n,K=HITR.k,C=HITR.c,HK=HITR.hk,HC=HITR.hc;
+ for(let i=0;i<n;i++){h.vf+=(-K*h.f-C*h.vf)*e;h.vs+=(-K*h.s-C*h.vs)*e;h.vw+=(-K*h.w-C*h.vw)*e;h.vhf+=(-HK*h.hf-HC*h.vhf)*e;h.vhs+=(-HK*h.hs-HC*h.vhs)*e;
+  h.f+=h.vf*e;h.s+=h.vs*e;h.w+=h.vw*e;h.hf+=h.vhf*e;h.hs+=h.vhs*e}
+ const cap=.7;h.f=cl(h.f,-cap,cap);h.s=cl(h.s,-cap,cap);h.w=cl(h.w,-cap,cap);h.hf=cl(h.hf,-.8,.8);h.hs=cl(h.hs,-.8,.8);
+ if(h.t>2){h.f=h.s=h.w=h.hf=h.hs=h.vf=h.vs=h.vw=h.vhf=h.vhs=0}}
+const hitAmt=h=>h?Math.hypot(h.f,h.s):0;
+// humanoid rigs (humanPose keys): goblins, skeletons, Veyra
+function hitApplyRig(o,q){const h=o&&o.hr;if(!HITR.on||!h||h.t>2)return q;const a=hitAmt(h),sr=HITR.sr;
+ q.spP=(q.spP||0)+h.f*.85;q.spR=(q.spR||0)+h.s*.8*sr;q.spY=(q.spY||0)+h.w;q.hipP=(q.hipP||0)+h.f*.18;q.roll=(q.roll||0)+h.s*.12*sr;
+ q.hdP=(q.hdP||0)+(h.hf-h.f)*.9;q.hdR=(q.hdR||0)+(h.hs-h.s)*.9*sr;
+ q.LsZ=(q.LsZ||0)+a*.9;q.RsZ=(q.RsZ||0)+a*.9;q.LsX=(q.LsX||0)-a*.5;q.RsX=(q.RsX||0)-a*.4;q.LeX=(q.LeX||0)-a*.6;q.ReX=(q.ReX||0)-a*.6;
+ q.LkX=(q.LkX||0)+a*.35;q.RkX=(q.RkX||0)+a*.35;q.LhX=(q.LhX||0)-a*.2;q.RhX=(q.RhX||0)-a*.2;return q}
+// the hero (applyPose keys); returns a copy so the filtered pose P.ps is not disturbed
+function hitApplyHero(o,p){const h=o&&o.hr;if(!HITR.on||!h||h.t>2)return p;const q=Object.assign({},p),a=hitAmt(h),sr=HITR.sr;
+ q.spX+=h.f*.55;q.chX+=h.f*.35;q.spZ+=h.s*.7*sr;q.spY+=h.w*.6;q.chY+=h.w*.5;q.pel+=h.f*.1;
+ q.hdX+=(h.hf-h.f)*.9;q.hdY+=(h.hs-h.s)*.6*sr;
+ q.LaZ-=a*.7;q.LaX-=a*.4;q.Lel+=a*.5;q.Lkn+=a*.3;q.Rkn+=a*.3;q.LthX-=a*.15;q.RthX-=a*.15;return q}
 // ---- 40-wolves.js
 // ===================== wolves: model, perception, behaviour =====================
 const WG={},wolves=[],wslots=[],WSLOTS=9,W_UP=.32,W_LO=.3;
@@ -1234,7 +1264,7 @@ function mkGob(x,z,big,group,camp){const g={big,x,z,y:hAt(x,z),yaw:rnd()*6.28,hy
  g.hostile=()=>!!GOB_HOSTILE[g.st];
  g.open=()=>g.st==='stagger'||(g.big&&g.st==='recover');
  g.hurt=(dmg,dx,dz,kind)=>gobHurt(g,dmg,dx,dz,kind);
- g.onParried=()=>{g.st='stagger';g.t=0;g.flash=1;g.kx=-Math.sin(g.yaw)*(g.big?2:5);g.kz=-Math.cos(g.yaw)*(g.big?2:5)};
+ g.onParried=()=>{g.st='stagger';g.t=0;g.flash=1;hitKick(g,-Math.sin(g.yaw),-Math.cos(g.yaw),g.big?.6:1.2);g.kx=-Math.sin(g.yaw)*(g.big?2:5);g.kz=-Math.cos(g.yaw)*(g.big?2:5)};
  g.grab=(kind)=>{g.held=kind;g.st=kind;g.t=0;g.spd=0};
  g.escape=()=>{const from=g.held;g.held=null;g.st='escape';g.t=0;g.from=from;g.aware=1;g.ls=[P.x,P.z]};
  g.calmDown=()=>{if(g.dead)return;g.aware=0;if(g.hostile()&&g.st!=='escape'){g.st='return';g.t=0}};
@@ -1251,11 +1281,11 @@ function spawnGoblins(){GOBM=humanGeo('goblin');BIGM=humanGeo('bigGoblin');SKM=h
 function gobHurt(g,dmg,dx,dz,kind){if(g.dead)return false;g.hp-=dmg;g.flash=1;g.aware=1;g.ls=[P.x,P.z];
  if(g.hp<=0&&g.skel&&skelCollapse(g,kind))return false;
  if(g.hp<=0){g.hp=0;g.dead=1;g.st='dead';g.t=0;g.held=null;return true}
- const kb=g.big?1.2:5;g.kx=dx*kb;g.kz=dz*kb;
+ const kb=g.big?1.2:5;g.kx=dx*kb;g.kz=dz*kb;hitKick(g,dx,dz,(g.big?.45:1)*(kind==='heavy'||kind==='jumpatk'||kind==='skill'?1.5:1));
  if(g.st!=='escape'&&g.st!=='choked'&&g.st!=='pinned'){if(!g.big||kind==='heavy'||kind==='jumpatk'){if(g.st!=='stagger'){g.st='hurt';g.t=0}}else if(!g.hostile()){g.st='chase';g.t=0}}
  alertGroup(g,P,22,GOBS);return false}
 const gobTokens=()=>GOBS.filter(g=>!g.dead&&!g.big&&(g.st==='windup'||g.st==='strike')).length;
-function updateGob(g,dt){g.t+=dt;g.flash=Math.max(0,g.flash-dt*6);g.cd-=dt;const d=Math.hypot(P.x-g.x,P.z-g.z);
+function updateGob(g,dt){g.t+=dt;hitStep(g,dt);g.flash=Math.max(0,g.flash-dt*6);g.cd-=dt;const d=Math.hypot(P.x-g.x,P.z-g.z);
  if(Math.abs(g.kx)+Math.abs(g.kz)>.05&&!g.held){const p=collide(g.x+g.kx*dt,g.z+g.kz*dt,g.rad);g.x=p[0];g.z=p[1];const k=Math.exp(-dt*7);g.kx*=k;g.kz*=k}
  if(g.skel&&skelTick(g,dt,d))return;
  if(g.dead){g.deadT+=dt;if(g.deadT>140&&d>100){Object.assign(g,{dead:0,hp:g.max,x:g.hx,z:g.hz,st:'idle',aware:0,deadT:0,held:null})}g.y=hAt(g.x,g.z);return}
@@ -1317,7 +1347,7 @@ function gobPose(g,time){const q={};const A=cl(g.spd/(g.big?2.4:5),0,1),run=g.bi
   else{q.RsX=lp(-2.4,.8,k);q.RsY=lp(0,.6,k);q.RsZ=.3;q.ReX=-.2;q.spP=.55;q.spY=lp(-.5,.5,k);q.LhX=-.7;q.LkX=.9;q.RhX=.4;q.RkX=.3}break}
  case'recover':if(g.big){q.RsX=.5;q.RsZ=.25;q.ReX=-.2;q.LsX=.3;q.spP=.75;q.hipP=.25;q.hdP=.3;q.LhX=-.7;q.LkX=.9}else{q.spP=.4}break;
  case'horn':{q.LsX=-2.2;q.LeX=-1.6;q.LsZ=.2;q.hdP=-.4;q.spP=-.2;q.RsX=-.3;break}
- case'stagger':case'hurt':{const k=Math.sin(g.t*14)*.3;q.spP=-.4+k*.3;q.hdP=-.5;q.RsX=-1.6;q.LsX=-1.4;q.LsZ=.6;q.RsZ=.6;q.hipP=-.15;q.LhX=.3;q.RkX=.5;break}
+ case'stagger':case'hurt':{const k=Math.sin(g.t*14)*.3,dir=HITR.on&&g.st==='hurt'&&g.hr;q.spP=dir?.1:-.4+k*.3;q.hdP=dir?-.15:-.5;q.RsX=-1.6;q.LsX=-1.4;q.LsZ=.6;q.RsZ=.6;q.hipP=-.15;q.LhX=.3;q.RkX=.5;break}
  case'choked':{const k=Math.sin(g.t*17);q.hdP=-.6;q.spP=-.35;q.RsX=-1.8+k*.5;q.LsX=-1.6-k*.5;q.LsZ=.7;q.RsZ=.7;q.LeX=-1.5;q.ReX=-1.5;q.LhX=.25+k*.3;q.RhX=-.2-k*.3;q.LkX=.4;q.RkX=.5;q.jaw=.8;break}
  case'pinned':q.LsX=-2.6;q.RsX=-2.6+Math.sin(g.t*20)*.3*Math.max(0,1-g.t);q.LsZ=.4;q.RsZ=.4;q.hdP=-.6;q.jaw=.6;break;
  case'escape':{const T=g.from==='pinned'?1.4:1.0,u2=g.t/T;if(g.from==='pinned'){q.LsX=lp(-2.6,0,u2);q.RsX=lp(-2.6,0,u2);q.LhX=lp(0,-1.4,sst(0,.5,u2))*(1-sst(.6,1,u2));q.LkX=lp(0,2.2,sst(0,.5,u2))*(1-sst(.6,1,u2));q.RhX=q.LhX*.7;q.RkX=q.LkX*.7;q.spP=lp(0,.8,sst(0,.5,u2))*(1-sst(.7,1,u2))}
@@ -1325,7 +1355,7 @@ function gobPose(g,time){const q={};const A=cl(g.spd/(g.big?2.4:5),0,1),run=g.bi
  case'rise':case'reform':{const k=sst(0,1,g.t/(g.st==='rise'?SKEL_RISE:SKEL_REFORM));q.RsX=lp(-2.7,-.3,k);q.LsX=lp(-2.9,-.2,k);q.RsZ=.35;q.LsZ=.35;q.ReX=-.5;q.LeX=-.6;q.spP=lp(.6,.2,k)+Math.sin(g.t*11)*.06*(1-k);q.hdP=lp(.7,-.1,k);q.jaw=.5*(1-k)+.2*Math.abs(Math.sin(g.t*7));q.LhX=lp(-.9,0,k);q.LkX=lp(1.3,0,k);q.RhX=lp(-.5,0,k);q.RkX=lp(.9,0,k);break}
  case'dead':break}
  if(g.skel&&g.st!=='dead')q.jaw=(q.jaw||0)+.12+.08*Math.sin(time*3+g.ph);
- archerPose(g,q);return humanPose(q)}
+ archerPose(g,q);if(!gobRootTilt(g))hitApplyRig(g,q);return humanPose(q)}
 // root tilt for lying states (face-down when pinned, on the back when dead)
 function gobRootTilt(g){if(g.st==='pinned')return 1.45;if(g.st==='reform')return -1.45*(1-sst(0,.55,g.t/SKEL_REFORM));if(g.st==='escape'&&g.from==='pinned')return 1.45*(1-sst(0,.85,g.t/1.4));if(g.st==='dead')return -1.45*sst(0,.6,g.t);return 0}
 function drawGobs(time){for(const g of GOBS){const d=Math.hypot(g.x-P.x,g.z-P.z);if(d>140||(g.dead&&g.deadT>20)){rigHide(g.R);if(g.bowOb)g.bowOb.vis=false;continue}
@@ -1991,7 +2021,7 @@ function hitPlayer(o){if(!P.alive||P.st==='dead')return'none';const lvm=o.src&&o
   if(parryOK){P.st='parry';P.t=0;GT.stop=Math.max(GT.stop,.12);CAM.shake=Math.max(CAM.shake,.5);sfx.parry();
    const sp=swordTip();spawnSparks(sp[0],sp[1],sp[2],18,[1,.95,.6],6);note('[Sistem] Tam zamanlı savuşturma! Düşman sarsıldı.','gold');SYS.parries=(SYS.parries||0)+1;chainParry(src);if(src&&src.onParried)src.onParried();else if(src&&isWolf(src))wolfParried(src);return'parry'}
   const gd=o.guard!==undefined?o.guard:o.dmg*1.8;P.guard-=gd;P.guardT=1.2;sfx.block();const sp=swordTip();spawnSparks(sp[0],sp[1],sp[2],8,[1,.9,.6],4);CAM.shake=Math.max(CAM.shake,.25);
-  const pd=o.dir||[0,0];P.vx=pd[0]*3;P.vz=pd[1]*3;floatText(P.x,P.y+1.7,P.z,'BLOK','');
+  const pd=o.dir||[0,0];P.vx=pd[0]*3;P.vz=pd[1]*3;hitKick(P,pd[0],pd[1],.35,P.yaw);floatText(P.x,P.y+1.7,P.z,'BLOK','');
   if(P.guard<=0){P.guard=0;P.st='gbreak';P.t=0;sfx.thud();note('[Sistem] Savunma kırıldı! Kısa süre savunmasızsın.','red');return'guardbreak'}return'block'}
  // a hit lands
  if(P.td)cancelTakedown();
@@ -1999,6 +2029,7 @@ function hitPlayer(o){if(!P.alive||P.st==='dead')return'none';const lvm=o.src&&o
  P.hp-=o.dmg;P.flash=1;P.jig=1;CAM.shake=Math.max(CAM.shake,o.knock==='down'?.7:.4);GT.stop=Math.max(GT.stop,.06);floatText(P.x,P.y+1.6,P.z,'-'+Math.round(o.dmg),'red');sfx.hurt();
  if(P.hp<=0){die();return'hit'}
  const d=o.dir||[-Math.sin(P.yaw),-Math.cos(P.yaw)];
+ if(P.st!=='down'&&P.st!=='getup')hitKick(P,d[0],d[1],o.knock==='down'?0:o.dmg>15?1.4:1,P.yaw);
  const lying=P.st==='down'||P.st==='getup';// on the ground (or pinned): a hit only hurts, it never changes the pose state
  if(lying){if(o.knock==='down'&&!P.pinBy&&P.st==='getup')knockDown(d,o.power||1)}
  else if(o.knock==='down'&&!(P.berserk>0&&(o.power||1)<1.4)){knockDown(d,o.power||1)}else if(o.knock!=='none'&&!(P.berserk>0)&&P.st!=='drink'||o.knock==='flinch'&&P.st==='drink'){P.st='hurt';P.t=0;P.hurtDir=d;const pk=o.noPush?0:3.5;P.vx=d[0]*pk;P.vz=d[1]*pk;P.air=false}
@@ -2070,7 +2101,7 @@ function updateTakedown(dt){const td=P.td,v=td.v;td.t+=dt;
   if(td.t>.62&&!td.done){td.done=true;sfx.stab();CAM.shake=.55;GT.stop=.12;const dead=v.hurt(999,0,0,'stab');spawnSparks(v.x,v.y+.25,v.z,18,[.8,.15,.15],3);SYS.takedowns=(SYS.takedowns||0)+1;if(dead)onFoeKilled(v,false)}
   if(td.t>1.75){P.td=null;P.st='move';P.t=0}}}
 // --------------------------------------------------------------- per-frame update
-function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-dt*3);P.noise=0;P.t+=dt;P.jig=Math.max(0,P.jig-dt*2.2);
+function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-dt*3);P.noise=0;P.t+=dt;P.jig=Math.max(0,P.jig-dt*2.2);hitStep(P,dt);
  const cy=CAM.yaw,fx=Math.sin(cy),fz=Math.cos(cy);let ix=IN.mx+IN.kx,iz=IN.mz+IN.kz,il=Math.hypot(ix,iz);if(il>1){ix/=il;iz/=il;il=1}
  const wx=fx*iz-fz*ix,wz=fz*iz+fx*ix;IN.wx=wx;IN.wz=wz;const ox=P.x,oz=P.z;P.sprinting=false;
  const ground=()=>hAt(P.x,P.z);
@@ -2193,7 +2224,7 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
   else if(k2==='roar'){const k=sst(0,.35,P.t)-sst(.75,1,P.t);q.chX=-.45*k;q.hdX=-.6*k;q.LaZ=lp(1.22,.5,k);q.LaX=-.4*k;q.Lel=.8;q.RaZ=lp(1.12,.6,k);q.spX=-.2*k;q.LthX=-.4*k;q.Lkn=.6*k;q.RthX=.3*k}
   else if(k2==='dash'){q.two=1;q.RaZ=.2;q.RaX=.3;q.RaY=1.9;q.Rel=.1;q.spX=.5;q.pel=.35;q.LthX=-1.1;q.Lkn=1.2;q.RthX=.6;q.Rkn=.4;q.chY=.6}
   else if(k2==='slam'){q.two=1;const air=P.air;q.RaZ=-1.4;q.RaX=air?-1.0:1.6;q.Rel=air?.7:.05;q.RaY=.2;q.chX=air?-.3:.6;q.spX=air?-.1:.4;q.pel=air?.1:.4;q.LthX=air?-1:-1.2;q.Lkn=air?1.3:1.5;q.RthX=air?-.6:.4;q.Rkn=air?1.2:.6;q.hipY=air?0:-.15}break}
- case'hurt':{rate=26;const k=1-P.t/.38;q.spX=-.35*k;q.chX=-.25*k;q.hdX=-.4*k;q.LaZ=.8;q.LaX=-.6*k;q.RaX=-.7*k;break}
+ case'hurt':{rate=26;const k=(1-P.t/.38)*(HITR.on&&P.hr?.25:1);q.spX=-.35*k;q.chX=-.25*k;q.hdX=-.4*k;q.LaZ=.8;q.LaX=-.6*k;q.RaX=-.7*k;break}
  case'td':{rate=18;const td=P.td;if(!td)break;
   if(td.kind==='choke'){q.choke=td.t<1.4?1:Math.max(0,1-(td.t-1.4)*6);q.chokeH=.86;q.spX=.32;q.pel=.22;q.hipY=-.1;q.LthX=-.85;q.Lkn=1.15;q.RthX=-.3;q.Rkn=.8;q.chY=Math.sin(td.t*15)*.05;
    if(td.t>1.35){const u=sst(1.35,1.6,td.t);q.RaZ=.25;q.RaX=lp(-.4,-1.3,u);q.RaY=lp(-.6,.2,u);q.Rel=lp(1.6,.15,u)}}
@@ -2312,14 +2343,14 @@ function vTarget(){let best=null,bs=-1e9;for(const f of foes()){if(!foeHostile(f
   const threat=(f.st==='windup'||f.st==='open'||f.st==='pin'?3:0)+(f.boss||f===DRAGON?2:0),s=threat*4-d*.6-dp*.4+(f===P.lock?6:0);if(s>bs){bs=s;best=f}}return best}
 function vDamage(f,m,kind){const dmg=Math.round((14+SYS.lv*2.4)*m*(.9+Math.random()*.2)),k=Math.hypot(f.x-VEYRA.x,f.z-VEYRA.z)||1,dead=foeHurt(f,dmg,(f.x-VEYRA.x)/k,(f.z-VEYRA.z)/k,kind);addPosture(f,kind==='burst'?25:10);
  const hp=f.hitPts?f.hitPts()[0]:[f.x,(f.y||0)+.9,f.z];spawnSparks(hp[0],hp[1],hp[2],8,[1,.5,.15],4);floatText(hp[0],hp[1]+.4,hp[2],''+dmg,'');if(dead){onFoeKilled(f,true);vSay('kill');SYS.trust=(SYS.trust||0)+1}}
-function updateVeyra(dt){const V=VEYRA;if(!V||!V.on||V.hidden)return;V.t+=dt;V.think-=dt;const dP=Math.hypot(P.x-V.x,P.z-V.z);for(const k in V.cd)V.cd[k]-=dt;
+function updateVeyra(dt){const V=VEYRA;if(!V||!V.on||V.hidden)return;V.t+=dt;hitStep(V,dt);V.think-=dt;const dP=Math.hypot(P.x-V.x,P.z-V.z);for(const k in V.cd)V.cd[k]-=dt;
  if(dP>60){V.x=P.x-Math.sin(P.yaw)*2;V.z=P.z-Math.cos(P.yaw)*2}
  // burning ground hurts her too; down state and revive
  if(V.down){V.downT-=dt;if(V.downT<=0||(P.alive&&dP<2.2&&BUF.inter>GT.clock-.2)){V.down=false;V.hp=V.max*.45;vSay('revive',true);SYS.trust=(SYS.trust||0)+2}V.y=hAt(V.x,V.z);return}
  V.max=100+SYS.lv*12;for(const b of BURNS)if(!b.mine&&b.t<b.life&&Math.hypot(V.x-b.x,V.z-b.z)<1.2){V.hp-=dt*6}
  // enemy swings land on whoever stands in front of them: a windup that points at her hurts if she does not get out of the way
  let fight=false;for(const o of foes()){if(!foeHostile(o))continue;const dv=Math.hypot(o.x-V.x,o.z-V.z);if(dv<14)fight=true;const fr=Math.abs(angd(Math.atan2(V.x-o.x,V.z-o.z),o.yaw))<.75,reach=o.boss||o.big?3.4:isWolf(o)?2.6:2.2;
-  if(o.st==='windup'&&dv<reach+.8&&fr)o._vw=1;else if(o._vw&&o.st!=='windup'){o._vw=0;if(V.act!=='dodge'&&dv<reach&&fr&&!V.down){const dmg=Math.round((o.boss||o.big?26:isWolf(o)?12:9)*lvDmg(o.lv||1));V.hp-=dmg;V.flash=1;floatText(V.x,V.y+1.8,V.z,'-'+dmg,'red');sfx.hurt()}}}
+  if(o.st==='windup'&&dv<reach+.8&&fr)o._vw=1;else if(o._vw&&o.st!=='windup'){o._vw=0;if(V.act!=='dodge'&&dv<reach&&fr&&!V.down){const dmg=Math.round((o.boss||o.big?26:isWolf(o)?12:9)*lvDmg(o.lv||1));V.hp-=dmg;V.flash=1;hitKick(V,V.x-o.x,V.z-o.z,o.boss||o.big?1.4:1,V.yaw);floatText(V.x,V.y+1.8,V.z,'-'+dmg,'red');sfx.hurt()}}}
  if(!fight&&V.hp<V.max)V.hp=Math.min(V.max,V.hp+dt*4);if(V.hp<=0){V.hp=0;V.down=true;V.downT=20;V.act=null;vSay('down',true)}
  if(P.hp<maxHP()*.35)vSay('low');
  // decide (utility scoring) every 0.25 s unless an action is running
@@ -2348,6 +2379,7 @@ function drawVeyra(time){const V=VEYRA;if(!V||!V.R)return;if(!V.on&&!V.forceShow
  else if(V.act==='slash'){const k=sst(0,.28,V.actT);q.RsX=lp(-2.5,.6,k);q.RsY=lp(.4,-.6,k);q.ReX=-.2;q.spY=lp(.5,-.5,k);q.LhX=-.5;q.LkX=.6}
  else if(V.act==='bolt'){q.LsX=-1.5;q.LeX=-.1;q.LsY=.2;q.spY=.3}else if(V.act==='burst'){const k=sst(0,.8,V.actT);q.LsX=-2.8*k;q.RsX=-2.8*k;q.LsZ=.6;q.RsZ=.6;q.spP=-.2*k;q.hdP=-.3*k}
  else if(V.act==='heal'){q.LsX=-1.4;q.LeX=-.5;q.RsX=-1.2;q.hdP=.1}
+ if(V.st!=='chained'&&!V.down)hitApplyRig(V,q);
  if(V.forcePose)Object.assign(q,V.forcePose);
  const r=humanPose(q);const sw=Math.sin(time*2.2+V.ph)*.08,sv=V.spd*.06;r[15]=eul(.15+sv*.6+sw*.3,0,sw*.3);r[19]=eul(.1+sv*.4,0,sw*.4);r[16]=eul(-(q.LhX||0)*.4-(q.RhX||0)*.4+sv*.2,0,0);r[17]=eul(.1+sv*.5,0,0);r[18]=eul(.3+Math.sin(time*3)*.2,Math.sin(time*2.4)*.5,0);
  const hipH=veyraProportions().legY+.02;let vy=V.y+hipH+(q.bob||0)+dy;if(!tilt&&!dy&&!V.down&&Math.hypot(V.x-P.x,V.z-P.z)<RFIK.dist)vy+=rigFootIK(V.R.def,r,V.x,vy,V.z,V.yaw,1,V.y,null);rigDraw(V.R,V.x,vy,V.z,V.yaw,1,r,.38,tilt?rX(tilt):null);V.R.ob.flash=0}
@@ -2617,7 +2649,7 @@ function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);
   updateLoot(dt);updateChests(dt);updatePosture(dt);updateRage(dt);updateLock(dt);updateBosses(dt);updateVeyra(dt);updateStory(dt);foeTicks(dt);updateBag(GT.time);updateSeals(GT.time);updateRings(dt);updateArrows(dt);checkStances();if(P.counterT>0)P.counterT-=dt;
   const lv=regionLevel(P.x,P.z);if(lv!==GT.lastLv){if(lv>SYS.lv+3)note('[!] Tehlikeli bölge: düşmanlar Sv.'+lv+' (sen Sv.'+SYS.lv+')','red');GT.lastLv=lv}
   const z=zoneAt(P.x,P.z);if(z!==lastZone){if(lastZone)note('Bölge: '+ZNAME[z]);lastZone=z}}
- poseTarget();applyPose(P.ps);PM=playerMatrix(dt);footIK(PM,dt);
+ poseTarget();applyPose(P.st==='down'||P.st==='dead'||P.st==='getup'||P.st==='td'?P.ps:hitApplyHero(P,P.ps));PM=playerMatrix(dt);footIK(PM,dt);
  if(P.pinBy){const w=P.pinBy,b=mpt(PM,SK.GP[w.part.bone]),ty=Math.atan2(b[0]-w.x,b[2]-w.z);w.yaw+=angd(ty,w.yaw)*.25;const gx=b[0]-Math.sin(w.yaw)*.95*w.sc,gz=b[2]-Math.cos(w.yaw)*.95*w.sc;w.x=lp(w.x,gx,.25);w.z=lp(w.z,gz,.25);w.y=hAt(w.x,w.z)}
  queueTelegraphs()}
 // enemies' visible tells on the ground
@@ -2709,7 +2741,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={P,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,RFIK,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={HITR,hitKick,hitStep,hitApplyRig,hitApplyHero,gobPose,applyPose,hitPlayer,P,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,RFIK,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,
