@@ -52,10 +52,20 @@ export async function sculpt(M) {
   // pull vertices onto the real surface (sharper plates and edges than plain surface nets)
   for (let it = 0; it < 2; it++) for (let v = 0; v < P.length; v += 3) { const x = P[v], y = P[v + 1], z = P[v + 2], d = field(x, y, z); if (Math.abs(d) > vox) continue; const g = grad(x, y, z, vox * 0.5); P[v] -= g[0] * d; P[v + 1] -= g[1] * d; P[v + 2] -= g[2] * d; }
   const rawTris = I.length / 3;
+  const matAt = (x, y, z) => { let best = null, bd = 1e9; for (const p of listAt(x, y, z)) if (p.op === 'add' || p.paintSub) { const d = p.sdf.d(x, y, z); if (d < bd) { bd = d; best = p; } }
+    if (!best) for (const p of parts) if (p.op === 'add') { const d = p.sdf.d(x, y, z); if (d < bd) { bd = d; best = p; } }
+    let m = best.mat; for (const dc of M.decals || []) if (inBB(dc.sdf.bb, x, y, z, 0.002) && dc.sdf.d(x, y, z) < 0 && (!dc.on || dc.on.includes(best.mat)) && (!dc.onPart || dc.onPart.includes(best.name))) m = dc.mat; return m; };
   // simplify
   const pos = new Float32Array(P), idx32 = new Uint32Array(I);
   const target = Math.min(I.length, (M.tris || 12000) * 3);
-  const [simp] = MeshoptSimplifier.simplify(idx32, pos, 3, target, M.err ?? 0.004, []);
+  // M.matWeight: carry each raw vertex's material colour into the simplifier so small painted details (trim, emblems)
+  // keep their own vertices instead of being smeared across large triangles. Off by default (older models unchanged).
+  let simp;
+  if (M.matWeight) {
+    const nRaw = P.length / 3, att = new Float32Array(nRaw * 3);
+    for (let v = 0; v < nRaw; v++) { const c = M.mats[matAt(P[v * 3], P[v * 3 + 1], P[v * 3 + 2])].col; att[v * 3] = c[0]; att[v * 3 + 1] = c[1]; att[v * 3 + 2] = c[2]; }
+    [simp] = MeshoptSimplifier.simplifyWithAttributes(idx32, pos, 3, att, 3, [M.matWeight, M.matWeight, M.matWeight], null, target, M.err ?? 0.004, []);
+  } else [simp] = MeshoptSimplifier.simplify(idx32, pos, 3, target, M.err ?? 0.004, []);
   const remap = new Int32Array(P.length / 3).fill(-1), V = []; const outI = [];
   for (const q of simp) { if (remap[q] < 0) { remap[q] = V.length / 3; V.push(P[q * 3], P[q * 3 + 1], P[q * 3 + 2]); } outI.push(remap[q]); }
   // attributes

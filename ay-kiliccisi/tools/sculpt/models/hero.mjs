@@ -43,6 +43,32 @@ export default function hero(ALL) {
   for (let i = 0; i < 3; i++) { const y1 = 1.105 - i * 0.062, e = ellipsoid([0.1, 1.0, 0.02], [0.15 + i * 0.006, 0.3, 0.16 + i * 0.006]);
     L({ name: 'tasset' + i, mat: i === 2 ? 'trim' : 'plate', tau: 0.02, k: 0.004, sdf: I(0.005, shell(e, 0.007), slab(y1 - 0.07, y1), zcut(-0.02, -1), xcut(0.012, -1)), boneFn: () => [['leftUpperLeg', 0.55 + i * 0.15], ['Hips', 0.45 - i * 0.15]] }); }
 
+  // ------------------------------------------------------------ moon-sword crest on the breastplate (raised bronze relief: crescent + upright blade)
+  const zPrism = (c, r, w = r) => cone([c[0], c[1], 0.12], [c[0], c[1], 0.3], r, w);
+  const crescent = (c, r, cut) => Sub(0.002, zPrism(c, r), zPrism(v3.add(c, cut), r * 0.8));
+  const crestSdf = U(0.002, crescent([0, 1.475, 0], 0.056, [0.03, 0.02, 0]),
+    box([-0.004, 1.455, 0.2], [0.0055, 0.07, 0.1], null, 0.002), box([-0.004, 1.497, 0.2], [0.026, 0.0055, 0.1], null, 0.002), zPrism([-0.004, 1.532, 0], 0.009));
+  C({ name: 'chestCrest', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.002, sdf: I(0.002, grow(cuirSolid, 0.007), crestSdf) });
+
+  // ------------------------------------------------------------ crimson tabard hanging from the belt (hides the crotch box, sways with both thighs)
+  const tabTop = 1.115, tabBot = 0.64;
+  const tabEdge = (off) => symX(plane([0.1 - off, tabTop, 0], [1, 0.05, 0])); // |x| widens a little toward the hem
+  const tabFolds = (x, y, z) => { const t = Math.max(0, Math.min(1, (tabTop - y) / (tabTop - tabBot))); return t * (0.006 * Math.sin(x * 70 + 0.8) + 0.004 * fbm(x * 14, y * 6, 3.1, 2)); };
+  const tabHem = { d: (x, y, z) => (tabBot + 0.06 * Math.abs(x) / 0.11 + 0.028 * Math.max(0, fbm(x * 22, 0.7, 0.4, 3)) + 0.02 * Math.max(0, noise(x * 60, 2.3, 0.5))) - y, bb: [-1, tabBot, -1, 1, 3, 1] };
+  const tabSolid = I(0.003, shell(disp(cone([0, tabTop, -0.178], [0, tabBot, -0.215], 0.4, 0.385), tabFolds, 0.012), 0.0055), zcut(0.05, -1), tabEdge(0), tabHem, slab(tabBot - 0.01, tabTop));
+  const tabW = (x, y) => { const d = Math.max(0, Math.min(1, (1.08 - y) / 0.3)); return [['Hips', 1 - d * 0.7], ['leftUpperLeg', d * 0.35], ['rightUpperLeg', d * 0.35]]; };
+  C({ name: 'tabard', mat: 'cloth', tau: 0.03, k: 0.003, sdf: tabSolid, boneFn: tabW });
+  // raised bronze embroidery: side borders, a band under the belt and a crescent with a star (geometry, so it survives mesh simplification)
+  const tabBorder = U(0, Sub(0, box([0, 0.88, 0.2], [0.13, 0.26, 0.08]), tabEdge(0.014)), slab(1.075, 1.092));
+  const tabMoon = U(0.002, crescent([0, 0.9, 0], 0.042, [0.02, 0.014, 0]), zPrism([0.03, 0.955, 0], 0.009));
+  C({ name: 'tabardTrim', mat: 'trim', tau: 0.03, k: 0.002, sdf: I(0.002, grow(tabSolid, 0.0025), U(0, tabBorder, tabMoon)), boneFn: tabW });
+
+  // ------------------------------------------------------------ belt pouches (side-back, so they clear the tassets and the cape)
+  const pc = [0.2, 1.08, -0.095], pA = 2.12, pR = rot.y(pA), pL = (l) => v3.add(pc, [Math.cos(pA) * l[0] + Math.sin(pA) * l[2], l[1], -Math.sin(pA) * l[0] + Math.cos(pA) * l[2]]);
+  L({ name: 'pouch', mat: 'leather', bone: 'Hips', rigid: true, k: 0.006, sdf: box(pc, [0.038, 0.045, 0.024], pR, 0.014) });
+  L({ name: 'pouchFlap', mat: 'leather', bone: 'Hips', rigid: true, k: 0.003, sdf: I(0.003, box(pL([0, 0.022, 0.006]), [0.042, 0.03, 0.03], pR, 0.012), plane(pL([0, 0.005, 0]), [0, -1, 0])) });
+  L({ name: 'pouchClasp', mat: 'trim', bone: 'Hips', rigid: true, k: 0, sdf: sphere(pL([0, 0.008, 0.033]), 0.0075) });
+
   // ------------------------------------------------------------ gorget and wolf-fur mantle
   C({ name: 'gorget', mat: 'plate', tau: 0.03, k: 0.006, sdf: Sub(0.006, U(0.004, ...[0, 1].map((i) => I(0.004, shell(cone([0, 1.6, 0], [0, 1.79, 0.015], 0.125 - i * 0.022, 0.092 - i * 0.016), 0.007), slab(1.64 + i * 0.065, 1.7 + i * 0.065)))), cone([0, 1.6, 0.0], [0, 1.85, 0.03], 0.07, 0.066)),
     boneFn: (x, y) => { const t = Math.max(0, Math.min(1, (y - 1.65) / 0.12)); return [['Neck', t], ['UpperChest', 1 - t]]; } });
@@ -131,7 +157,7 @@ export default function hero(ALL) {
   for (const p of P.slice()) if (p.side) P.push({ ...p, side: 0, name: p.name + 'R', sdf: mirrorX(p.sdf), bone: p.bone && swap(p.bone), boneFn: p.boneFn && ((x, y, z) => p.boneFn(-x, y, z).map(([b, w]) => [swap(b), w])) });
 
   return {
-    name: 'hero', voxel: 0.005, tris: 21000, err: 0.0014, bones, parts: P,
+    name: 'hero', voxel: 0.005, tris: 22000, matWeight: 0.5, err: 0.0014, bones, parts: P,
     decals: [{ mat: 'glow', sdf: grow(U(0, slitH, slitV), 0.0012), onPart: ['helm'] }],
     mats: {
       plate: { col: [0.2, 0.205, 0.235], gloss: 0.62, metal: 1, wear: 0.55, edge: [0.7, 0.72, 0.78], dirt: 0.45, var: 0.1, freq: 22 },
