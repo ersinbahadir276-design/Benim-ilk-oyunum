@@ -26,7 +26,8 @@ function huntStart(w,d){const pack=[w];
  pack.forEach((o,i)=>{o.prey=d;o.st='stalk';o.t=0;o.hv=0;o.hang=pack.length<2?0:(i/(pack.length-1)-.5)*1.6;o.calm=0});
  HUNTLOG.push({t:GT.clock,ev:'start',n:pack.length,deer:d.id})}
 function huntCharge(d){for(const o of wolves)if(o.prey===d&&o.st==='stalk'){o.st='hchase';o.t=0;o.hv=Math.max(o.spd||0,1.4);o.vTop=rr(WHUNT.vMin,WHUNT.vMax)}}
-function deerKill(d,w){d.dead=.001;d.v=0;d.meat=WHUNT.meat;d.eaten=0;d.killer=w;d.st='dead';d.thr=w;deerAlarm(d.herd,d);
+function deerKill(d,w){d.dead=.001;d.v=0;d.meat=WHUNT.meat;d.hide=0;d.eaten=0;d.killer=w;d.st='dead';d.thr=w;deerAlarm(d.herd,d);
+ if(w===P&&typeof deerKilledByKael!=='undefined'){deerKilledByKael(d);return}
  const hunters=wolves.filter(o=>o.prey===d&&!o.dead);for(const o of hunters){o.st='feed';o.t=0;o.hv=0}
  HUNTLOG.push({t:GT.clock,ev:'kill',deer:d.id,by:hunters.length});
  const k=Math.hypot(d.x-P.x,d.z-P.z);if(typeof sfx!=='undefined'&&k<90)sfx.tone(.22,d.stag?260:380,120,.2*(1-k/95),'sawtooth');
@@ -71,4 +72,4 @@ function carcassNear(){let n=null,nd=WHUNT.harvestR;for(const d of DEERS){if(!d.
 function carcassInteract(){const d=carcassNear();if(!d)return false;
  if(wolves.some(w=>!w.dead&&!w.tame&&w.st==='feed'&&Math.hypot(w.x-d.x,w.z-d.z)<WHUNT.guardR)){note('Kurtlar leşin başında: önce onlar gitmeli');return true}
  if(!(d.meat>0)){note('Leşte alınacak bir şey kalmadı');return true}
- startUse('kneel',[d.x,d.z],1.1,()=>{if(!d.dead||!(d.meat>0))return;const n=d.meat;SYS.meat+=n;d.meat=0;note('[Sistem] Geyik leşinden +'+n+' çiğ et','gold');save(P)});return true}
+ startUse('kneel',[d.x,d.z],1.1,()=>{if(!d.dead||!(d.meat>0))return;const n=d.meat,h=d.hide||0;SYS.meat+=n;d.meat=0;d.hide=0;if(h)SYS.hides=(SYS.hides||0)+h;note('[Sistem] Geyik leşinden +'+n+' çiğ et'+(h?' · +'+h+' geyik postu':''),'gold');save(P)});return true}

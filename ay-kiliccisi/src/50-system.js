@@ -1,6 +1,6 @@
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
-const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,gfx:0,fps30:0,showFps:0,lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,foxes:[],walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
+const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,gfx:0,fps30:0,showFps:0,lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,foxes:[],walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,hides:0,dkills:0,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
 const maxHP=()=>Math.round(110+(stat('vit')-5)*12+gear('hp')),dmgMul=()=>(1+(stat('str')-5)*.06+gear('dmg')/100)*(SYS.title==='Kurt Avcısı'?1.05:1),spdMul=()=>1+(stat('agi')-5)*.01,iframes=()=>.36+(stat('agi')-5)*.006+(SYS.dodgeLv-1)*.06,radarR=()=>30+(stat('per')-5)*4,xpNeed=()=>60*SYS.lv*SYS.lv+40;
 const QUESTS=[
  {id:'wake',name:'Uyanış',desc:'Çimenlerin arasında 40 m yürü',goal:40,get:()=>SYS.walked,xp:20},
@@ -30,7 +30,7 @@ function drawMap(c){const g=c.getContext('2d'),S=c.width,k=S/(WS*2),T=(x,z)=>[(x
  ALTARS.forEach((a,i)=>{const q=T(a.x,a.z);g.fillStyle=SYS.altars&&SYS.altars[i]?'#ff5040':'#6a4a50';g.fillText('▲',q[0],q[1]+4)});const tg=questTarget();if(tg){const q=T(tg[0],tg[1]);g.fillStyle='#ffd76a';g.font='bold 16px system-ui';g.fillText('◆',q[0],q[1]+5)}if(SYS.bag){const q=T(SYS.bag.x,SYS.bag.z);g.fillStyle='#ffc040';g.fillText('$',q[0],q[1]+4)}
  const p=T(P.x,P.z);g.fillStyle='#8fd0ff';g.beginPath();g.arc(p[0],p[1],4,0,7);g.fill();g.strokeStyle='#fff';g.stroke()}
 function hud(P){$('hpf').style.width=cl(P.hp/maxHP()*100,0,100)+'%';$('hpt').textContent=Math.ceil(P.hp)+' / '+maxHP();$('stf').style.width=cl(P.sta,0,100)+'%';$('stf').style.opacity=P.exhausted?.45:1;$('gdf').style.width=cl(P.guard,0,100)+'%';$('gdf').style.background=P.st==='gbreak'||P.guard<25?'linear-gradient(90deg,#844,#a66)':'';
- $('xpf').style.width=cl(SYS.xp/xpNeed()*100,0,100)+'%';$('lvt').textContent='Sv. '+SYS.lv+(SYS.pts?' · +'+SYS.pts+' puan':'');$('meat').textContent='Et '+SYS.meat+' · Altın '+(SYS.gold||0);
+ $('xpf').style.width=cl(SYS.xp/xpNeed()*100,0,100)+'%';$('lvt').textContent='Sv. '+SYS.lv+(SYS.pts?' · +'+SYS.pts+' puan':'');$('meat').textContent='Et '+SYS.meat+(SYS.hides?' · Post '+SYS.hides:'')+' · Altın '+(SYS.gold||0);
  const q=curMain(),tg=questTarget();$('quest').innerHTML='<b>GÖREV · '+q.t+'</b><br>'+(typeof q.d==='function'?q.d():q.d)+(tg?' <span>'+Math.round(Math.hypot(tg[0]-P.x,tg[1]-P.z))+' m</span>':'')}
 let winOpen=false;
 let winTab='durum',winSel=null;

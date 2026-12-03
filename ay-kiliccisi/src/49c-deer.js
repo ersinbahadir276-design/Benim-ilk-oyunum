@@ -58,11 +58,12 @@ function deerThreat(d,aR){const R0=DEER.R.walk,wR=w=>typeof wolfDeerR!=='undefin
  const t=d.thr;if(d.st==='flee'&&t&&!t.dead&&(bq>=1||best===t)){const R=t===P?aR||R0:wR(t)||R0;return{x:t.x,z:t.z,R}}
  d.thr=best;return{x:best.x,z:best.z,R:bR}}
 function deerRevive(d){const h=d.herd,a=Math.random()*6.283,r=2+Math.random()*6;d.x=h.hx+Math.cos(a)*r;d.z=h.hz+Math.sin(a)*r;d.y=hAt(d.x,d.z);
- Object.assign(d,{dead:0,st:'graze',t:0,dur:4+Math.random()*6,v:0,pitch:0,sink:0,nk:DEER.graze,hp:DEER.gHead,hy:0,tail:0,meat:0,thr:null,legs:[{},{},{},{}]})}
+ Object.assign(d,{dead:0,st:'graze',t:0,dur:4+Math.random()*6,v:0,pitch:0,sink:0,nk:DEER.graze,hp:DEER.gHead,hy:0,tail:0,meat:0,hide:0,life:undefined,wound:0,thr:null,legs:[{},{},{},{}]})}
 function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.random;
  for(const herd of DHERDS){let cx=0,cz=0,hx=0,hz=0,n=0;for(const m of herd.m){if(m.dead)continue;n++;cx+=m.x;cz+=m.z;if(m.st==='flee'){hx+=Math.sin(m.yaw);hz+=Math.cos(m.yaw)}}herd.cx=n?cx/n:herd.hx;herd.cz=n?cz/n:herd.hz;herd.fh=Math.atan2(hx,hz);herd.fl=Math.hypot(hx,hz)>.01}
  for(const d of DEERS){const kd=Math.hypot(d.x-P.x,d.z-P.z),herd=d.herd;d.t+=dt;
   if(d.dead){d.dead+=dt;d.v=0;if(d.dead>DEER.respawn&&kd>120)deerRevive(d);continue}
+  if(d.wound>0&&typeof deerBleed!=='undefined'){deerBleed(d,dt);if(d.dead)continue}
   if(kd>260&&d.st!=='flee'){d.v=0;continue}
   // the threat this deer watches: Kael or a wolf, whichever is nearest relative to its alert radius
   const was=d.st,T=deerThreat(d,aR),dx=d.x-T.x,dz=d.z-T.z,dp=Math.hypot(dx,dz),tR=T.R;
@@ -80,7 +81,7 @@ function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.ra
     let ay=Math.atan2(dx,dz);if(herd.fl)ay+=angd(herd.fh,ay)*.35;ay+=Math.sin(d.fleeT*1.3+d.id)*.25;
     // stay with the herd: steer toward the herd centre when straggling
     const kx=herd.cx-d.x,kz=herd.cz-d.z,kd=Math.hypot(kx,kz);if(kd>8)ay+=angd(Math.atan2(kx,kz),ay)*.3;
-    face=ay;want=DEER.runV*(d.stag?1.05:1)*cl(.55+d.fleeT*.8,0,1);
+    face=ay;want=DEER.runV*(d.stag?1.05:1)*cl(.55+d.fleeT*.8,0,1)*(d.wound>0?DHUNT.slow:1);
     if(dp>DEER.safe&&d.fleeT>4){d.st='look';d.t=0;d.dur=3+RN()*3;herd.alarm=0;herd.hx=herd.cx;herd.hz=herd.cz}}}
   else if(d.st==='graze'){if(d.t>d.dur){d.st='look';d.t=0;d.dur=1.5+RN()*3}}
   else if(d.st==='look'){if(d.t>d.dur){if(RN()<.45){d.st='walk';d.t=0;const a=RN()*6.283,r=RN()*9;d.tx=herd.hx+Math.cos(a)*r;d.tz=herd.hz+Math.sin(a)*r}else{d.st='graze';d.t=0;d.dur=4+RN()*8}}}
@@ -142,4 +143,5 @@ function drawDeer(time){if(!dslots.length)return;const dmax=DEER.dist*([1,1,.8,.
  for(let i=0;i<dslots.length;i++){const s=dslots[i],e=near[i];s.d=e?e[1]:null;s.stag.vis=s.doe.vis=s.sh.vis=false;if(!e)continue;const d=e[1],o=d.stag?s.stag:s.doe;
   const parts=deerPose(d,time),Bn=o.bones;parts.forEach((M,j)=>{const b=DEER.bind[j],q=j*12;for(let r=0;r<3;r++){Bn[q+r*4]=M[r];Bn[q+r*4+1]=M[4+r];Bn[q+r*4+2]=M[8+r];Bn[q+r*4+3]=M[12+r]-(M[r]*b[0]+M[4+r]*b[1]+M[8+r]*b[2])}});
   o.vis=true;o.pos=[d.x,d.y,d.z];d.parts=parts;
-  const ss=.55*d.sc;s.sh.M=mtrs([d.x,d.y+.06,d.z],[0,d.yaw,0]);s.sh.M[0]*=ss;s.sh.M[2]*=ss;s.sh.M[8]*=ss*1.9;s.sh.M[10]*=ss*1.9;s.sh.vis=true}}
+  const ss=.55*d.sc;s.sh.M=mtrs([d.x,d.y+.06,d.z],[0,d.yaw,0]);s.sh.M[0]*=ss;s.sh.M[2]*=ss;s.sh.M[8]*=ss*1.9;s.sh.M[10]*=ss*1.9;s.sh.vis=true}
+ if(typeof drawBlood!=='undefined')drawBlood()}
