@@ -924,7 +924,7 @@ function spawnWolves(){mkWolf(SPAWN[0]-9,SPAWN[2]-30,{yaw:PI});                 
  for(let p=0;p<12;p++){let cx,cz,r,ok;do{cx=rr(-640,640);cz=rr(-640,640);r=Math.hypot(cx,cz);ok=r>225&&r<655&&Math.hypot(cx-SPAWN[0],cz-SPAWN[2])>75}while(!ok);
   const n=2+Math.floor(rnd()*3);for(let i=0;i<n;i++){const[x,z]=collide(cx+rr(-9,9),cz+rr(-9,9),.6);if(depthAt(x,z)>0||waterAt(x,z)>-50&&hAt(x,z)<waterAt(x,z)+.6)continue;mkWolf(x,z,{alpha:i===0&&p%4===0})}}
  const R=mkRng(4242);for(const[cx,cz,n]of[[-700,-300,4],[-1100,200,3],[-900,700,4],[-300,1100,3],[300,-500,3],[-250,-860,3],[1000,-700,3],[1150,-150,3],[450,1150,3],[-1200,-900,3]]){const k=n;for(let i=0;i<k;i++){const[x,z]=collide(cx+(R()-.5)*18,cz+(R()-.5)*18,.6);if(depthAt(x,z)>0)continue;mkWolf(x,z,{alpha:i===0&&R()<.4})}}}
-function wolfParried(w){w.st='recover';w.t=-.65;w.air=0;w.pitch=0;w.kx=-Math.sin(w.yaw)*7;w.kz=-Math.cos(w.yaw)*7;w.flash=1;w.cd=2.2;w.resolved=true}
+function wolfParried(w){hitKick(w,-Math.sin(w.yaw),-Math.cos(w.yaw),1.2);w.st='recover';w.t=-.65;w.air=0;w.pitch=0;w.kx=-Math.sin(w.yaw)*7;w.kz=-Math.cos(w.yaw)*7;w.flash=1;w.cd=2.2;w.resolved=true}
 const hostileSt=w=>w.st==='howl'||w.st==='chase'||w.st==='windup'||w.st==='pounce'||w.st==='pin'||w.st==='circle'||w.st==='recover'||w.st==='hurt'||w.st==='evade';
 const tokenBusy=()=>wolves.some(w=>!w.tame&&(w.st==='windup'||w.st==='pounce'||w.st==='pin'));
 // can this wolf see the player right now? only a cone in front, blocked by trees
@@ -935,7 +935,8 @@ function wolfMove(w,tx,tz,speed,dt,turn=7){const dx=tx-w.x,dz=tz-w.z,d=Math.hypo
  const p=collide(w.x+Math.sin(w.yaw)*s*dt,w.z+Math.cos(w.yaw)*s*dt,.42*w.sc);w.x=p[0];w.z=p[1];w.spd=lp(w.spd,s,.25);w.ph+=s*dt*wolfRate(speed>4);w.grm=1;return d}
 function wolfFace(w,tx,tz,dt,rate=8){w.yaw+=angd(Math.atan2(tx-w.x,tz-w.z),w.yaw)*Math.min(1,dt*rate)}
 function wolfHurt(w,dmg,dirx,dirz,P){if(w.dead)return false;w.hp-=dmg;w.flash=1;w.kx=dirx*5.5;w.kz=dirz*5.5;w.aware=1;w.calm=0;
- if(w.hp<=0){w.dead=.001;w.st='dead';w.t=0;w.air=0;w.pitch=0;if(P.pinBy===w)P.pinBy=null;return true}
+ hitKick(w,dirx,dirz,cl(.7+dmg/50,.7,1.5)*((w.st==='windup'||w.st==='pounce')&&!w.tame?.6:1));
+ if(w.hp<=0){w.hr=null;w.dead=.001;w.st='dead';w.t=0;w.air=0;w.pitch=0;if(P.pinBy===w)P.pinBy=null;return true}
  if(w.st==='pin'){P.pinBy=null}
  // no stun-lock: a wolf already committed to an attack shrugs the hit off; the second hit in a row makes it leap away and counter
  if(!w.tame){w.combo=GT.clock-(w.lastHit||-9)<2.5?(w.combo||0)+1:1;w.lastHit=GT.clock;
@@ -945,7 +946,7 @@ function wolfHurt(w,dmg,dirx,dirz,P){if(w.dead)return false;w.hp-=dmg;w.flash=1;
  for(const o of wolves)if(o!==w&&!o.dead&&!o.tame&&o.calm<=0&&Math.hypot(o.x-w.x,o.z-w.z)<16&&!hostileSt(o)){o.st='alert';o.t=0;o.ls=[P.x,P.z];o.aware=Math.max(o.aware,.6)}
  return false}
 function updateWolf(w,P,dt,GS){
- w.flash=Math.max(0,w.flash-dt*6);w.calm=Math.max(0,w.calm-dt);w.cd-=dt;w.t+=dt;
+ w.flash=Math.max(0,w.flash-dt*6);w.calm=Math.max(0,w.calm-dt);w.cd-=dt;w.t+=dt;hitStep(w,dt);
  if(Math.abs(w.kx)+Math.abs(w.kz)>.05&&w.st!=='pin'){const p=collide(w.x+w.kx*dt,w.z+w.kz*dt,.42);w.x=p[0];w.z=p[1];const k=Math.exp(-dt*7);w.kx*=k;w.kz*=k}
  const dx=P.x-w.x,dz=P.z-w.z,d=Math.hypot(dx,dz);
  if(w.st==='dead'){w.dead+=dt;w.roll=lp(w.roll,1.45,Math.min(1,dt*7));w.crouch=lp(w.crouch,.75,Math.min(1,dt*5));w.spd=0;w.jaw=.3;
@@ -1032,6 +1033,12 @@ function wolfGround(w,sc,H,moving,run){if(w.gp===undefined){w.gp=0;w.gd=0}
   td=Math.min(td,WFIK.maxD)*sc}
  const k=WFIK.k;w.gp+=(tp-w.gp)*k;w.gd+=(td-w.gd)*k;if(Math.abs(w.gp)<1e-4&&!tp)w.gp=0;if(w.gd<1e-4&&!td)w.gd=0;
  return {p:w.gp,drop:w.gd}}
+// ---- directional hit reaction (spring from 33-hitreact.js): the body is shoved and rolls away from the blow, pitches
+// nose-up when struck from the front, the head whips a beat later toward the push, the tail lags the other way, the jaw
+// yelps open. Standing paws stay where they were (the legs splay to reach them); stepping paws are pinned as usual.
+const WHIT={p:.5,r:.42,yw:-.5,sx:.14,fz:.16,dy:.05,hp:.7,hy:.8,tl:.9};
+function wolfHit(w){const h=w.hr;if(!HITR.on||!h||h.t>2||w.dead||w.st==='pin'||w.st==='mounted')return null;const a=hitAmt(h);
+ return{p:h.f*WHIT.p,r:-h.s*WHIT.r,yw:h.w*WHIT.yw,x:h.s*WHIT.sx,z:h.f*WHIT.fz,y:-a*WHIT.dy,hp:h.hf*WHIT.hp,hy:h.hs*WHIT.hy,tl:h.s*WHIT.tl,jaw:Math.min(.6,a*1.6)}}
 function drawWolves(P,time){const near=wolves.filter(w=>!(w.dead>8)).map(w=>[Math.hypot(w.x-P.x,w.z-P.z),w]).filter(a=>a[0]<150).sort((a,b)=>a[0]-b[0]).slice(0,WSLOTS);
  for(let i=0;i<WSLOTS;i++){const s=wslots[i],e=near[i],vis=!!e;if(s.sk)s.sk.vis=vis;s.body.vis=s.head.vis=s.jaw.vis=s.tail.vis=s.sh.vis=vis;for(const l of s.legs)l[0].vis=l[1].vis=vis;s.w=vis?e[1]:null;if(!vis)continue;
   const w=e[1],sc=w.sc,moving=w.spd>.3,run=w.spd>4,bob=moving?Math.abs(Math.sin(w.ph))*(run?(WFIK.lock?.025:.05):.02):Math.sin(time*2+w.ph)*.006,H=(.66-w.crouch*.2+bob-(run&&WFIK.lock?.04:0))*sc,sink=w.dead>4?(w.dead-4)*.25:0;
@@ -1040,16 +1047,18 @@ function drawWolves(P,time){const near=wolves.filter(w=>!(w.dead>8)).map(w=>[Mat
   {if(w.lx===undefined){w.lx=w.x;w.lz=w.z;w.md=0}const mx=w.x-w.lx,mz=w.z-w.lz,mv=Math.hypot(mx,mz);w.lx=w.x;w.lz=w.z;
    if(mv>1e-4&&mv<1)w.md+=angd(Math.atan2(mx,mz)-w.yaw,w.md)*.35;else if(mv>=1)w.md=0}
   let M=mmul(mtrs([w.x,w.y+H+w.air-sink+(w.roll*-.42*sc)-gnd.drop,w.z],[0,w.yaw,0]),mtrs([0,0,0],[w.pitch+gnd.p,0,0]));M=mmul(M,mtrs([0,0,0],[0,0,w.roll]));
+  const hit=wolfHit(w);let M0=null;if(hit){M0=M.slice();for(let k=0;k<12;k++)M0[k]*=sc;M=mmul(M,mtrs([hit.x,hit.y,hit.z],[hit.p,hit.yw,hit.r]))}
   for(let k=0;k<12;k++)M[k]*=sc;
   const tintc=w.tame?[.9,1,1.12]:w.alpha?[.5,.5,.56]:[1,1,1],fl=w.flash;
-  s.body.M=M;s.head.M=mroty(M,0,.3,.76,w.hpit+(w.st==='pin'?.5+Math.sin(time*30)*.12*w.jaw:w.st==='windup'?.25:0),w.hyaw+(w.st==='pin'?Math.sin(time*26)*.3*w.jaw:0),0);
-  s.jaw.M=mroty(s.head.M,0,-.055,.1,w.jaw*.75,0,0);s.tail.M=mroty(M,0,.1,-.62,w.st==='chase'||w.st==='pounce'?.5:w.st==='windup'?-.3:.1+Math.sin(time*2+w.ph)*.1,w.tail+Math.sin(time*(w.tame?10:3)+w.ph)*(w.tame?.5:.12),0);
+  s.body.M=M;s.head.M=mroty(M,0,.3,.76,(hit?hit.hp:0)+w.hpit+(w.st==='pin'?.5+Math.sin(time*30)*.12*w.jaw:w.st==='windup'?.25:0),(hit?hit.hy:0)+w.hyaw+(w.st==='pin'?Math.sin(time*26)*.3*w.jaw:0),0);
+  s.jaw.M=mroty(s.head.M,0,-.055,.1,Math.max(w.jaw,hit?hit.jaw:0)*.75,0,0);s.tail.M=mroty(M,0,.1,-.62,w.st==='chase'||w.st==='pounce'?.5:w.st==='windup'?-.3:.1+Math.sin(time*2+w.ph)*.1,(hit?hit.tl:0)+w.tail+Math.sin(time*(w.tame?10:3)+w.ph)*(w.tame?.5:.12),0);
   for(const o of[s.body,s.head,s.jaw,s.tail]){o.col=tintc;o.flash=fl}
   for(let l=0;l<4;l++){const hp=WHIP[l],o=s.legs[l],diag=(l===0||l===3)?0:PI,phase=w.ph+(run?(l<2?0:2.4)+(l%2?.5:0):diag);let au,al,rz=0;
    if(!w.pl)w.pl=[{},{},{},{}];if(w.air>.05||w.dead){w.pl[l].on=0;w.pl[l].skip=0;const fr=l<2;au=w.dead?(fr?-.5:.6):(fr?-1.1:1.0)*(w.st==='pounce'?1:.4);al=w.dead?.5:(fr?.5:-.3)}
    else{const hw=mpt(M,hp),fx=Math.sin(w.yaw),fz=Math.cos(w.yaw),L=W_UP+W_LO,pl=w.pl[l];let sw,lift,lat=0,gy;
     if(!WFIK.lock){const stride=moving?(run?.26:.14):0;sw=Math.sin(phase)*stride;lift=moving?Math.max(0,Math.cos(phase))*(run?.16:.07):0;pl.on=0}
-    else if(!moving){sw=lift=0;pl.on=0;pl.skip=0;pl.sw=pl.lt=0}
+    else if(!moving){sw=lift=0;pl.on=0;pl.skip=0;pl.sw=pl.lt=0;
+     if(M0){const h0=mpt(M0,hp),dx=h0[0]-hw[0],dz=h0[2]-hw[2];sw=(dx*fx+dz*fz)/sc;lat=(dx*fz-dz*fx)/sc}}
     else{const g=wolfPaw(phase,run,sc,w.grm||1),cm=Math.cos(w.md),sm=Math.sin(w.md);sw=g.sw*cm;lat=g.sw*sm;lift=g.lift;
      if(g.st){if(!pl.on&&!pl.skip){pl.on=1;pl.x=hw[0]+(fx*sw+fz*lat)*sc;pl.z=hw[2]+(fz*sw-fx*lat)*sc}
       if(pl.on){const dx=pl.x-hw[0],dz=pl.z-hw[2],f=(dx*fx+dz*fz)/sc,lt=(dx*fz-dz*fx)/sc,hh0=(hw[1]-hAt(pl.x,pl.z))/sc;
@@ -1058,9 +1067,9 @@ function drawWolves(P,time){const near=wolves.filter(w=>!(w.dead>8)).map(w=>[Mat
      else{if(pl.on||pl.skip){pl.on=0;pl.skip=0;pl.s0=pl.sw||0;pl.l0=pl.lt||0}const b=sst(0,1,g.v);sw=lp(pl.s0||0,sw,b);lat=lp(pl.l0||0,lat,b)}}
     pl.sw=sw;pl.lt=lat;
     gy=pl.on?hAt(pl.x,pl.z):WFIK.on?hAt(hw[0]+(fx*sw+fz*lat)*sc,hw[2]+(fz*sw-fx*lat)*sc):hAt(hw[0],hw[2]);
-    let hh=Math.max(.12,(hw[1]-gy)/sc-lift);rz=lat?cl(Math.atan2(lat,hh),-WGAIT.maxRoll,WGAIT.maxRoll):0;hh/=Math.cos(rz);
+    let hh=Math.max(.12,(hw[1]-gy)/sc-lift);rz=lat?cl(Math.atan2(lat,hh),-WGAIT.maxRoll,WGAIT.maxRoll):0;hh/=Math.cos(rz);if(hit)rz-=hit.r;
     const dd=Math.min(Math.hypot(hh,sw),L-.002),ga=Math.atan2(sw,hh),A=Math.acos(cl((W_UP*W_UP+dd*dd-W_LO*W_LO)/(2*W_UP*dd),-1,1)),K=Math.acos(cl((W_UP*W_UP+W_LO*W_LO-dd*dd)/(2*W_UP*W_LO),-1,1));
-    au=-(ga+hp[3]*A)-w.pitch-gnd.p;al=hp[3]*(PI-K)}
+    au=-(ga+hp[3]*A)-w.pitch-gnd.p-(hit?hit.p:0);al=hp[3]*(PI-K)}
    o[0].M=mroty(M,hp[0],hp[1],hp[2],au,0,rz);o[1].M=mroty(o[0].M,0,-W_UP,0,al,0,0);o[0].col=o[1].col=tintc;o[0].flash=o[1].flash=fl}
   if(s.sk){const parts=[s.body,s.head,s.jaw,s.tail,s.legs[0][0],s.legs[1][0],s.legs[2][0],s.legs[3][0],s.legs[0][1],s.legs[1][1],s.legs[2][1],s.legs[3][1]],B=s.sk.bones;
    parts.forEach((p,i)=>{const M=p.M,b=WG.bind[i],q=i*12;for(let r=0;r<3;r++){B[q+r*4]=M[r];B[q+r*4+1]=M[4+r];B[q+r*4+2]=M[8+r];B[q+r*4+3]=M[12+r]-(M[r]*b[0]+M[4+r]*b[1]+M[8+r]*b[2])}});
@@ -2741,7 +2750,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={HITR,hitKick,hitStep,hitApplyRig,hitApplyHero,gobPose,applyPose,hitPlayer,P,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,RFIK,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={WHIT,wolfHit,wolfHurt,HITR,hitKick,hitStep,hitApplyRig,hitApplyHero,gobPose,applyPose,hitPlayer,P,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,RFIK,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,
