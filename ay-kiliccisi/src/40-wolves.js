@@ -39,7 +39,7 @@ function wolfParried(w){w.st='recover';w.t=-.65;w.air=0;w.pitch=0;w.kx=-Math.sin
 const hostileSt=w=>w.st==='howl'||w.st==='chase'||w.st==='windup'||w.st==='pounce'||w.st==='pin'||w.st==='circle'||w.st==='recover'||w.st==='hurt'||w.st==='evade';
 const tokenBusy=()=>wolves.some(w=>!w.tame&&(w.st==='windup'||w.st==='pounce'||w.st==='pin'));
 // can this wolf see the player right now? only a cone in front, blocked by trees
-function wolfSees(w,P){if(!P.alive||w.calm>0)return false;const dx=P.x-w.x,dz=P.z-w.z,d=Math.hypot(dx,dz),R=(P.crouch?13:27)*(w.alpha?1.15:1);
+function wolfSees(w,P){if(!P.alive||w.calm>0)return false;const dx=P.x-w.x,dz=P.z-w.z,d=Math.hypot(dx,dz),R=(P.crouch?13:27)*(w.alpha?1.15:1)*(w.st==='feed'?WHUNT.feedSee:1);
  if(d>R)return false;if(Math.abs(angd(Math.atan2(dx,dz),w.yaw+w.hyaw))>SENSE.fov)return false;return los(w.x,w.z,P.x,P.z,1.0)}
 function wolfMove(w,tx,tz,speed,dt,turn=7){const dx=tx-w.x,dz=tz-w.z,d=Math.hypot(dx,dz);if(d<.05){w.spd=lp(w.spd,0,.2);return d}
  const ty=Math.atan2(dx,dz);w.yaw+=angd(ty,w.yaw)*Math.min(1,dt*turn);const f=Math.max(.25,Math.cos(angd(ty,w.yaw))),s=speed*f;
@@ -78,7 +78,7 @@ function updateWolf(w,P,dt,GS){
  if(sees&&was<.5&&w.aware>=.5&&!hostileSt(w)){GS.onSpotted(w);for(const o of wolves)if(o!==w&&!o.dead&&!o.tame&&o.calm<=0&&!hostileSt(o)&&o.st!=='mounted'&&Math.hypot(o.x-w.x,o.z-w.z)<18){o.st='alert';o.t=0;o.ls=[P.x,P.z];o.aware=Math.max(o.aware,.55)}}
  if(!hostileSt(w)&&w.calm<=0&&!sees&&((P.noise>0&&d<P.noise)||(P.sprinting&&d<9))&&w.st!=='alert'&&w.st!=='search'){w.st='alert';w.t=0;w.ls=[P.x,P.z]}
  w.tail=lp(w.tail,0,.1);
- switch(w.st){
+ if(!wolfHunt(w,P,dt,GS))switch(w.st){
  case'idle':w.spd=lp(w.spd,0,.2);w.crouch=lp(w.crouch,w.calm>0?.5:0,.1);w.hyaw=Math.sin(w.t*.7+w.ph)*.5;w.jaw=lp(w.jaw,0,.2);
   if(w.aware>.3){w.st='alert';w.t=0}else if(w.t>rr(3,7)&&w.calm<=0){w.st='wander';w.t=0;const a=rnd()*6.28,r=rr(4,16);w.tx=w.hx+Math.cos(a)*r;w.tz=w.hz+Math.sin(a)*r}break;
  case'wander':w.hyaw=lp(w.hyaw,0,.1);if(w.aware>.3){w.st='alert';w.t=0}else if(wolfMove(w,w.tx,w.tz,1.5,dt,3)<1||w.t>12){w.st='idle';w.t=0}break;
