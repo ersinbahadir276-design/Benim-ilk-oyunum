@@ -119,6 +119,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 
 - [x] Zamanlanmış çalıştırma (2026-11-17): iskelet okçular (harabe başına 2, ruh oku), kemik takırtısı sesi. Ayrıntı: kök PROGRESS.md.
 
+- [x] Oturum (rutin 8): insansı rig'ler için adım uyumlu bacak yürüyüşü + basan ayak kilidi (legGait/RGAIT, rigFootIK kilidi, 3B bacak IK); test/s-rigstride.js 16/16
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.
