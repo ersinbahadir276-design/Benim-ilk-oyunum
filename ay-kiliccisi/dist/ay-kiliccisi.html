@@ -3055,12 +3055,13 @@ function deerThreat(d,aR){const R0=DEER.R.walk,wR=w=>typeof wolfDeerR!=='undefin
  const t=d.thr;if(d.st==='flee'&&t&&!t.dead&&(bq>=1||best===t)){const R=t===P?aR||R0:wR(t)||R0;return{x:t.x,z:t.z,R}}
  d.thr=best;return{x:best.x,z:best.z,R:bR}}
 function deerRevive(d){const h=d.herd,a=Math.random()*6.283,r=2+Math.random()*6;d.x=h.hx+Math.cos(a)*r;d.z=h.hz+Math.sin(a)*r;d.y=hAt(d.x,d.z);
- Object.assign(d,{dead:0,st:'graze',t:0,dur:4+Math.random()*6,v:0,pitch:0,sink:0,nk:DEER.graze,hp:DEER.gHead,hy:0,tail:0,meat:0,hide:0,life:undefined,wound:0,thr:null,legs:[{},{},{},{}]})}
+ Object.assign(d,{dead:0,st:'graze',t:0,dur:4+Math.random()*6,v:0,pitch:0,sink:0,nk:DEER.graze,hp:DEER.gHead,hy:0,tail:0,meat:0,hide:0,life:undefined,wound:0,thr:null,legs:[{},{},{},{}],hr:null,lame:null})}
 function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.random;
  for(const herd of DHERDS){let cx=0,cz=0,hx=0,hz=0,n=0;for(const m of herd.m){if(m.dead)continue;n++;cx+=m.x;cz+=m.z;if(m.st==='flee'){hx+=Math.sin(m.yaw);hz+=Math.cos(m.yaw)}}herd.cx=n?cx/n:herd.hx;herd.cz=n?cz/n:herd.hz;herd.fh=Math.atan2(hx,hz);herd.fl=Math.hypot(hx,hz)>.01}
  for(const d of DEERS){const kd=Math.hypot(d.x-P.x,d.z-P.z),herd=d.herd;d.t+=dt;
   if(d.dead){d.dead+=dt;d.v=0;if(d.dead>DEER.respawn&&kd>120)deerRevive(d);continue}
   if(d.wound>0&&typeof deerBleed!=='undefined'){deerBleed(d,dt);if(d.dead)continue}
+  if(typeof deerReactTick!=='undefined')deerReactTick(d,dt);
   if(kd>260&&d.st!=='flee'){d.v=0;continue}
   // the threat this deer watches: Kael or a wolf, whichever is nearest relative to its alert radius
   const was=d.st,T=deerThreat(d,aR),dx=d.x-T.x,dz=d.z-T.z,dp=Math.hypot(dx,dz),tR=T.R;
@@ -3083,6 +3084,7 @@ function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.ra
   else if(d.st==='graze'){if(d.t>d.dur){d.st='look';d.t=0;d.dur=1.5+RN()*3}}
   else if(d.st==='look'){if(d.t>d.dur){if(RN()<.45){d.st='walk';d.t=0;const a=RN()*6.283,r=RN()*9;d.tx=herd.hx+Math.cos(a)*r;d.tz=herd.hz+Math.sin(a)*r}else{d.st='graze';d.t=0;d.dur=4+RN()*8}}}
   else if(d.st==='walk'){const kx=d.tx-d.x,kz=d.tz-d.z,k=Math.hypot(kx,kz);face=Math.atan2(kx,kz);want=DEER.walkV*cl(k/1.5,.3,1)*(k>14?DEER.trotV/DEER.walkV:1);if(k<.5||d.t>20){d.st='graze';d.t=0;d.dur=4+RN()*8}}
+  if(d.lame&&typeof deerLameWant!=='undefined')want=deerLameWant(d,want);
   if(face!==null){const da=angd(face,d.yaw),tr=(d.st==='flee'?3.2:d.st==='alert'?2.5:1.6)*dt;d.yaw+=cl(da,-tr,tr);if(Math.abs(da)>1.2&&want>DEER.trotV)want*=.6}
   d.v+=(want-d.v)*Math.min(1,dt*(want>d.v?DEER.acc*.5:DEER.acc));if(d.v<.02&&!want)d.v=0;
   const fx=Math.sin(d.yaw),fz=Math.cos(d.yaw),step=d.v*dt,nx=d.x+fx*step,nz=d.z+fz*step;
@@ -3107,10 +3109,11 @@ function deerPose(d,time){if(d.dead)return deerDeadPose(d,time);const{H,HIP,UP,L
  const bob=moving?(gw*.07*Math.sin(2*PI*cyc)+(1-gw)*(d.gait==='trot'?.018:.01)*Math.abs(Math.sin(2*PI*cyc*2))):Math.sin(time*1.5+d.id)*.004,rock=gw*.1*Math.cos(2*PI*cyc);
  // terrain: pitch from the ground under the front and back hips; sink where a leg would over-stretch
  const fx=Math.sin(d.yaw),fz=Math.cos(d.yaw),e=.38*sc,hf=hAt(d.x+fx*e,d.z+fz*e),hb=hAt(d.x-fx*e,d.z-fz*e),tp=-cl(Math.atan2(hf-hb,2*e),-DEER.maxP,DEER.maxP);
- const crouch=gw*.06+(moving?.03*(1-gw):0)*Math.min(1,d.v/.4);let M=mmul(mtrs([d.x,d.y+(H-crouch+bob)*sc,d.z],[0,d.yaw,0]),mtrs([0,0,0],[d.pitch+rock+(d.gd||0),0,0]));for(let k=0;k<12;k++)M[k]*=sc;
+ const RX=typeof deerReactPose!=='undefined'?deerReactPose(d,u0,moving):null,rp=RX?RX.pitch:0;d.rx=RX;
+ const crouch=gw*.06+(moving?.03*(1-gw):0)*Math.min(1,d.v/.4)+(RX?RX.dy:0);let M=mmul(mtrs([d.x+(RX?RX.ox:0),d.y+(H-crouch+bob)*sc,d.z+(RX?RX.oz:0)],[0,d.yaw,0]),mtrs([0,0,0],[d.pitch+rock+(d.gd||0)+rp,0,RX?RX.roll:0]));for(let k=0;k<12;k++)M[k]*=sc;
  let need=0;for(const hp of HIP){const hw=mpt(M,hp),q=(hw[1]-hAt(hw[0],hw[2]))/sc-L*.97;if(q>need)need=q}
  d.pitch+=(tp-d.pitch)*.2;d.sink+=(Math.min(need,DEER.maxD)-d.sink)*.25;M[13]-=d.sink*sc;
- const B=[M];const neck=mmul(M,mtrs(NK,[d.nk+(moving&&d.st!=='graze'?Math.sin(2*PI*cyc*2)*.04*(1-gw):0)+gw*.08*Math.sin(2*PI*cyc+1),d.hy*.45,0]));
+ const B=[M];const neck=mmul(M,mtrs(NK,[(RX?RX.nk:0)+d.nk+(moving&&d.st!=='graze'?Math.sin(2*PI*cyc*2)*.04*(1-gw):0)+gw*.08*Math.sin(2*PI*cyc+1),d.hy*.45+(RX?RX.ny:0),0]));
  const head=mmul(neck,mtrs([HD[0]-NK[0],HD[1]-NK[1],HD[2]-NK[2]],[d.hp,d.hy*.55,0]));
  const tail=mmul(M,mtrs(TL,[d.tail+Math.sin(time*(d.st==='alert'?9:2.4)+d.id)*.08,Math.sin(time*1.7+d.id)*.1,0]));B.push(neck,head,tail);
  const ups=[],lows=[],LG=[];let drop=0;const Lr=L*DEER.reach;
@@ -3118,13 +3121,14 @@ function deerPose(d,time){if(d.dead)return deerDeadPose(d,time);const{H,HIP,UP,L
   if(moving){const a=deerHoof(d.gait,u0+G.off[l],sc);sw=a.sw;lift=a.lift;if(d.gBlend<1&&d.gPrev){const b=deerHoof(d.gPrev,u0+DEER.gaits[d.gPrev].off[l],sc),w=sst(0,1,d.gBlend);sw=lp(b.sw,sw,w);lift=lp(b.lift,lift,w)}}
   else if(d.stamp>0&&l===0){lift=Math.sin(d.stamp*PI)*.1}
   lg.sw=lp(lg.sw||0,sw,moving?1:.15);lg.lift=lp(lg.lift||0,lift,moving?1:.2);sw=lg.sw;lift=lg.lift;
+  if(RX){sw+=RX.fsw;if(l>=2&&RX.kick){sw-=RX.kick*DERX.kickSw;lift+=RX.kick*DERX.kickLift}if(l===RX.lameLeg&&lift>0)lift+=RX.lameLift*Math.min(1,lift/.03)}
   const gy=hAt(hw[0]+fx*sw*sc,hw[2]+fz*sw*sc),hh=(hw[1]-gy)/sc-lift;LG.push([hw,sw,hh]);
   // the body dips where a leg would have to over-stretch (stride extremes, steps down): inverted-pendulum bob
   if(Math.abs(sw)<Lr){const q=hh-Math.sqrt(Lr*Lr-sw*sw);if(q>drop)drop=q}}
  drop=Math.min(drop,.14);for(const m of B)m[13]-=drop*sc;
  for(let l=0;l<4;l++){const hp=HIP[l],[hw,sw]=LG[l],lg=d.legs[l],hh=Math.max(.15,LG[l][2]-drop);
   const dd=Math.min(Math.hypot(hh,sw),Lr),ga=Math.atan2(sw,hh),A=Math.acos(cl((UP*UP+dd*dd-LO*LO)/(2*UP*dd),-1,1)),K=Math.acos(cl((UP*UP+LO*LO-dd*dd)/(2*UP*LO),-1,1));
-  const au=-(ga+hp[3]*A)-d.pitch-rock-(d.gd||0),al=hp[3]*(PI-K),U=mmul(M,mtrs([hp[0],hp[1],hp[2]],[au,0,0]));ups.push(U);lows.push(mmul(U,mtrs([0,-UP,0],[al,0,0])));lg.reach=Math.hypot(hh,sw)/L}
+  const au=-(ga+hp[3]*A)-d.pitch-rock-(d.gd||0)-rp,al=hp[3]*(PI-K),U=mmul(M,mtrs([hp[0],hp[1],hp[2]],[au,0,0]));ups.push(U);lows.push(mmul(U,mtrs([0,-UP,0],[al,0,0])));lg.reach=Math.hypot(hh,sw)/L}
  d.drop=drop;
  return B.concat(ups,lows)}
 // a killed deer falls onto its side over 0.6 s and lies there: legs out, neck limp along the ground; the body is opened
@@ -3253,6 +3257,7 @@ function deerHurt(d,dmg,src,head,dir){if(!DHUNT.on||d.dead)return false;if(d.lif
  if(typeof floatText!=='undefined')floatText(hp[0],hp[1]+.5,hp[2],(sneak?'GİZLİ ':head?'BAŞ ':'')+dmg,sneak||head?'crit':'');
  DHLOG.push({t:GT.clock,ev:'hit',deer:d.id,src,dmg,sneak,head:!!head,hp:d.life});
  if(d.life<=0){deerKill(d,P);return true}
+ if(typeof deerReact!=='undefined')deerReact(d,dir,head,dmg);
  d.wound=DHUNT.bleedT;d.thr=P;if(d.st!=='flee')deerFlee(d);else d.fleeT=Math.max(d.fleeT,1);deerAlarm(d.herd,d);return false}
 // called every frame from updateDeer for wounded deer
 function deerBleed(d,dt){if(!(d.wound>0)||d.dead)return;d.wound-=dt;d.life-=DHUNT.bleed*dt;d.dropT=(d.dropT||0)-dt;
@@ -3280,6 +3285,59 @@ function drawBlood(){if(!BLOOD.length&&!bslots.length)return;if(!bloodGeo){const
  const near=BLOOD.filter(b=>GT.clock-b.t<120&&Math.abs(b.x-P.x)<45&&Math.abs(b.z-P.z)<45).slice(-40);
  while(bslots.length<near.length)bslots.push(obj(bloodGeo,{shade:.8,pos:[0,0,0],cull:50}));
  for(let i=0;i<bslots.length;i++){const o=bslots[i],b=near[i];o.vis=!!b;if(!b)continue;const s=1-(GT.clock-b.t)/150;o.M=mtrs([b.x,hAt(b.x,b.z)+.02,b.z],[0,(b.x*7.3+b.z*3.1)%6.28,0]);o.M[0]*=s;o.M[10]*=s;o.pos=[b.x,0,b.z]}}
+// ---- 49f-deerreact.js
+// ===================== deer hit reactions + limp (feature 2: animations, on top of 49e-deerhunt.js) =====================
+// Before: a hit deer just switched to its flee gallop in the same frame — no flinch, no sign of where it was hit, and a
+// deer that survived a wound ran and walked exactly like a healthy one.
+// FLINCH (every non-lethal hit): a critically damped impulse s(t) = w·t·e^(1-w·t) (peak 1 at 1/w, ~0 after 0.8 s) drives
+//   - a body shove along the blow (DERX.shove m) and a roll that tips the back away from it (DERX.roll rad),
+//   - a short buckle (body drops DERX.dip, the leg IK bends the knees),
+//   - the neck lagging behind the body (yaw against the shove, slower spring), and a head toss on head hits.
+// KICK (body hits): the classic "mule kick" — the rump comes up and both hind legs fire back and up for 0.35 s while the
+//   deer is already turning to bolt.
+// LIMP: the wounded leg is the one on the side the blow came from (front for head hits and blows from ahead, hind for blows
+//   from behind). Lameness Lm = 2·(1 − life/max), clamped to 0..1. While the lame leg is planted the head nods up (it takes
+//   weight off a front leg) or the hip on that side hikes up (hind leg); the lame leg swings a little higher; walk speed and
+//   flight speed drop. The deer heals DERX.heal HP/s once it stops bleeding, so a deer that escaped limps less and less.
+// DERX.on=0 turns all of it off (pose and speed as before).
+const DERX={on:1,w:9,wNeck:6,shove:.09,roll:.2,dip:.07,neck:.35,toss:.5,kickT:.35,kickSw:.3,kickLift:.2,kickP:.14,
+ nod:.1,nodSound:.04,hike:.1,walkCap:1.3,lift:.035,slow:.35,fleeSlow:.2,heal:.12,gallop:.4};
+const dImp=(t,w)=>t<0?0:w*t*Math.exp(1-w*t);
+// record a hit: dir = unit [x,z] of the blow in the world (the way it pushes)
+function deerReact(d,dir,head,dmg){if(!DERX.on||d.dead||!dir)return;const fx=Math.sin(d.yaw),fz=Math.cos(d.yaw),rx=fz,rz=-fx;
+ const side=dir[0]*rx+dir[1]*rz,fwd=dir[0]*fx+dir[1]*fz,k=cl(dmg/20,.5,1);
+ d.hr={t:0,dx:dir[0],dz:dir[1],side,fwd,k,head:!!head,kick:!head};
+ // the lame leg: on the side the blow came from (side>0 = pushed toward +x, so it came from −x)
+ const front=head||fwd<-.3?1:fwd>.3?0:d.id%2;const sx=side>.15?-1:side<-.15?1:(d.id%3?1:-1);
+ let leg=0;for(let l=0;l<4;l++){const h=DEER.HIP[l];if((h[2]>0)===!!front&&Math.sign(h[0])===sx)leg=l}
+ if(!d.lame)d.lame={leg};}
+function deerLm(d){if(!DERX.on||!d.lame||d.life===undefined)return 0;return cl(2*(1-d.life/deerMaxHp(d)),0,1)}
+// per frame (from updateDeer): advance the flinch, heal once the bleeding has stopped
+function deerReactTick(d,dt){if(d.hr){d.hr.t+=dt;if(d.hr.t>1.5)d.hr=null}
+ if(d.lame&&!(d.wound>0)&&d.life!==undefined){const mx=deerMaxHp(d);d.life=Math.min(mx,d.life+DERX.heal*dt);if(d.life>=mx)d.lame=null}}
+// speed for a lame deer: slower everywhere, and one that is badly lame walks instead of trotting to a far spot
+function deerLameWant(d,want){const Lm=deerLm(d);if(!Lm||!want)return want;want*=1-(d.st==='flee'?DERX.fleeSlow:DERX.slow)*Lm;
+ if(d.st==='walk'&&Lm>.4)want=Math.min(want,DEER.walkV*DERX.walkCap);return want}
+// pose offsets for this frame. u0 = gait cycle position, G = gait. Returns null when there is nothing to add.
+function deerReactPose(d,u0,moving){if(!DERX.on)return null;const R={ox:0,oz:0,dy:0,pitch:0,roll:0,nk:0,ny:0,kick:0,fsw:0,lameLeg:-1,lameLift:0};let any=0;
+ const fx=Math.sin(d.yaw),fz=Math.cos(d.yaw),rx=fz,rz=-fx,Hs=DEER.H*d.sc;
+ const h=d.hr;if(h){any=1;const s=dImp(h.t,DERX.w),sn=dImp(h.t-.04,DERX.wNeck)*(1-.35*dImp(h.t-.3,DERX.wNeck)),k=h.k;
+  // shove: the lateral part is a roll about the ground under the deer (hooves stay put, the back tips along the blow);
+  // the lengthwise part moves the body and is taken out of every leg's stride offset (hooves stay put)
+  const lat=h.side*DERX.shove*k*s,lon=h.fwd*DERX.shove*k*s;R.roll=-lat/Hs;R.ox=fx*lon;R.oz=fz*lon;R.fsw=-lon/d.sc;
+  R.pitch=h.fwd*.06*k*s;R.dy=DERX.dip*k*s;
+  R.ny=-h.side*DERX.neck*k*sn;if(h.head)R.nk=-DERX.toss*k*sn;else R.nk=h.fwd*.12*k*sn;
+  if(h.kick&&h.t<DERX.kickT){const e=Math.sin(PI*h.t/DERX.kickT);R.kick=e*k;R.pitch-=DERX.kickP*e*k}}
+ const Lm=deerLm(d);if(Lm&&moving){any=1;const G=DEER.gaits[d.gait],l=d.lame.leg,hip=DEER.HIP[l],f=d.gait==='gallop'?DERX.gallop:1;
+  const st=(u)=>{u=(u%1+1)%1;return u<G.d?Math.sin(PI*u/G.d):0};
+  // the sound leg on the same girdle takes the extra weight
+  const pl=l^1,a=st(u0+G.off[l]),b=st(u0+G.off[pl]);
+  if(hip[2]>0)R.nk+=(-DERX.nod*a+DERX.nodSound*b)*Lm*f;      // front: head up on the lame leg, down on the sound one
+  else R.roll+=Math.sign(hip[0])*DERX.hike*(a-.5*b)*Lm*f;   // hind: hip on the lame side hikes up while it is planted
+  R.lameLeg=l;R.lameLift=DERX.lift*Lm*f}
+ if(!any)return null;
+ // every roll pivots about the ground under the deer: shift the body sideways by H·roll
+ const sh=-R.roll*Hs;R.ox+=rx*sh;R.oz+=rz*sh;return R}
 // ---- 50-system.js
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
@@ -4523,7 +4581,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

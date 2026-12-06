@@ -58,12 +58,13 @@ function deerThreat(d,aR){const R0=DEER.R.walk,wR=w=>typeof wolfDeerR!=='undefin
  const t=d.thr;if(d.st==='flee'&&t&&!t.dead&&(bq>=1||best===t)){const R=t===P?aR||R0:wR(t)||R0;return{x:t.x,z:t.z,R}}
  d.thr=best;return{x:best.x,z:best.z,R:bR}}
 function deerRevive(d){const h=d.herd,a=Math.random()*6.283,r=2+Math.random()*6;d.x=h.hx+Math.cos(a)*r;d.z=h.hz+Math.sin(a)*r;d.y=hAt(d.x,d.z);
- Object.assign(d,{dead:0,st:'graze',t:0,dur:4+Math.random()*6,v:0,pitch:0,sink:0,nk:DEER.graze,hp:DEER.gHead,hy:0,tail:0,meat:0,hide:0,life:undefined,wound:0,thr:null,legs:[{},{},{},{}]})}
+ Object.assign(d,{dead:0,st:'graze',t:0,dur:4+Math.random()*6,v:0,pitch:0,sink:0,nk:DEER.graze,hp:DEER.gHead,hy:0,tail:0,meat:0,hide:0,life:undefined,wound:0,thr:null,legs:[{},{},{},{}],hr:null,lame:null})}
 function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.random;
  for(const herd of DHERDS){let cx=0,cz=0,hx=0,hz=0,n=0;for(const m of herd.m){if(m.dead)continue;n++;cx+=m.x;cz+=m.z;if(m.st==='flee'){hx+=Math.sin(m.yaw);hz+=Math.cos(m.yaw)}}herd.cx=n?cx/n:herd.hx;herd.cz=n?cz/n:herd.hz;herd.fh=Math.atan2(hx,hz);herd.fl=Math.hypot(hx,hz)>.01}
  for(const d of DEERS){const kd=Math.hypot(d.x-P.x,d.z-P.z),herd=d.herd;d.t+=dt;
   if(d.dead){d.dead+=dt;d.v=0;if(d.dead>DEER.respawn&&kd>120)deerRevive(d);continue}
   if(d.wound>0&&typeof deerBleed!=='undefined'){deerBleed(d,dt);if(d.dead)continue}
+  if(typeof deerReactTick!=='undefined')deerReactTick(d,dt);
   if(kd>260&&d.st!=='flee'){d.v=0;continue}
   // the threat this deer watches: Kael or a wolf, whichever is nearest relative to its alert radius
   const was=d.st,T=deerThreat(d,aR),dx=d.x-T.x,dz=d.z-T.z,dp=Math.hypot(dx,dz),tR=T.R;
@@ -86,6 +87,7 @@ function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.ra
   else if(d.st==='graze'){if(d.t>d.dur){d.st='look';d.t=0;d.dur=1.5+RN()*3}}
   else if(d.st==='look'){if(d.t>d.dur){if(RN()<.45){d.st='walk';d.t=0;const a=RN()*6.283,r=RN()*9;d.tx=herd.hx+Math.cos(a)*r;d.tz=herd.hz+Math.sin(a)*r}else{d.st='graze';d.t=0;d.dur=4+RN()*8}}}
   else if(d.st==='walk'){const kx=d.tx-d.x,kz=d.tz-d.z,k=Math.hypot(kx,kz);face=Math.atan2(kx,kz);want=DEER.walkV*cl(k/1.5,.3,1)*(k>14?DEER.trotV/DEER.walkV:1);if(k<.5||d.t>20){d.st='graze';d.t=0;d.dur=4+RN()*8}}
+  if(d.lame&&typeof deerLameWant!=='undefined')want=deerLameWant(d,want);
   if(face!==null){const da=angd(face,d.yaw),tr=(d.st==='flee'?3.2:d.st==='alert'?2.5:1.6)*dt;d.yaw+=cl(da,-tr,tr);if(Math.abs(da)>1.2&&want>DEER.trotV)want*=.6}
   d.v+=(want-d.v)*Math.min(1,dt*(want>d.v?DEER.acc*.5:DEER.acc));if(d.v<.02&&!want)d.v=0;
   const fx=Math.sin(d.yaw),fz=Math.cos(d.yaw),step=d.v*dt,nx=d.x+fx*step,nz=d.z+fz*step;
@@ -110,10 +112,11 @@ function deerPose(d,time){if(d.dead)return deerDeadPose(d,time);const{H,HIP,UP,L
  const bob=moving?(gw*.07*Math.sin(2*PI*cyc)+(1-gw)*(d.gait==='trot'?.018:.01)*Math.abs(Math.sin(2*PI*cyc*2))):Math.sin(time*1.5+d.id)*.004,rock=gw*.1*Math.cos(2*PI*cyc);
  // terrain: pitch from the ground under the front and back hips; sink where a leg would over-stretch
  const fx=Math.sin(d.yaw),fz=Math.cos(d.yaw),e=.38*sc,hf=hAt(d.x+fx*e,d.z+fz*e),hb=hAt(d.x-fx*e,d.z-fz*e),tp=-cl(Math.atan2(hf-hb,2*e),-DEER.maxP,DEER.maxP);
- const crouch=gw*.06+(moving?.03*(1-gw):0)*Math.min(1,d.v/.4);let M=mmul(mtrs([d.x,d.y+(H-crouch+bob)*sc,d.z],[0,d.yaw,0]),mtrs([0,0,0],[d.pitch+rock+(d.gd||0),0,0]));for(let k=0;k<12;k++)M[k]*=sc;
+ const RX=typeof deerReactPose!=='undefined'?deerReactPose(d,u0,moving):null,rp=RX?RX.pitch:0;d.rx=RX;
+ const crouch=gw*.06+(moving?.03*(1-gw):0)*Math.min(1,d.v/.4)+(RX?RX.dy:0);let M=mmul(mtrs([d.x+(RX?RX.ox:0),d.y+(H-crouch+bob)*sc,d.z+(RX?RX.oz:0)],[0,d.yaw,0]),mtrs([0,0,0],[d.pitch+rock+(d.gd||0)+rp,0,RX?RX.roll:0]));for(let k=0;k<12;k++)M[k]*=sc;
  let need=0;for(const hp of HIP){const hw=mpt(M,hp),q=(hw[1]-hAt(hw[0],hw[2]))/sc-L*.97;if(q>need)need=q}
  d.pitch+=(tp-d.pitch)*.2;d.sink+=(Math.min(need,DEER.maxD)-d.sink)*.25;M[13]-=d.sink*sc;
- const B=[M];const neck=mmul(M,mtrs(NK,[d.nk+(moving&&d.st!=='graze'?Math.sin(2*PI*cyc*2)*.04*(1-gw):0)+gw*.08*Math.sin(2*PI*cyc+1),d.hy*.45,0]));
+ const B=[M];const neck=mmul(M,mtrs(NK,[(RX?RX.nk:0)+d.nk+(moving&&d.st!=='graze'?Math.sin(2*PI*cyc*2)*.04*(1-gw):0)+gw*.08*Math.sin(2*PI*cyc+1),d.hy*.45+(RX?RX.ny:0),0]));
  const head=mmul(neck,mtrs([HD[0]-NK[0],HD[1]-NK[1],HD[2]-NK[2]],[d.hp,d.hy*.55,0]));
  const tail=mmul(M,mtrs(TL,[d.tail+Math.sin(time*(d.st==='alert'?9:2.4)+d.id)*.08,Math.sin(time*1.7+d.id)*.1,0]));B.push(neck,head,tail);
  const ups=[],lows=[],LG=[];let drop=0;const Lr=L*DEER.reach;
@@ -121,13 +124,14 @@ function deerPose(d,time){if(d.dead)return deerDeadPose(d,time);const{H,HIP,UP,L
   if(moving){const a=deerHoof(d.gait,u0+G.off[l],sc);sw=a.sw;lift=a.lift;if(d.gBlend<1&&d.gPrev){const b=deerHoof(d.gPrev,u0+DEER.gaits[d.gPrev].off[l],sc),w=sst(0,1,d.gBlend);sw=lp(b.sw,sw,w);lift=lp(b.lift,lift,w)}}
   else if(d.stamp>0&&l===0){lift=Math.sin(d.stamp*PI)*.1}
   lg.sw=lp(lg.sw||0,sw,moving?1:.15);lg.lift=lp(lg.lift||0,lift,moving?1:.2);sw=lg.sw;lift=lg.lift;
+  if(RX){sw+=RX.fsw;if(l>=2&&RX.kick){sw-=RX.kick*DERX.kickSw;lift+=RX.kick*DERX.kickLift}if(l===RX.lameLeg&&lift>0)lift+=RX.lameLift*Math.min(1,lift/.03)}
   const gy=hAt(hw[0]+fx*sw*sc,hw[2]+fz*sw*sc),hh=(hw[1]-gy)/sc-lift;LG.push([hw,sw,hh]);
   // the body dips where a leg would have to over-stretch (stride extremes, steps down): inverted-pendulum bob
   if(Math.abs(sw)<Lr){const q=hh-Math.sqrt(Lr*Lr-sw*sw);if(q>drop)drop=q}}
  drop=Math.min(drop,.14);for(const m of B)m[13]-=drop*sc;
  for(let l=0;l<4;l++){const hp=HIP[l],[hw,sw]=LG[l],lg=d.legs[l],hh=Math.max(.15,LG[l][2]-drop);
   const dd=Math.min(Math.hypot(hh,sw),Lr),ga=Math.atan2(sw,hh),A=Math.acos(cl((UP*UP+dd*dd-LO*LO)/(2*UP*dd),-1,1)),K=Math.acos(cl((UP*UP+LO*LO-dd*dd)/(2*UP*LO),-1,1));
-  const au=-(ga+hp[3]*A)-d.pitch-rock-(d.gd||0),al=hp[3]*(PI-K),U=mmul(M,mtrs([hp[0],hp[1],hp[2]],[au,0,0]));ups.push(U);lows.push(mmul(U,mtrs([0,-UP,0],[al,0,0])));lg.reach=Math.hypot(hh,sw)/L}
+  const au=-(ga+hp[3]*A)-d.pitch-rock-(d.gd||0)-rp,al=hp[3]*(PI-K),U=mmul(M,mtrs([hp[0],hp[1],hp[2]],[au,0,0]));ups.push(U);lows.push(mmul(U,mtrs([0,-UP,0],[al,0,0])));lg.reach=Math.hypot(hh,sw)/L}
  d.drop=drop;
  return B.concat(ups,lows)}
 // a killed deer falls onto its side over 0.6 s and lies there: legs out, neck limp along the ground; the body is opened

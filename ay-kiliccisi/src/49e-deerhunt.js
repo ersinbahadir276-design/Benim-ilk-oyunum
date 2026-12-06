@@ -32,6 +32,7 @@ function deerHurt(d,dmg,src,head,dir){if(!DHUNT.on||d.dead)return false;if(d.lif
  if(typeof floatText!=='undefined')floatText(hp[0],hp[1]+.5,hp[2],(sneak?'GİZLİ ':head?'BAŞ ':'')+dmg,sneak||head?'crit':'');
  DHLOG.push({t:GT.clock,ev:'hit',deer:d.id,src,dmg,sneak,head:!!head,hp:d.life});
  if(d.life<=0){deerKill(d,P);return true}
+ if(typeof deerReact!=='undefined')deerReact(d,dir,head,dmg);
  d.wound=DHUNT.bleedT;d.thr=P;if(d.st!=='flee')deerFlee(d);else d.fleeT=Math.max(d.fleeT,1);deerAlarm(d.herd,d);return false}
 // called every frame from updateDeer for wounded deer
 function deerBleed(d,dt){if(!(d.wound>0)||d.dead)return;d.wound-=dt;d.life-=DHUNT.bleed*dt;d.dropT=(d.dropT||0)-dt;
