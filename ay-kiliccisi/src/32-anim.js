@@ -255,6 +255,37 @@ function strafeLean(l){const R=SK.R,H=HB,sp=STRAFE.lnSp;
  // (the head rolls most of the spine's tilt back)
  const hd=H.head;if(hd!==undefined&&STRAFE.lnHd)tilt(hd,-tot*STRAFE.lnHd,SK.GR[SK.par[hd]])
  skUpdate()}
+// Run 53: per-step weight transfer in the lock-on strafe gait. Played at the strafe speed (2.2 m/s, a walk/jog blend)
+// on yawed legs, the clips carried no weight transfer at all: the pelvis stayed on the midline between the feet (0.0 cm
+// towards the stance foot) and level (0.0 cm hip drop), so a side-run read as a body carried on two pistons. A free
+// forward jog shifts ~1.2 cm towards the stance foot and drops the swing-side hip ~1.6 cm. Now, for the yawed strafe gait
+// (forward / diagonal / side / back strafing; not the shuffle or the cross-over, which own the feet and have their own
+// shift, SST.shift):
+//  - stance: each foot's contact height above its rest (lower of ankle / toe) gives its support share, 1 on the ground,
+//    0 from STRAFE.wsH up; single support d = left share - right share (0 in double support and in flight);
+//  - shift: the pelvis moves towards the stance foot, STRAFE.wsK of that foot's offset across the travel direction
+//    (the lateral axis of the legs, whatever their yaw), at most STRAFE.wsMax;
+//  - drop: the pelvis rolls about the travel axis so the swing-side hip drops (STRAFE.wsRoll rad at full single
+//    support); the thighs keep their orientation (the hanging swing leg doesn't swing in), and the lumbar joint takes
+//    STRAFE.wsSp of the roll back, so the chest, arms and sword hardly move;
+// all scaled by the strafe gait's share and the moving-clip share (none while standing in the guard). The stride lock
+// (32-footik.js) keeps the planted foot pinned, so the legs take the shift. STRAFE.ws=0 turns it off.
+Object.assign(STRAFE,{ws:1,wsH:.07,wsK:.28,wsMax:.03,wsRoll:.085,wsSp:.8});
+function strafeWeight(k){const a=P.sf?P.sf.a||0:0,H=HB,GP=SK.GP,rest=SK.rest;if(!STRAFE.ws||k<.01)return;
+ const sup=S=>{const f=H[S+'Foot'],t=H[S+'Toes'];return 1-sst(.008,STRAFE.wsH,Math.min(GP[f][1]-rest[f][1],GP[t][1]-rest[t][1]))};
+ const d=sup('left')-sup('right');if(Math.abs(d)<.01)return;
+ // travel axis in model space (+z forward, +x Kael's left) from the local travel angle P.sf.a (unfiltered: it wraps at ±π)
+ const tv=[Math.sin(a),0,Math.cos(a)],st=GP[H[d>0?'leftFoot':'rightFoot']],hm=vmul(vadd(GP[H.leftUpperLeg],GP[H.rightUpperLeg]),.5);
+ let o=[st[0]-hm[0],0,st[2]-hm[2]];const ot=o[0]*tv[0]+o[2]*tv[2];o=[o[0]-tv[0]*ot,0,o[2]-tv[2]*ot];const ol=Math.hypot(o[0],o[2]);if(ol<.01)return;
+ const e=[o[0]/ol,0,o[2]/ol],w=k*Math.abs(d),sh=Math.min(ol*STRAFE.wsK,STRAFE.wsMax)*w;
+ SK.root=vadd(SK.root,vmul(e,sh));
+ // pelvis roll about the travel axis lifting the stance side (axis e x up): the swing-side hip drops
+ // (the thighs keep their model-space orientation, as hip ad-/abduction does: otherwise the hanging swing leg swings in
+ // under the body with the roll; the hip joints themselves move up / down with the pelvis)
+ const th=STRAFE.wsRoll*w,ax=[-e[2],0,e[0]],Rr=axisAng(ax,th),R=SK.R,G0=SK.GR[H.hips].slice();R[H.hips]=r3m(Rr,R[H.hips]);
+ const C=r3m(r3t(G0),r3m(r3t(Rr),G0));R[H.leftUpperLeg]=r3m(C,R[H.leftUpperLeg]);R[H.rightUpperLeg]=r3m(C,R[H.rightUpperLeg]);
+ if(STRAFE.wsSp&&H.spine!==undefined){skUpdate();const G=SK.GR[H.hips];R[H.spine]=r3m(r3m(r3t(G),r3m(axisAng(ax,-th*STRAFE.wsSp),G)),R[H.spine])}
+ skUpdate()}
 function strafeHip(h){const a=Math.abs(h);return Math.sign(h)*Math.max(STRAFE.hip*a,a-STRAFE.thMax)}
 function strafeTwist(h){const R=SK.R,H=HB,hp=strafeHip(h),Rh=R[H.hips];let G=R[H.hips]=r3m(rY(hp),Rh);
  const sp=STRAFE.spr,ch=[H.spine,H.chest,H.upperChest];
