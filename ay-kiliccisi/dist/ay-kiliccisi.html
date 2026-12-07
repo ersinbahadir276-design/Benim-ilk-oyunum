@@ -794,6 +794,102 @@ function heroMeshOld(TX){const B=PLD.bones,H=HB,P=i=>B[i].r,parts={armor:[],cape
  const mk=(list,o)=>{if(!list.length)return;const g=merge(list);const nv=g.P.length/3,J=new Uint8Array(nv*4),Wt=new Float32Array(nv*4);let off=0;for(const p of list){J.set(p.J4,off*4);Wt.set(p.W4,off*4);off+=p.P.length/3}
   if(!g.N||g.N.length!==g.P.length)normals(g);return addSkin(g,J,Wt,o)};
  HERO.armor=mk(parts.armor,{out:.004,outCol:OUT,shade:.95});HERO.cape=mk(parts.cape,{out:0,shade:.8,ds:1});HERO.glow=mk(parts.glow,{unlit:1,col:[1,.25,.15],shade:0})}
+// ---- 32-anim.js
+// ===================== keyframed animation clips for Kael =====================
+// Until now every hero move was a two-point lerp between poses, which reads robotic: no anticipation, the whole
+// body turns at once and the sword stops dead at the end. A clip is a list of keys [u, {channel:value}] where u is
+// normalized time (0..1 of the move). Each channel is interpolated on its own with a monotone cubic (Fritsch–Carlson),
+// so curves are smooth (C1) yet never overshoot between keys: any overshoot is authored on purpose.
+// Animation principles used in the clips below:
+//  * anticipation: the blade first travels further back than the start pose (wind-up), the wrist cocks
+//  * sequencing: hips (spY) lead, chest (chY) follows, arm (RaY/RaX) arrives last, wrist snaps through contact
+//  * weight transfer: the front leg bends and the pelvis drops into the strike, then rises on recovery
+//  * follow-through + settle: the blade overshoots past the end pose, then eases back into a ready guard
+//  * the head counter-rotates so the eyes stay on the target while the torso twists
+function mkClip(keys){const ch={};for(const[u,k]of keys)for(const n in k)(ch[n]=ch[n]||[]).push([u,k[n]]);
+ for(const n in ch){const K=ch[n],m=K.length,d=[],t=new Float64Array(m);
+  for(let i=0;i<m-1;i++)d.push((K[i+1][1]-K[i][1])/Math.max(1e-6,K[i+1][0]-K[i][0]));
+  for(let i=0;i<m;i++){if(i===0)t[i]=m>1?d[0]:0;else if(i===m-1)t[i]=d[m-2];else t[i]=d[i-1]*d[i]<=0?0:(d[i-1]+d[i])/2}
+  for(let i=0;i<m-1;i++){if(d[i]===0){t[i]=t[i+1]=0;continue}const a=t[i]/d[i],b=t[i+1]/d[i],s=a*a+b*b;if(s>9){const k=3/Math.sqrt(s);t[i]=k*a*d[i];t[i+1]=k*b*d[i]}}
+  ch[n]={K,t}}
+ return ch}
+function sampleChan(c,u){const K=c.K,m=K.length;if(u<=K[0][0])return K[0][1];if(u>=K[m-1][0])return K[m-1][1];
+ let i=0;while(i<m-2&&u>K[i+1][0])i++;const h=K[i+1][0]-K[i][0],s=(u-K[i][0])/h,s2=s*s,s3=s2*s;
+ return(2*s3-3*s2+1)*K[i][1]+(s3-2*s2+s)*h*c.t[i]+(-2*s3+3*s2)*K[i+1][1]+(s3-s2)*h*c.t[i+1]}
+function sampleClip(clip,u,q){for(const n in clip)q[n]=sampleChan(clip[n],u);return q}
+// common lower body for a right-handed strike: left foot forward, pelvis drops into the blow
+const LEGS_IN={LthX:-.3,Lkn:.4,RthX:.22,Rkn:.22,pel:.04,hipY:0},LEGS_HIT={LthX:-.6,Lkn:.68,RthX:.42,Rkn:.24,pel:.15,hipY:-.055};
+const CLIPS={
+ // light 0: forehand cut, right to left
+ slashF:mkClip([
+  [0,  {RaY:-.55,RaZ:.22,RaX:-.12,Rel:.5, RwZ:.05,chY:-.4, spY:-.15,hdY:.25,spX:.1, LaX:.4,LaZ:1.0,Lel:.85,...LEGS_IN}],
+  [.24,{RaY:-1.0,RaZ:.3, RaX:-.18,Rel:.66,RwZ:.28,chY:-.72,spY:-.32,hdY:.45,spX:.08,pel:.08,hipY:-.02}],
+  [.31,{RaY:-.82,           Rel:.6,       chY:-.5, spY:-.02,hdY:.3}],
+  [.42,{RaY:1.05,RaZ:.2, RaX:-.08,Rel:.12,RwZ:-.12,chY:.38,spY:.26,hdY:-.2,spX:.16,LaX:.55,...LEGS_HIT}],
+  [.58,{RaY:2.38,RaZ:.16,RaX:-.02,Rel:.06,RwZ:-.22,chY:.78,spY:.33,hdY:-.42,spX:.18}],
+  [.8, {RaY:2.12,RaZ:.2,          Rel:.2, RwZ:-.08,chY:.62,spY:.26,hdY:-.3, LthX:-.5,Lkn:.56,pel:.11,hipY:-.03}],
+  [1,  {RaY:2.0, RaZ:.25,RaX:-.06,Rel:.28,RwZ:0,   chY:.55,spY:.22,hdY:-.25,spX:.12,LaX:.45,LthX:-.42,Lkn:.5,RthX:.3,Rkn:.24,pel:.08,hipY:-.015}]]),
+ // light 1: backhand cut, left to right (starts where the forehand ended, so the combo flows)
+ slashB:mkClip([
+  [0,  {RaY:2.05,RaZ:.4, RaX:-.02,Rel:.3, RwZ:-.1,chY:.58,spY:.22,hdY:-.25,spX:.12,LaX:.45,LaZ:1.0,Lel:.85,LthX:.3,Lkn:.24,RthX:-.3,Rkn:.42,pel:.05,hipY:0}],
+  [.24,{RaY:2.4, RaZ:.48,         Rel:.42,RwZ:-.3,chY:.82,spY:.34,hdY:-.45,pel:.08,hipY:-.02}],
+  [.31,{RaY:2.2,                  Rel:.36,         chY:.6, spY:.05,hdY:-.3}],
+  [.42,{RaY:.35, RaZ:.45,RaX:0,   Rel:.1, RwZ:.12,chY:-.3,spY:-.24,hdY:.2, spX:.16,LthX:.42,Lkn:.24,RthX:-.6,Rkn:.68,pel:.15,hipY:-.055}],
+  [.58,{RaY:-.72,RaZ:.42,         Rel:.08,RwZ:.24,chY:-.66,spY:-.3,hdY:.42,spX:.18}],
+  [.8, {RaY:-.55,                 Rel:.22,RwZ:.1, chY:-.5, spY:-.22,hdY:.32,RthX:-.48,Rkn:.55,pel:.1,hipY:-.03}],
+  [1,  {RaY:-.5, RaZ:.35,RaX:-.06,Rel:.36,RwZ:.04,chY:-.42,spY:-.17,hdY:.26,spX:.11,RthX:-.4,Rkn:.48,LthX:.3,Lkn:.24,pel:.07,hipY:-.015}]]),
+ // light 2 (finisher): blade rises from the backhand side to overhead (wind-up), vertical chop with a deep lunge, slow heavy recovery
+ chop:mkClip([
+  [0,  {RaZ:.15,RaY:-.3,RaX:-.25,Rel:.45,RwX:0,  chX:0,  spX:.08, hdX:0,  LaX:.45,LaZ:1.0,Lel:.85,two:0,chY:-.3,spY:-.12,...LEGS_IN}],
+  [.15,{RaZ:-.62,RaY:.05,RaX:-.5,Rel:.6, RwX:-.25,chX:-.12,                                       chY:-.1,spY:-.04}],
+  [.26,{RaZ:-1.36,RaY:.28,RaX:-.82,Rel:.68,RwX:-.45,chX:-.26,spX:-.1,hdX:-.18,pel:.06,hipY:-.01,LthX:-.42,Lkn:.5,chY:0,spY:0}],
+  [.33,{          RaX:-.6,         RwX:-.4, chX:-.12,spX:.04}],
+  [.44,{RaZ:-1.25,RaY:.24,RaX:.95,Rel:.12,RwX:.15, chX:.36, spX:.24,hdX:.12,LthX:-.72,Lkn:.85,RthX:.4,Rkn:.3,pel:.22,hipY:-.085}],
+  [.6, {RaZ:-1.22,       RaX:1.9, Rel:.04,RwX:.38, chX:.55, spX:.33,hdX:.2, LthX:-.78,Lkn:.92,pel:.26,hipY:-.1}],
+  [.82,{          RaX:1.65,Rel:.14,RwX:.25, chX:.42, spX:.27,hdX:.12,pel:.2,hipY:-.07}],
+  [1,  {RaZ:-1.1, RaY:.22,RaX:1.3, Rel:.3, RwX:.1,  chX:.28, spX:.2, hdX:.05,LthX:-.6,Lkn:.72,RthX:.32,Rkn:.28,pel:.15,hipY:-.045}]]),
+ // charged heavy: lift from the charge pose, big two-handed chop that drags the whole body down, then rises
+ heavy:mkClip([
+  [0,  {two:1,RaZ:-1.55,RaY:.25,RaX:-1.08,Rel:.75,RwX:-.6,chX:-.28,spX:-.13,pel:.1, hipY:-.04,LthX:-.55,Lkn:.7,RthX:.35,Rkn:.35,hdX:-.1}],
+  [.28,{RaZ:-1.7,RaX:-1.3,Rel:.82,RwX:-.78,chX:-.38,spX:-.2,pel:.08,hipY:-.02,hdX:-.2}],
+  [.36,{RaX:-.9,RwX:-.55,chX:-.15,spX:-.05}],
+  [.5, {RaZ:-1.0,RaX:1.1,Rel:.15,RwX:.15,chX:.45,spX:.3,pel:.24,hipY:-.1,LthX:-.88,Lkn:1.0,RthX:.42,Rkn:.42,hdX:.15}],
+  [.64,{RaZ:-.72,RaX:1.85,Rel:.04,RwX:.45,chX:.62,spX:.38,pel:.3,hipY:-.13,LthX:-.95,Lkn:1.1,hdX:.25}],
+  [.85,{RaX:1.6,Rel:.12,RwX:.3,chX:.48,spX:.3,pel:.24,hipY:-.09,hdX:.12}],
+  [1,  {RaZ:-.8,RaX:1.35,Rel:.25,RwX:.15,chX:.3,spX:.2,pel:.16,hipY:-.05,LthX:-.7,Lkn:.8,RthX:.35,Rkn:.35,hdX:.05}]]),
+ // running slash: blade trails low behind, whips across at full speed, body leans and decelerates
+ runatk:mkClip([
+  [0,  {RaZ:.3,RaX:-.9,RaY:-1.15,Rel:.72,RwZ:.25,chY:-.72,spY:-.25,spX:.38,pel:.22,LthX:-.95,Lkn:.95,RthX:.6,Rkn:.35,LaX:.75,Lel:1.15,LaZ:1.0,hdY:.4}],
+  [.2, {RaY:-1.3,RaX:-.95,chY:-.85,spY:-.35,RwZ:.35,hdY:.5}],
+  [.27,{RaY:-1.1,chY:-.55,spY:-.05}],
+  [.4, {RaY:.9,RaX:-.2,Rel:.12,RwZ:-.1,chY:.4,spY:.28,spX:.4,pel:.25,hipY:-.06,hdY:-.2,LthX:-1.0,Lkn:1.05}],
+  [.55,{RaY:2.05,RaX:.22,Rel:.05,RwZ:-.25,chY:.78,spY:.34,hdY:-.4}],
+  [.8, {RaY:1.85,RaX:.15,Rel:.2,chY:.62,spY:.25,spX:.28,pel:.16,hipY:-.04}],
+  [1,  {RaY:1.75,RaX:.1,Rel:.3,RwZ:-.05,chY:.52,spY:.2,spX:.2,pel:.1,hipY:-.02,LthX:-.6,Lkn:.6,RthX:.4,Rkn:.3,hdY:-.25}]])};
+const LIGHT_CLIPS=[CLIPS.slashF,CLIPS.slashB,CLIPS.chop];
+// ---------- locomotion: continuous walk→run blend, breathing idle, lean into turns and acceleration
+const LOCO={yaw:0,turn:0,acc:0,spd:0,sprint:0};
+function locoUpdate(dt){if(dt<=0)return;const dy=angd(P.yaw,LOCO.yaw)/dt;LOCO.yaw=P.yaw;LOCO.turn+=(cl(dy,-6,6)-LOCO.turn)*Math.min(1,dt*6);
+ const a=(P.spd-LOCO.spd)/dt;LOCO.spd=P.spd;LOCO.acc+=(cl(a,-25,25)-LOCO.acc)*Math.min(1,dt*5);
+ LOCO.sprint+=((P.sprinting&&P.spd>4.6?1:0)-LOCO.sprint)*Math.min(1,dt*5)}
+function locoPose(q,mv,t){const s=Math.sin(P.ph),c=Math.cos(P.ph),f=LOCO.sprint,A=lp(.5,.9,f)*mv,B=lp(.95,1.55,f)*mv;
+ q.LthX=-s*A;q.RthX=s*A;q.Lkn=.12+Math.max(0,c)*B+.06*mv;q.Rkn=.12+Math.max(0,-c)*B+.06*mv;
+ // arms counter-swing the legs; the sword arm swings less (it carries the weight)
+ q.LaX=s*A*.75;q.RaX=-.3-s*A*.45;q.Lel=lp(.4,1.15,f);q.Rel=lp(.55,.9,f);
+ // forward lean grows with speed and with acceleration, eases back when braking
+ const lean=lp(.05,.2,f)*mv+cl(LOCO.acc*.012,-.12,.15);q.spX=lean;q.pel=lp(.02,.1,f)*mv+lean*.25;
+ // pelvis twists with the stride, shoulders counter-twist; head stays steady
+ q.chY=s*.14*mv;q.spY=-s*.07*mv;q.hdY=-(q.chY+q.spY)*.6;
+ // two bobs per stride cycle (each footfall), deeper when sprinting
+ q.hipY=-Math.abs(s)*lp(.012,.035,f)*mv;
+ // banking into turns (centripetal lean) + a small side-to-side weight shift over the planted foot
+ q.spZ=cl(-LOCO.turn*.035*(.4+mv),-.2,.2)+c*.025*mv}
+function idlePose(q,t){const br=Math.sin(t*1.7),sw=Math.sin(t*.42);
+ q.chX=br*.022-.02;q.spX=.03;q.hdX=-br*.012;q.hdY=Math.sin(t*.5)*.12+Math.sin(t*.23)*.05;
+ // breathing lifts the shoulders a touch; the free hand hangs and sways
+ q.LaZ=1.22-br*.02;q.RaZ=1.12-br*.015;q.LaX=.05+br*.02+sw*.02;q.Lel=.25+br*.03;
+ // slow weight shift between the feet
+ q.spZ=sw*.03;q.LthX=-.02+sw*.03;q.RthX=-.02-sw*.03;q.Lkn=.06+Math.max(0,-sw)*.06;q.Rkn=.06+Math.max(0,sw)*.06;q.hipY=-.004-Math.abs(sw)*.006}
 // ---- 40-wolves.js
 // ===================== wolves: model, perception, behaviour =====================
 const WG={},wolves=[],wslots=[],WSLOTS=9,W_UP=.32,W_LO=.3;
@@ -1892,23 +1988,18 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-
  if(P.sprinting)P.noise=Math.max(P.noise,9);
  if(!SYS.gate&&Math.hypot(P.x,P.z)<46){SYS.gate=1;P.cp=[0,60]}if(!SYS.knight&&Math.hypot(P.x-10,P.z-50)<5.5)SYS.knight=1}
 // --------------------------------------------------------------- pose targets per state
-function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
- const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;q.LthX=-s*A;q.RthX=s*A;q.Lkn=.12+Math.max(0,c)*B;q.Rkn=.12+Math.max(0,-c)*B;q.LaX=s*A*.75;q.RaX=-.3-s*A*.45;q.Lel=sprint?1.15:.4;q.Rel=sprint?.9:.55;
-  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
+function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;locoUpdate(GT.dt);
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
   if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
-  else if(mv>.08)run(mv,P.sprinting&&P.spd>4.6);
-  else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
+  else if(mv>.08)locoPose(q,mv,t);
+  else idlePose(q,t);
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}break}
- case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
-  if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}
-  else if(pc===1){q.RaZ=.45;q.RaX=0;q.RaY=lp(2.15,-.55,sl);q.Rel=lp(.3,.08,sl);q.chY=lp(.6,-.55,sl);q.spY=lp(.25,-.2,sl);q.RthX=-.5;q.Rkn=.55;q.LthX=.35;q.Lkn=.25}
-  else{q.RaZ=-1.3;q.RaY=.25;q.RaX=lp(-.65,1.8,sl);q.Rel=lp(.6,.05,sl);q.chX=lp(-.2,.5,sl);q.spX=lp(-.05,.3,sl);q.LthX=-.6;q.Lkn=.7;q.RthX=.3;q.Rkn=.3;q.RwX=lp(-.3,.3,sl);q.two=.0}break}
+ case'attack':{const u=P.t/(P.atkT||.46),pc=curStance().pose[P.combo]||0;rate=lp(12,45,sst(0,.22,u));// soft blend-in from whatever pose came before
+ sampleClip(LIGHT_CLIPS[pc]||LIGHT_CLIPS[0],u,q);break}
  case'charge':{rate=12;const k=P.charge;q.two=1;q.RaZ=-1.25-k*.35;q.RaY=.2;q.RaX=-.85-k*.25;q.Rel=.75;q.chX=-.25*k;q.spX=-.12*k;q.LthX=-.55;q.Lkn=.7;q.RthX=.35;q.Rkn=.35;q.pel=.1;q.hipY=-.04*k;q.RwX=-.3-k*.3;break}
- case'heavy':{rate=30;const u=P.t/(P.hvT||.7),sl=sst(.32,.55,u);q.two=1;q.RaZ=lp(-1.6,-.7,sl);q.RaY=.25;q.RaX=lp(-1.1,1.7,sl);q.Rel=lp(.75,.05,sl);q.chX=lp(-.3,.55,sl);q.spX=lp(-.15,.35,sl);q.pel=lp(.1,.25,sl);
-  q.LthX=lp(-.55,-.9,sl);q.Lkn=lp(.7,1.0,sl);q.RthX=.4;q.Rkn=.4;q.hipY=-.08*sl;q.RwX=lp(-.6,.4,sl);break}
- case'runatk':{rate=30;const u=P.t/.6,sl=sst(.25,.5,u);q.RaZ=.3;q.RaX=lp(-.9,.2,sl);q.RaY=lp(-1.1,1.9,sl);q.Rel=lp(.7,.05,sl);q.chY=lp(-.7,.7,sl);q.spX=.35;q.pel=.2;q.LthX=-.9;q.Lkn=.9;q.RthX=.55;q.Rkn=.3;q.LaX=.7;q.Lel=1.1;break}
+ case'heavy':{const u=P.t/(P.hvT||.7);rate=lp(14,45,sst(0,.2,u));sampleClip(CLIPS.heavy,u,q);break}
+ case'runatk':{const u=P.t/.6;rate=lp(14,45,sst(0,.2,u));sampleClip(CLIPS.runatk,u,q);break}
  case'jump':{rate=16;const up=P.vy>0;q.pel=.15;q.LthX=up?-.9:-.5;q.Lkn=up?1.4:.9;q.RthX=up?-.2:-.35;q.Rkn=up?.9:.6;q.LaZ=.7;q.LaX=-.5;q.RaZ=.8;q.RaX=-.5;q.Rel=.8;q.spX=.1;break}
  case'jumpatk':{rate=26;q.two=1;q.RaZ=-1.4;q.RaX=lp(-1.1,1.5,sst(0,.25,P.t));q.Rel=.2;q.RaY=.2;q.chX=.45;q.spX=.35;q.pel=.3;q.LthX=-1.2;q.Lkn=1.6;q.RthX=-.6;q.Rkn=1.4;break}
  case'dodge':{rate=30;if(P.dodgeKind==='back'){q.pel=-.15;q.spX=-.25;q.LthX=.3;q.Lkn=.6;q.RthX=-.4;q.Rkn=.9;q.LaZ=.8;q.LaX=-.3;q.RaX=-.6;q.Rel=.9}
@@ -2440,7 +2531,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={P,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,CROCS,get DRAGON(){return DRAGON},BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,get PM(){return PM},mpt,r3v,press,
+ window.__G={P,IN,CAM,GT,SYS,BUF,ANIM:{mkClip,sampleChan,CLIPS},wolves,GOBS,NPCS,CROCS,get DRAGON(){return DRAGON},BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,
