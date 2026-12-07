@@ -4,7 +4,7 @@
 //     the body moved on and the pin's drift grew (WNORM normalises it by the moving share);
 //  2. a start-ramp swing foot was released on the ground and its clearance came one frame later: the first 23 % of its
 //     pin offset unwound with the sole on the ground (FLOCK.rclr decides the clearance after the release).
-// Old = WNORM.on=0 + FLOCK.rclr=0. Contact slide = travel of the lower of heel/toe while it is within 3 cm of the ground.
+// Old = WNORM.on=0 + FLOCK.rclr=0 (+ WSTR.on=0, run 56: the slow-walk stride share). Contact slide = travel of the lower of heel/toe while it is within 3 cm of the ground.
 module.exports = async ({ page, G, log }) => {
   await page.waitForTimeout(800);
   const flat = await G(() => { const g = __G; let best = null;
@@ -16,7 +16,7 @@ module.exports = async ({ page, G, log }) => {
   if (!flat) return;
   const run = (o) => G(([p, o]) => {
     const g = __G, P = g.P, IN = g.IN, SK = g.SK, HB = g.HB, GT = g.GT, B = g.PLD().bones; GT.paused = true; window.__noAutoQ = 1;
-    g.WNORM.on = o.old ? 0 : 1; g.FIK && (g.FIK.lock = 1); const FL = o.old ? 0 : 1;
+    g.WNORM.on = o.old ? 0 : 1; g.WSTR.on = o.old ? 0 : 1; g.FIK && (g.FIK.lock = 1); const FL = o.old ? 0 : 1;
     for (const f of g.GOBS) if (!f.dead && Math.hypot(f.x - p[0], f.z - p[1]) < 60) f.x += 200;
     for (const w of g.wolves) if (!w.dead && Math.hypot(w.x - p[0], w.z - p[1]) < 60) w.x += 200;
     g.tp(p[0], p[1]); P.yaw = 0; P.st = 'move'; P.t = 0; P.lock = null; P.crouch = false; IN.mx = 0; IN.mz = 0; P.vx = P.vz = 0;
@@ -35,7 +35,7 @@ module.exports = async ({ page, G, log }) => {
         const ga = w[1] - B[f].r[1] - g.hAt(w[0], w[2]), gt = wt[1] - B[tt].r[1] - g.hAt(wt[0], wt[2]), ti = gt < ga, gp = Math.min(ga, gt), cp = ti ? wt : w, c = gp < .03; minC = Math.min(minC, gp);
         if (c && prev[S] && prev[S].ti === ti) { const m = Math.hypot(cp[0] - prev[S].p[0], cp[2] - prev[S].p[2]); slide += m; worst = Math.max(worst, m); } prev[S] = c ? { p: cp, ti } : null; } }
     dist = Math.hypot(P.x - ox, P.z - oz);
-    IN.mz = 0; g.WNORM.on = 1; g.FLOCK.rclr = 1;
+    IN.mz = 0; g.WNORM.on = 1; g.WSTR.on = 1; g.FLOCK.rclr = 1;
     return { nan, slidePerM: slide / Math.max(dist, .01), slide, worst, minC, jump, spd: dist / (N / 60), cyc: cyc / ((N - 60) / 60) };
   }, [flat, o]);
   const R = {}, S = [['v35', .1], ['v55', .15], ['v75', .2], ['v110', .3], ['v165', .45]];

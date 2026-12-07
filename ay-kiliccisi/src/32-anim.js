@@ -31,6 +31,25 @@ const clipHas=k=>{if(!CLIP.init)animInit();return!!(CLIP.ready&&CLIP.clips[k])};
 // The phase rate still uses the true speed, so planted feet keep matching the ground. SSTART.on=0 = the old instant blend.
 // WNORM (run 55): cadence of the unplanted gait phases normalised by the moving clip share (see gaitUpdate). on=0 = old.
 const WNORM={on:1,d0:.04,d1:.15};
+// WSTR (run 56): walk share of the idle/walk blend. The stride a blended walk takes is about the walk share x the walk
+// clip's stride, and the planted-phase cadence is speed / stride. With the old smoothstep share (0.36 m/s: 9 % walk) a slow
+// walk took 0.28 m cycles at 1.3 cycles/s: a quick shuffle. People walking slowly take fewer, still fairly long steps
+// (cycle length ~ speed^0.6: 0.5 m/s ~0.6 cycles/s, 1.1 m/s ~0.9). The share now rises as t^WSTR.e (t = position between
+// idle speed and GAIT_REF.walk), faded in from the old curve over the first WSTR.t0 of t so the blend just above idle speed
+// stays gentle. Above ~1 m/s both curves meet. on=0 = the old smoothstep.
+const WSTR={on:1,e:.5,t0:.06,tau:.4,ww:1};
+// Only in a settled walk: while the smoothed blend speed is still catching up with the real speed (a start or a stop
+// ramp) or the real speed is at idle (the tail of a stop), the old curve is kept, so the step out of a standstill and
+// the stop are unchanged (same gate as WNORM).
+// The gate opens smoothly (CGAIT.wg, time constant WSTR.tau): switched on in one frame it moved up to a third of the
+// pose between the two curves at once (a 27 cm joint jump at the end of a side dodge). It closes at once: it closes when
+// the real speed leaves the blend speed (a stop or a start), and a lingering gate changed the stop ramp.
+function wstrGate(dt,s0,s){CGAIT.wsd=0;const g=WSTR.on?sst(WNORM.d1,WNORM.d0,Math.abs(s0-s))*sst(.12,.2,s0):0;
+ CGAIT.wg=CGAIT.wg===undefined||dt<=0||g<CGAIT.wg?g:CGAIT.wg+(g-CGAIT.wg)*Math.min(1,dt/WSTR.tau)}
+// CGAIT.wsd = the walk share WSTR added this frame: the walk clip's own pelvis sway now does that part of the weight
+// transfer, so walkWeight's added shift is scaled down by it (else the slow walk's pelvis peaked 4.8 cm over the foot).
+const idleWalkW=t=>{const o=sst(0,1,t),g=WSTR.on?CGAIT.wg||0:0;CGAIT.wsd=0;if(g<1e-4)return o;const n=Math.pow(cl(t,0,1),WSTR.e),
+ u=Math.max(o,o+(n-o)*sst(0,WSTR.t0,t)*g);CGAIT.wsd=u-o;return u};
 const SSTART={on:1,tau:.13,rest:.03,drift:1.8,vStop:.5,unwind:.08};
 // during the start / stop ramp (walk share between 2 and 98 %) foot i is a swing foot if the walk loop has it off the
 // ground at the current phase; the stride lock (32-footik.js) then lets it go instead of pinning it while the body moves
@@ -40,13 +59,13 @@ function startSwing(i){if(!startRamp())return false;
  const f=CLIP.wsw[Math.floor(CGAIT.ph*CLIP.wsw.length)%CLIP.wsw.length];return!!f[i]}
 function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;const s0=moving?P.spd:0,W={};
  if(CGAIT.vs===undefined)CGAIT.vs=s0;CGAIT.vs=SSTART.on&&dt>0?CGAIT.vs+(s0-CGAIT.vs)*Math.min(1,dt/SSTART.tau):s0;
- const s=CGAIT.vs;
+ const s=CGAIT.vs;wstrGate(dt,s0,s);
  // one-shot action clips, played by normalised time (u 0..1) so they always fit the game state's own duration
  if(ACTION_CLIP(W)){CGAIT.it+=dt;gaitBlend(W,dt);return}
  if(P.crouch){const k=sst(.08,.7,s);W.cidle=1-k;W.cwalk=k}
  else{const K=[['idle',0],['walk',GAIT_REF.walk],['jog',GAIT_REF.jog],['sprint',GAIT_REF.sprint]];
   if(s<=.12)W.idle=1;else if(s>=K[3][1])W.sprint=1;
-  else for(let i=0;i<3;i++)if(s<K[i+1][1]){const t=(s-K[i][1])/(K[i+1][1]-K[i][1]),u=i===0?sst(0,1,t):t;W[K[i][0]]=1-u;W[K[i+1][0]]=u;break}}
+  else for(let i=0;i<3;i++)if(s<K[i+1][1]){const t=(s-K[i][1])/(K[i+1][1]-K[i][1]),u=i===0?idleWalkW(t):t;W[K[i][0]]=1-u;W[K[i+1][0]]=u;break}}
  // combat-ready: the idle share of the blend becomes Sword_Idle (guard stance) by P.cbt (cbtUpdate, below)
  if(W.idle&&P.cbt>.005&&CLIP.clips.sidle){W.sidle=W.idle*P.cbt;W.idle*=1-P.cbt}
  // slow lock-on side-step (32g-sidestep.js): its share of the blend plays the guard stance's legs instead of the walk
@@ -285,7 +304,7 @@ function strafeWeight(k){if(STRAFE.ws)weightShift(k,P.sf?P.sf.a||0:0,STRAFE.wsK,
 // Support for the free walk: the stride lock's own hold weights (FIK.lockW, last frame) where the lock runs. Below ~1 m/s
 // the walk clip is blended with the idle pose and the FK foot heights lag the drawn feet (the lock lifts the swing foot
 // with its own clearance), so a height test shifted the pelvis towards a foot that was already in the air.
-function walkWeight(k){if(!STRAFE.ww)return;const L=FIK.lockW;
+function walkWeight(k){if(!STRAFE.ww)return;const L=FIK.lockW;k*=1-(CGAIT.wsd||0)*WSTR.ww;
  weightShift(k,0,STRAFE.wwK,STRAFE.wwRoll,STRAFE.wsH,FIK.w>.5&&fikLockable()&&(L[0]>.01||L[1]>.01)?S=>L[S==='left'?0:1]:null)}
 function weightShift(k,a,K,ROLL,HT,SUP){const H=HB,GP=SK.GP,rest=SK.rest;if(k<.01)return;
  const sup=SUP||(S=>{const f=H[S+'Foot'],t=H[S+'Toes'];return 1-sst(.008,HT,Math.min(GP[f][1]-rest[f][1],GP[t][1]-rest[t][1]))});

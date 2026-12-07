@@ -46,6 +46,9 @@ module.exports = async ({ page, shot, G, log }) => {
   }, [flat, o]);
   const cfg = { walk: { mz: .45 }, jog: { mz: 1 }, gwalk: { guard: 1, mz: .45 }, gjog: { guard: 1, mz: 1 } }, PH = [0, .25, .5, .75];
   const R = {}, O = {};
+  // run 56: one discarded run first. The first run inherited real-time state from before the clock was paused (the page
+  // runs unpaused while it loads), so its start slide flipped between 0.018 and 0.093 m/m from one launch to the next.
+  await run({ ...cfg.walk, ph0: 0, stop: 1 });
   for (const k in cfg) { R[k] = []; O[k] = []; for (const ph0 of PH) { R[k].push(await run({ ...cfg[k], ph0, stop: 1 })); O[k].push(await run({ ...cfg[k], ph0, ss: 0, stop: 1 })); } }
   const mx = (a, f) => Math.max(...a.map(f)), cm = (v) => (v * 100).toFixed(1);
   for (const k in R) console.log(k, 'yeni', JSON.stringify(R[k].map((r) => [r.jStart, r.jAt, r.jSteady, r.slideStartPerM, r.jStop, r.slStop])), '\n   eski', JSON.stringify(O[k].map((r) => [r.jStart, r.jAt, r.jSteady, r.slideStartPerM, r.jStop, r.slStop])));
