@@ -160,6 +160,32 @@ function humanPose(q){const r=[];r[0]=eul(q.hipP||0,q.hipY||0,q.roll||0);r[1]=eu
 function gaitPose(q,ph,a,run){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.35),B=a*(.9+run*.6);q.LhX=(q.LhX||0)-s*A;q.RhX=(q.RhX||0)+s*A;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
  q.LfX=(q.LfX||0)-Math.max(0,-c)*.25*a;q.RfX=(q.RfX||0)-Math.max(0,c)*.25*a;q.LsX=(q.LsX||0)+s*A*.8;q.RsX=(q.RsX||0)-s*A*.8;q.LeX=(q.LeX||0)-.25-run*.9*a;q.ReX=(q.ReX||0)-.25-run*.9*a;
  q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-Math.abs(s)*(.02+run*.04)*a;return q}
+// ---------- speed-matched gait for humanoid rigs (villagers, guards, goblins, skeletons, Veyra)
+// The old sine gait swung the thigh at a rate unrelated to the stride, so a planted foot slid over the ground.
+// Here the phase advances with the distance the agent actually moved; each foot is on the ground for a duty
+// fraction of the cycle and moves back, relative to the hip, by exactly the distance the body covers (so it stays
+// put in the world); in swing it returns on a Hermite curve that leaves and lands at ground speed, with a sine lift. Thigh + knee come from an analytic
+// two-bone solve towards that ankle target; the pelvis rides at the height the stance legs can reach (natural bob,
+// lowest at double support) and the sole stays level while planted. Lengths are in the rig's unscaled units.
+const RGAIT={on:1,walk:1.3,run:2.6,dW:.62,dR:.36,reach:.985,lift:.09,minLift:.07};
+function rigGait(o,q,def,sc,run,spd){const a=Math.hypot(...def[10].o),b=Math.hypot(...def[11].o),L=a+b,stride=lp(RGAIT.walk,RGAIT.run,run)*L,D=lp(RGAIT.dW,RGAIT.dR,run);
+ if(o.gx!==undefined){const m=Math.hypot(o.x-o.gx,o.z-o.gz);if(m<2)o.gph=((o.gph||0)+m/(stride*sc)*2*PI)%(2*PI*64)}o.gx=o.x;o.gz=o.z;
+ const amp=sst(.12,.6,spd||0);if(amp<=0)return q;
+ const h=D*stride/2,R=RGAIT.reach*L,legs=[];
+ for(const off of[0,PI]){const u=(((o.gph||0)+off)/(2*PI)%1+1)%1;let x,lift=0,w=1,v=-1;
+  if(u<D)x=h*(1-2*u/D);else{v=(u-D)/(1-D);const m=-2*h/D*(1-D),v2=v*v,v3=v2*v;x=-h*(2*v3-3*v2+1)+m*(v3-2*v2+v)+h*(-2*v3+3*v2)+m*(v3-v2);lift=Math.pow(Math.sin(PI*v),.6)*Math.max(RGAIT.lift*L*(1+.6*run),RGAIT.minLift/sc);w=1-sst(0,.3,v)+sst(.7,1,v)}
+  legs.push({x,lift,w,v})}
+ // pelvis height: as high as the legs that are (or are about to be) on the ground can reach
+ let H=R;for(const l of legs)H=Math.min(H,lp(R,Math.sqrt(Math.max(R*R-l.x*l.x,.01)),l.w));
+ const ang=[];for(const l of legs){const ty=-H+l.lift,tz=l.x,r=cl(Math.hypot(ty,tz),Math.abs(a-b)+.01,(a+b)*.999),kx=Math.max(0,PI-Math.acos(cl((a*a+b*b-r*r)/(2*a*b),-1,1)));
+  const hx=Math.atan2(tz,ty)-Math.atan2(-b*Math.sin(kx),-a-b*Math.cos(kx)),hxN=((hx+PI)%(2*PI)+2*PI)%(2*PI)-PI;
+  ang.push({hx:hxN,kx,fx:-(hxN+kx)+(l.v>=0?.35*Math.sin(PI*l.v):0)})}
+ const[Lg,Rg]=ang,sw=(legs[0].x-legs[1].x)/(2*h||1);
+ q.LhX=(q.LhX||0)+Lg.hx*amp;q.LkX=(q.LkX||0)+Lg.kx*amp;q.LfX=(q.LfX||0)+Lg.fx*amp;q.RhX=(q.RhX||0)+Rg.hx*amp;q.RkX=(q.RkX||0)+Rg.kx*amp;q.RfX=(q.RfX||0)+Rg.fx*amp;
+ const A=amp*(.45+run*.4);q.LsX=(q.LsX||0)-sw*A;q.RsX=(q.RsX||0)+sw*A;q.LeX=(q.LeX||0)-.25-run*.9*amp;q.ReX=(q.ReX||0)-.25-run*.9*amp;
+ q.spY=(q.spY||0)-sw*.12*amp;q.spP=(q.spP||0)+run*.18*amp;q.bob=(q.bob||0)-(L-H)*sc*amp;o.gdbg={H,legs,ang,amp};return q}
+// pick the gait: speed-matched rigGait, or the old sine gaitPose for comparison (RGAIT.on=0)
+function rigWalk(o,q,def,sc,ph,A,run,spd){return RGAIT.on?rigGait(o,q,def,sc,run,spd):gaitPose(q,ph,A,run)}
 function lerpPose(p,q,k){for(const n in q){if(n in p)p[n]+=(q[n]-p[n])*k;else p[n]=q[n]}for(const n in p)if(!(n in q))p[n]+=(0-p[n])*k;return p}
 // ---------- terrain foot IK for humanoid rigs (goblins, skeletons, villagers, guards, Veyra)
 // rot = humanPose() output (edited in place). One FK pass finds where the ankles land; each ankle is moved by the

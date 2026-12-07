@@ -96,7 +96,7 @@ function updateVeyra(dt){const V=VEYRA;if(!V||!V.on||V.hidden)return;V.t+=dt;V.t
   if(Math.random()<dt*.01)vSay('idle')}
  V.y=hAt(V.x,V.z);if(V.spd>.2)V.ph+=V.spd*dt*4.6;if((SYS.trust||0)>=40)unlockSkill('slam')}
 function drawVeyra(time){const V=VEYRA;if(!V||!V.R)return;if(!V.on&&!V.forceShow)V.y=hAt(V.x,V.z);const vis=(V.on||V.st==='chained'&&SYS.main>=7)&&!V.hidden&&Math.hypot(V.x-P.x,V.z-P.z)<150;if(!vis&&!V.forceShow){rigHide(V.R);return}
- const q={};const A=cl(V.spd/4,0,1);gaitPose(q,V.ph,A,cl((V.spd-3)/3,0,1));q.hdY=V.hyaw||0;q.RsX=(q.RsX||0)-.35;q.ReX=(q.ReX||0)-.7;q.RwX=.2;let tilt=0,dy=0;
+ const q={};const A=cl(V.spd/4,0,1);rigWalk(V,q,V.R.def,1,V.ph,A,cl((V.spd-3)/3,0,1),V.spd);q.hdY=V.hyaw||0;q.RsX=(q.RsX||0)-.35;q.ReX=(q.ReX||0)-.7;q.RwX=.2;let tilt=0,dy=0;
  if(V.st==='chained'){q.LsX=-2.6;q.RsX=-2.6;q.LsZ=.45;q.RsZ=.45;q.LeX=-.3;q.ReX=-.3;q.LhX=-1.5;q.LkX=2.3;q.RhX=-.3;q.RkX=2.4;q.hdP=.5;q.spP=.25;dy=-.48}
  else if(V.down){q.LhX=-1.4;q.LkX=2.2;q.RhX=-.2;q.RkX=2.3;q.spP=.5;q.hdP=.6;q.LsX=.5;q.RsX=.3;dy=-.46}
  else if(V.act==='slash'){const k=sst(0,.28,V.actT);q.RsX=lp(-2.5,.6,k);q.RsY=lp(.4,-.6,k);q.ReX=-.2;q.spY=lp(.5,-.5,k);q.LhX=-.5;q.LkX=.6}
