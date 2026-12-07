@@ -200,7 +200,7 @@ function cbtArm(q){const g=cbtArmW();if(g<.005)return;for(const k in CBT_GUARD)q
 // the body, which is a backward step. The stride lock (32-footik.js) still pins planted feet in world space.
 // The lower-body yaw eases towards its target at no more than STRAFE.vmax rad/s, so a side -> back switch has no pop.
 // P.sf = {w: strafe weight, a: local travel angle, back: 0/1, ly: lower-body yaw (rad)}. STRAFE.on=0 = old free running.
-const STRAFE={on:1,r:22,sp:2.2,back:1.5,turn:10,hip:.4,lim:1.65,flip:.22,rate:7,vmax:4.5};
+const STRAFE={on:1,r:22,sp:2.2,back:1.5,turn:10,hip:.4,lim:1.65,flip:.22,rate:7,vmax:4.5,thMax:.7,spr:[.38,.4,.22]};
 function strafing(){const f=P.lock;return!!(STRAFE.on&&P.st==='move'&&f&&!f.dead&&!P.crouch&&!P.sprinting&&!P.air&&foeDist(f)<STRAFE.r)}
 // strafe ground speed for a stick angle a (rad from the facing): STRAFE.sp to the side/front, STRAFE.back straight back
 const strafeSpd=a=>lp(STRAFE.sp,STRAFE.back,sst(PI/2,PI,Math.abs(a)));
@@ -215,7 +215,16 @@ function strafeGait(dt,s){const S=P.sf||(P.sf={w:0,a:0,back:0,ly:0}),on=strafing
  S.ly+=cl((want*S.w-S.ly)*Math.min(1,dt*STRAFE.rate),-STRAFE.vmax*dt,STRAFE.vmax*dt);// eased, at most vmax rad/s
  if(Math.abs(S.ly)<1e-4&&!want)S.ly=0;
  return S.back&&on?-1:1}
-// applyPose hook (after the clip layer): lower-body yaw h (model space, about +Y) with the torso counter-turned
-function strafeTwist(h){const R=SK.R,H=HB,hp=STRAFE.hip*h,Rh=R[H.hips];R[H.hips]=r3m(rY(hp),Rh);
- R[H.spine]=r3m(r3m(r3t(Rh),r3m(rY(-hp),Rh)),R[H.spine]);
- const G=R[H.hips],C=r3m(r3t(G),r3m(rY(h-hp),G));R[H.leftUpperLeg]=r3m(C,R[H.leftUpperLeg]);R[H.rightUpperLeg]=r3m(C,R[H.rightUpperLeg])}
+// applyPose hook (after the clip layer): lower-body yaw h (model space, about +Y) with the torso counter-turned.
+// Run 48 (anatomical twist split): a hip joint turns the thigh only ~35-45° about its long axis (one leg rotates
+// inwards, the other outwards), so the pelvis takes whatever the thighs can't: its share is STRAFE.hip of h, but at
+// least |h| - STRAFE.thMax. Only the full-stick side-run (|h| > ~67°) is affected: hips 37° -> 53°, thigh twist
+// 56° -> 40°. The counter-turn that keeps the chest square to the target is spread over the three spine joints
+// (STRAFE.spr: lumbar 38 %, chest 40 %, upper chest 22 % -- the upper chest already carries the jog clip's own ±15° shoulder swing) instead of one 37-53° twist at the lumbar joint; the upper
+// chest ends at the same world yaw as before, so arms, sword and head are unchanged.
+// STRAFE.thMax=9 + STRAFE.spr=[1,0,0] restore the run-23 split.
+function strafeHip(h){const a=Math.abs(h);return Math.sign(h)*Math.max(STRAFE.hip*a,a-STRAFE.thMax)}
+function strafeTwist(h){const R=SK.R,H=HB,hp=strafeHip(h),Rh=R[H.hips];let G=R[H.hips]=r3m(rY(hp),Rh);
+ const sp=STRAFE.spr,ch=[H.spine,H.chest,H.upperChest];
+ for(let i=0;i<3;i++){const j=ch[i],a=-hp*sp[i];if(Math.abs(a)>1e-6)R[j]=r3m(r3m(r3t(G),r3m(rY(a),G)),R[j]);G=r3m(G,R[j])}
+ G=R[H.hips];const C=r3m(r3t(G),r3m(rY(h-hp),G));R[H.leftUpperLeg]=r3m(C,R[H.leftUpperLeg]);R[H.rightUpperLeg]=r3m(C,R[H.rightUpperLeg])}
