@@ -670,7 +670,7 @@ function buildPlayer(TX){PLD=heroBuild();skInit();
  SK.R[HB.rightThumbProximal]=r3m(rY(.2),rZ(.45));SK.R[HB.rightThumbIntermediate]=rZ(.6);SK.R[HB.rightThumbDistal]=rZ(.45);
  heroMesh(TX)}
 // ---------- pose application (procedural joint angles) + optional arm IK targets
-const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0};
+const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0,thr:0,thE:0};
 function applyPose(q){const R=SK.R,H=HB;
  R[H.hips]=rX(q.pel);R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
  R[H.leftUpperLeg]=r3m(rX(q.LthX),rZ(q.LthZ));R[H.rightUpperLeg]=r3m(rX(q.RthX),rZ(q.RthZ));R[H.leftLowerLeg]=rX(q.Lkn);R[H.rightLowerLeg]=rX(q.Rkn);
@@ -681,6 +681,8 @@ function applyPose(q){const R=SK.R,H=HB;
  SK.root=[0,-(SK.L1+SK.L2-Math.max(e(q.LthX,q.Lkn),e(q.RthX,q.Rkn)))+q.hipY,0];skUpdate();
  // reverse grip (blade tip down, both hands): right hand to a point in front of the chest, blade axis turned straight down
  if(q.rev>.02){const h=lp(1.02,.82,cl(q.revDn||0,0,1));armIK('right',[-.02,h,.27],[-.6,.2,-.5],[0,-1,0],q.rev)}
+ // thrust: right hand from a chamber beside the hip straight out in front of the shoulder, blade levelled at the target
+ if(q.thr>.02){const S=SK.GP[HB.rightUpperArm],e=cl(q.thE,0,1),off=[lp(-.04,.12,e),lp(-.5,-.1,e),lp(.12,.51,e)];armIK('right',vadd(S,off),[-.6,-.8,-.1],vnorm([lp(-.05,.06,e),lp(.12,0,e),1]),q.thr)}
  // left hand joins the grip (two-handed swings, charged heavy attack, guard, reverse grip)
  if(q.two>.02||q.rev>.02){const rh=HB.rightHand,g=SK.GR[rh],gp=vadd(SK.GP[rh],r3v(g,vsub(SK.gripRest,PLD.bones[rh].r))),ax=r3v(g,SK.gripAx),t=vsub(gp,vmul(ax,.085));armIK('left',t,[.6,.1,-.5],null,Math.max(q.two,q.rev))}
  // choke hold: both forearms around a neck in front of the chest
@@ -1481,9 +1483,9 @@ function toggleWin(P){winOpen=!winOpen;$('win').style.display=winOpen?'flex':'no
 // Using the right stance against an enemy type breaks its balance much faster; the wrong one still works.
 const STANCES={
  stone:{n:'TAŞ',c:'#d8dbe6',d:'Dengeli üçlü kombo. Küçük silahlı düşmanlara (goblinler) karşı güçlü.',T:.46,combo:3,dm:[1,1.05,1.7],pm:[1,1,2.2],pose:[0,1,2],arc:1.2,r:2.75,cost:1,hvT:.7,hvM:2.1,how:'Başlangıç',strong:f=>GOBS.includes(f)&&!f.big},
- wind:{n:'RÜZGÂR',c:'#8fe38f',d:'Uzun menzilli hamle, üçüncü vuruşta ileri atılır. Üstüne atlayan hızlı düşmanlara (kurtlar) karşı güçlü.',T:.42,combo:3,dm:[.95,.95,1.6],pm:[1,1,1.9],pose:[1,0,2],arc:.85,r:3.5,cost:1,lunge:1,hvT:.62,hvM:1.9,how:'5 kurt avla',strong:f=>isWolf(f)},
- moon:{n:'AY',c:'#c9a0ff',d:'Yavaş, geniş ve ağır iki savuruş; ağır saldırı çepeçevre keser. İri düşmanlara (büyük goblin, boss, ejderha) karşı güçlü.',T:.62,combo:2,dm:[1.45,2.1],pm:[1.6,2.6],pose:[1,2],arc:2.2,r:3.1,cost:1.35,hvT:.85,hvM:2.6,hvArc:PI,how:"Kül Yele'yi yen",strong:f=>!isWolf(f)&&(f.big||f.boss||f===DRAGON)},
- water:{n:'SU',c:'#7cc4ff',d:'Çok hızlı dört vuruş, az dayanıklılık harcar. Zırhlı ve kalkanlı düşmanların (timsah) savunmasını kırar.',T:.33,combo:4,dm:[.7,.7,.75,1.3],pm:[1.2,1.2,1.3,2.4],pose:[0,1,0,2],arc:1.1,r:2.6,cost:.72,hvT:.6,hvM:1.7,how:"Kırık Diş'i yen",strong:f=>CROCS.includes(f)||!!f.shield}};
+ wind:{n:'RÜZGÂR',c:'#8fe38f',d:'Uzun menzilli hamle, üçüncü vuruşta ileri atılır. Üstüne atlayan hızlı düşmanlara (kurtlar) karşı güçlü.',T:.42,combo:3,dm:[.95,.95,1.6],pm:[1,1,1.9],pose:[1,0,3],arc:.85,r:3.5,cost:1,lunge:1,hvT:.62,hvM:1.9,how:'5 kurt avla',strong:f=>isWolf(f)},
+ moon:{n:'AY',c:'#c9a0ff',d:'Yavaş, geniş ve ağır iki savuruş; ağır saldırı çepeçevre keser. İri düşmanlara (büyük goblin, boss, ejderha) karşı güçlü.',T:.62,combo:2,dm:[1.45,2.1],pm:[1.6,2.6],pose:[4,2],arc:2.2,r:3.1,cost:1.35,hvT:.85,hvM:2.6,hvArc:PI,how:"Kül Yele'yi yen",strong:f=>!isWolf(f)&&(f.big||f.boss||f===DRAGON)},
+ water:{n:'SU',c:'#7cc4ff',d:'Çok hızlı dört vuruş, az dayanıklılık harcar. Zırhlı ve kalkanlı düşmanların (timsah) savunmasını kırar.',T:.33,combo:4,dm:[.7,.7,.75,1.3],pm:[1.2,1.2,1.3,2.4],pose:[5,1,5,2],arc:1.1,r:2.6,cost:.72,hvT:.6,hvM:1.7,how:"Kırık Diş'i yen",strong:f=>CROCS.includes(f)||!!f.shield}};
 const STANCE_ORDER=['stone','wind','moon','water'];
 const curStance=()=>STANCES[SYS.stance]||STANCES.stone;
 function checkStances(){SYS.stances=SYS.stances||{stone:1};const give=(k,why)=>{if(SYS.stances[k])return;SYS.stances[k]=1;note('[Sistem] Yeni duruş: «'+STANCES[k].n+'» — '+STANCES[k].d,'gold');sfx.level()};
@@ -1904,7 +1906,17 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}
   else if(pc===1){q.RaZ=.45;q.RaX=0;q.RaY=lp(2.15,-.55,sl);q.Rel=lp(.3,.08,sl);q.chY=lp(.6,-.55,sl);q.spY=lp(.25,-.2,sl);q.RthX=-.5;q.Rkn=.55;q.LthX=.35;q.Lkn=.25}
-  else{q.RaZ=-1.3;q.RaY=.25;q.RaX=lp(-.65,1.8,sl);q.Rel=lp(.6,.05,sl);q.chX=lp(-.2,.5,sl);q.spX=lp(-.05,.3,sl);q.LthX=-.6;q.Lkn=.7;q.RthX=.3;q.Rkn=.3;q.RwX=lp(-.3,.3,sl);q.two=.0}break}
+  else if(pc===3){const ex=sst(.26,.44,u),bk=w*(1-ex);// thrust (saplama): sword drawn back to the hip, then driven straight out with the whole body
+   q.thr=1;q.thE=ex;q.chY=lp(-.35*w,.5,ex);q.spY=lp(-.15*w,.2,ex);q.spX=lp(.05,.32,ex);q.pel=lp(.05,.22,ex);q.hipY=-.07*ex;q.hdY=-.45*ex;q.hdX=-.15*ex;
+   q.LthX=lp(-.2,-1.0,ex);q.Lkn=lp(.3,.95,ex);q.RthX=lp(.1,.62,ex);q.Rkn=lp(.35,.12,ex);q.LaZ=1.1;q.LaX=lp(.2,.75,ex)-.2*bk;q.Lel=lp(.6,1.0,ex)}
+  else if(pc===4){q.two=1;// wide two-handed sweep (Ay): low wide stance, the hips and shoulders carry the blade through a long arc
+   q.RaZ=lp(.25,.05,sl);q.RaX=lp(-.35,-.05,sl);q.RaY=lp(-1.15,2.5,sl);q.Rel=lp(.55,.12,sl);q.RwX=lp(-.25,.1,sl);if(u<.3)q.RaY=lp(P.ps.RaY,-1.15,w);
+   q.chY=lp(-.85*w,.95,sl);q.spY=lp(-.35*w,.4,sl);q.hdY=-(q.chY+q.spY)*.55;q.spX=.2;q.pel=.18;q.hipY=-.07;q.LthX=-.75;q.Lkn=.95;q.LthZ=.22;q.RthX=.5;q.Rkn=.35;q.RthZ=-.28}
+  else if(pc===5){const fl=sst(.3,.5,u);// rising diagonal flick (Su): short, fast, wrist-led; the feet barely move
+   q.RaZ=lp(.95,-.45,fl);q.RaX=lp(.25,-.55,fl);q.RaY=lp(-.35,1.5,fl);q.Rel=lp(.65,.1,fl);q.RwX=lp(.45,-.35,fl);q.RwZ=lp(.2,-.2,fl);
+   q.chY=lp(-.4*w,.45,fl);q.spY=lp(-.12,.15,fl);q.chX=lp(.1,-.08,fl);q.LthX=-.35;q.Lkn=.45;q.RthX=.25;q.Rkn=.3;q.pel=.08}
+  else{q.RaZ=-1.3;q.RaY=.25;q.RaX=lp(-.65,1.8,sl);q.Rel=lp(.6,.05,sl);q.chX=lp(-.2,.5,sl);q.spX=lp(-.05,.3,sl);q.LthX=-.6;q.Lkn=.7;q.RthX=.3;q.Rkn=.3;q.RwX=lp(-.3,.3,sl);q.two=.0}
+  const rec=sst(.8,1,u);q.chY*=1-.35*rec;q.spY*=1-.35*rec;break}
  case'charge':{rate=12;const k=P.charge;q.two=1;q.RaZ=-1.25-k*.35;q.RaY=.2;q.RaX=-.85-k*.25;q.Rel=.75;q.chX=-.25*k;q.spX=-.12*k;q.LthX=-.55;q.Lkn=.7;q.RthX=.35;q.Rkn=.35;q.pel=.1;q.hipY=-.04*k;q.RwX=-.3-k*.3;break}
  case'heavy':{rate=30;const u=P.t/(P.hvT||.7),sl=sst(.32,.55,u);q.two=1;q.RaZ=lp(-1.6,-.7,sl);q.RaY=.25;q.RaX=lp(-1.1,1.7,sl);q.Rel=lp(.75,.05,sl);q.chX=lp(-.3,.55,sl);q.spX=lp(-.15,.35,sl);q.pel=lp(.1,.25,sl);
   q.LthX=lp(-.55,-.9,sl);q.Lkn=lp(.7,1.0,sl);q.RthX=.4;q.Rkn=.4;q.hipY=-.08*sl;q.RwX=lp(-.6,.4,sl);break}
@@ -2447,7 +2459,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
    POSMAX,addPosture,breakFoe,isBroken,execTarget,startExec,gainRage,startRage,SKILLS,useSkill,unlockSkill,checkSkillUnlocks,toggleLock,bossTarget,
    BOSSES,MAIN,curMain,questTarget,questEvent,storyInteract,chooseFate,showManhwa,PANELS,get VEYRA(){return VEYRA},get KING(){return KING},
    dbg:{get PLD(){return PLD},humanGeo,faceTex,promptText,get hudT(){return hudT},crocDef,get VEYM(){return VEYM},WHIP,W_UP,W_LO},
-   openWin,renderWin,uiTick,maxHP,useBow,startAssassin,STANCES,setStance,cycleStance,checkStances,curStance,foes,foeHurt,onFoeKilled,interact,save,load,addXP},
+   openWin,renderWin,uiTick,maxHP,useBow,startAssassin,STANCES,setStance,cycleStance,checkStances,curStance,swordTip,foes,foeHurt,onFoeKilled,interact,save,load,addXP},
   tp(x,z){P.x=x;P.z=z;P.y=hAt(x,z);P.air=false;CAM.tx=x;CAM.tz=z;streamForest(x,z,999)},sim(dt,n){for(let i=0;i<n;i++){GT.time+=dt;step(dt)}}};
  step(0);requestAnimationFrame(frame)}
 // ---- 90-loader.js

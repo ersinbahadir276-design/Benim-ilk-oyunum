@@ -187,7 +187,17 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}
   else if(pc===1){q.RaZ=.45;q.RaX=0;q.RaY=lp(2.15,-.55,sl);q.Rel=lp(.3,.08,sl);q.chY=lp(.6,-.55,sl);q.spY=lp(.25,-.2,sl);q.RthX=-.5;q.Rkn=.55;q.LthX=.35;q.Lkn=.25}
-  else{q.RaZ=-1.3;q.RaY=.25;q.RaX=lp(-.65,1.8,sl);q.Rel=lp(.6,.05,sl);q.chX=lp(-.2,.5,sl);q.spX=lp(-.05,.3,sl);q.LthX=-.6;q.Lkn=.7;q.RthX=.3;q.Rkn=.3;q.RwX=lp(-.3,.3,sl);q.two=.0}break}
+  else if(pc===3){const ex=sst(.26,.44,u),bk=w*(1-ex);// thrust (saplama): sword drawn back to the hip, then driven straight out with the whole body
+   q.thr=1;q.thE=ex;q.chY=lp(-.35*w,.5,ex);q.spY=lp(-.15*w,.2,ex);q.spX=lp(.05,.32,ex);q.pel=lp(.05,.22,ex);q.hipY=-.07*ex;q.hdY=-.45*ex;q.hdX=-.15*ex;
+   q.LthX=lp(-.2,-1.0,ex);q.Lkn=lp(.3,.95,ex);q.RthX=lp(.1,.62,ex);q.Rkn=lp(.35,.12,ex);q.LaZ=1.1;q.LaX=lp(.2,.75,ex)-.2*bk;q.Lel=lp(.6,1.0,ex)}
+  else if(pc===4){q.two=1;// wide two-handed sweep (Ay): low wide stance, the hips and shoulders carry the blade through a long arc
+   q.RaZ=lp(.25,.05,sl);q.RaX=lp(-.35,-.05,sl);q.RaY=lp(-1.15,2.5,sl);q.Rel=lp(.55,.12,sl);q.RwX=lp(-.25,.1,sl);if(u<.3)q.RaY=lp(P.ps.RaY,-1.15,w);
+   q.chY=lp(-.85*w,.95,sl);q.spY=lp(-.35*w,.4,sl);q.hdY=-(q.chY+q.spY)*.55;q.spX=.2;q.pel=.18;q.hipY=-.07;q.LthX=-.75;q.Lkn=.95;q.LthZ=.22;q.RthX=.5;q.Rkn=.35;q.RthZ=-.28}
+  else if(pc===5){const fl=sst(.3,.5,u);// rising diagonal flick (Su): short, fast, wrist-led; the feet barely move
+   q.RaZ=lp(.95,-.45,fl);q.RaX=lp(.25,-.55,fl);q.RaY=lp(-.35,1.5,fl);q.Rel=lp(.65,.1,fl);q.RwX=lp(.45,-.35,fl);q.RwZ=lp(.2,-.2,fl);
+   q.chY=lp(-.4*w,.45,fl);q.spY=lp(-.12,.15,fl);q.chX=lp(.1,-.08,fl);q.LthX=-.35;q.Lkn=.45;q.RthX=.25;q.Rkn=.3;q.pel=.08}
+  else{q.RaZ=-1.3;q.RaY=.25;q.RaX=lp(-.65,1.8,sl);q.Rel=lp(.6,.05,sl);q.chX=lp(-.2,.5,sl);q.spX=lp(-.05,.3,sl);q.LthX=-.6;q.Lkn=.7;q.RthX=.3;q.Rkn=.3;q.RwX=lp(-.3,.3,sl);q.two=.0}
+  const rec=sst(.8,1,u);q.chY*=1-.35*rec;q.spY*=1-.35*rec;break}
  case'charge':{rate=12;const k=P.charge;q.two=1;q.RaZ=-1.25-k*.35;q.RaY=.2;q.RaX=-.85-k*.25;q.Rel=.75;q.chX=-.25*k;q.spX=-.12*k;q.LthX=-.55;q.Lkn=.7;q.RthX=.35;q.Rkn=.35;q.pel=.1;q.hipY=-.04*k;q.RwX=-.3-k*.3;break}
  case'heavy':{rate=30;const u=P.t/(P.hvT||.7),sl=sst(.32,.55,u);q.two=1;q.RaZ=lp(-1.6,-.7,sl);q.RaY=.25;q.RaX=lp(-1.1,1.7,sl);q.Rel=lp(.75,.05,sl);q.chX=lp(-.3,.55,sl);q.spX=lp(-.15,.35,sl);q.pel=lp(.1,.25,sl);
   q.LthX=lp(-.55,-.9,sl);q.Lkn=lp(.7,1.0,sl);q.RthX=.4;q.Rkn=.4;q.hipY=-.08*sl;q.RwX=lp(-.6,.4,sl);break}
