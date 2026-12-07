@@ -7,6 +7,7 @@ Testler (Playwright + yazılımsal WebGL): `NODE_PATH=$(npm root -g) node test/h
 - `s-loop.js` → aşama 2 oynanış döngüsü (71 test, `loop-tests.js`)
 - `s-ui.js`, `s-save.js`, `s-portrait.js`, `s-perf.js` → dokunmatik, kayıt, dikey ekran, performans
 - `s-p2shots.js`, `s-p2portrait.js` → ekran görüntüleri (`test/out/`)
+- `s-anim.js` → kahraman animasyon klipleri (10 test + `an-*.jpg` poz kareleri)
 Hikâye ve karakterler: `SENARYO.md`. Yayın: claude.ai artifact XSyZ8dWNspYrNFxSMeMqp4 (aynı adrese güncellenir).
 
 ## Tasarım kararları (oyun yönetmeni notları)
@@ -89,7 +90,12 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - [x] Oturum 6 (Master Directive, ANALIZ.md; tema kara fantezi KALIYOR, savaş Ghost of Tsushima/Sekiro tarzı): AŞAMA 1 başladı — 51-stances.js: 4 duruş (Taş başlangıç; Rüzgâr 5 kurt; Ay Kül Yele; Su Kırık Diş), duruş avantajı (hasar ×1.25, denge ×1.8), kusursuz kaçınma (0.2 sn pencere → yavaş çekim + karşı saldırı ×1.8; ileri kaçınma = KARŞILAMA), zincir savuşturma, saldırı iptali, iksir bitince 40 öfke ile iyileşme. Hata: kurt yakalamışken vurulma, ok itmesi. Kraliçe: kullanıcının saç GLB'si (import_hair.py), etek kaldırıldı. Test: s-stance.js 11/11.
 - [x] Oturum 7: suikast (△ arkadan, 51-stances.js), okçu isabeti insan gibi, PlayStation düğme düzeni (□ hafif, △ ağır, ✕ zıpla, ○ kaçın, L1 blok, R1 etkileş, R2 duruş, L2 yay). Su hatası: kıyı setleri (hRaw) + su diskleri küçültüldü. Hikâye (kullanıcı isteği): Kael sıradan maceracı, Şeytan Kraliçe ile kişisel bağı yok, 'son şövalye' değil. DÜNYA 1 (21-scenery.js): kamerayı izleyen karlı dağ halkaları, 1500 kaya, 5200 çalı (ağaç parçalarında k=6), 6 çitli tarla + saman, yel değirmeni (dönen kanat), nehir başında şelale. Site: kök index.html = oyun (dist kopyası), eski oyun yaban.html; main'e PR.
 - [ ] DÜNYA DİREKTİFİ sırası (kullanıcı): 2) harita/bölge genişletme (karlı dağ bölgesi, liman, kasaba; WS büyütmek gerek) 3) yaşayan köyler/NPC rutinleri, han, pazar 4) Maceracılar Loncası: kayıt, rütbe F→S, görev panosu 5) AYRI zindan haritaları (çok katlı, tuzak, bulmaca) 6) zindan yaratıkları (iskelet, örümcek, golem, lanetli şövalye…) 7) ekipman türleri + Mitik nadirlik 8) görev/gizem 9) ilişki altyapısı (kişilik, hafıza, güven) 10) optimizasyon. Krallık büyütülecek (referans: katmanlı şehir + saray).
-- [ ] AŞAMA 1 kalan: oyuncu denge çubuğunu 'Denge' olarak göster, duruşlara özgü pozlar (hamle/saplama), kombo bitirici efektleri, yönlü saldırı; AŞAMA 2: kalkanlı/mızraklı/suikastçı/elit düşmanlar, boss girişleri
+- [x] Oturum 8 (zamanlanmış görev, 2026-12-07): ANAHTAR KARELİ ANİMASYON — `src/32-anim.js`. Klip = [u, poz] anahtarları, düzensiz aralıklı Catmull-Rom/Hermite ile birleşir (anahtarlarda hız kesilmez).
+      Her vuruş: hazırlık (ters yöne kurulma) → kalça önce, omuz sonra, kol en son → vuruş karesi (hafif u=.36, ağır u=.5, oyun mantığıyla aynı) → takip (kılıç durmaz) → toparlanma.
+      Duruşa özgü klipler: Taş/Su = düz kesik, ters kesik, iki elle tepeden bitirici; Rüzgâr = yükselen çapraz, kesik, gerçek SAPLAMA (kılıç ileri, uzun öne adım); Ay = iki elle geniş savuruş + düşen yarma; ağır saldırı klibi.
+      Yeni kalça eklemleri `pelY/pelZ` (uyluklar karşı döner, ayak sürüklenmez); koşuda kalça dönüşü/yalpası, dönüşte içe yatma, hızlanınca öne/frenlenince geriye eğilme, nefes alan bekleme, HEDEF kilitliyken savunma duruşu; vuruşta baş hedefe bakmaya devam eder.
+      Test: s-anim.js 10/10; s-mech 47/47, s-loop 71/71, s-stance 11/11, s-assn 5/5, s-ui 7/7 (s-ui'deki eski zamanlama hatası düzeltildi: yükleme 1,3 sn'de kendiliğinden bırakılıyor, test 2,5 sn bekliyordu).
+- [ ] AŞAMA 1 kalan: oyuncu denge çubuğunu 'Denge' olarak göster, kombo bitirici efektleri, yönlü saldırı; animasyon: kaçınma/takla/savuşturma/sendeleme/kalkma için de anahtar kareli klipler, ayak–zemin IK (eğimde); AŞAMA 2: kalkanlı/mızraklı/suikastçı/elit düşmanlar, boss girişleri
 - [ ] SIRADAKİ (kullanıcı istedi): haritayı büyüt + farklı bölgeler; mağara; büyük zindan + uzun zindan kulesi (katlar, boss); daha çok yaratık türü ve olay (manhwa RPG: iskelet, hortlak, örümcek, golem, gece baskını)
 - [ ] Dünya: ağaç, kaya, ev, kale (hâlâ eski düşük poligon) — sıradaki iş
 - [ ] Uzak mesafe LOD (ikinci, daha az üçgenli model) — köy kalabalığında gerekirse
@@ -127,6 +133,7 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 | tarisland dragon (yeni zip) | aynı ejderha | önceki dosyayla birebir aynı |
 
 ## Oturum günlüğü
+- Oturum 8: anahtar kareli klip sistemi + duruşa özgü vuruş klipleri + yürüyüş/koşu katmanları (yukarıda).
 - Oturum 2: tasarım belgesi, PROGRESS.md, SENARYO.md; Kara Zırh kahramanı; ganimet, sunak, sandık, duruş/İNFAZ,
   öfke, yetenekler, hedef kilidi, bölge seviyeleri, bosslar, Veyra, hikâye modülleri yazıldı.
 - Oturum 4: kullanıcı modelleri çok kötü buldu → SDF heykel hattı; kahraman, 8 insan, goblinler, kurt, Veyra, timsah, Şeytan Kral, kılıç yeniden yapıldı; yeni ışık.

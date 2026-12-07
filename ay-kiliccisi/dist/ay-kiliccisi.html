@@ -670,10 +670,11 @@ function buildPlayer(TX){PLD=heroBuild();skInit();
  SK.R[HB.rightThumbProximal]=r3m(rY(.2),rZ(.45));SK.R[HB.rightThumbIntermediate]=rZ(.6);SK.R[HB.rightThumbDistal]=rZ(.45);
  heroMesh(TX)}
 // ---------- pose application (procedural joint angles) + optional arm IK targets
-const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0};
+const POSE0={hipY:0,pel:0,pelY:0,pelZ:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0};
 function applyPose(q){const R=SK.R,H=HB;
- R[H.hips]=rX(q.pel);R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
- R[H.leftUpperLeg]=r3m(rX(q.LthX),rZ(q.LthZ));R[H.rightUpperLeg]=r3m(rX(q.RthX),rZ(q.RthZ));R[H.leftLowerLeg]=rX(q.Lkn);R[H.rightLowerLeg]=rX(q.Rkn);
+ R[H.hips]=r3m(rY(q.pelY),r3m(rX(q.pel),rZ(q.pelZ)));R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ-q.pelZ*.7)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
+ const hc=r3m(r3t(R[H.hips]),rX(q.pel));// thighs undo the pelvis twist/roll so the feet stay planted
+ R[H.leftUpperLeg]=r3m(hc,r3m(rX(q.LthX),rZ(q.LthZ)));R[H.rightUpperLeg]=r3m(hc,r3m(rX(q.RthX),rZ(q.RthZ)));R[H.leftLowerLeg]=rX(q.Lkn);R[H.rightLowerLeg]=rX(q.Rkn);
  R[H.leftFoot]=rX(cl(-(q.pel+q.LthX+q.Lkn),-.9,.9));R[H.rightFoot]=rX(cl(-(q.pel+q.RthX+q.Rkn),-.9,.9));
  R[H.leftUpperArm]=r3m(rY(q.LaY),r3m(rX(q.LaX),rZ(-q.LaZ)));R[H.leftLowerArm]=rY(-q.Lel);R[H.leftHand]=r3m(rX(q.LwX),rY(q.LwY));
  R[H.rightUpperArm]=r3m(rY(q.RaY),r3m(rX(q.RaX),rZ(q.RaZ)));R[H.rightLowerArm]=rY(q.Rel);R[H.rightHand]=r3m(rX(q.RwX),r3m(rY(q.RwY),rZ(q.RwZ)));
@@ -794,6 +795,107 @@ function heroMeshOld(TX){const B=PLD.bones,H=HB,P=i=>B[i].r,parts={armor:[],cape
  const mk=(list,o)=>{if(!list.length)return;const g=merge(list);const nv=g.P.length/3,J=new Uint8Array(nv*4),Wt=new Float32Array(nv*4);let off=0;for(const p of list){J.set(p.J4,off*4);Wt.set(p.W4,off*4);off+=p.P.length/3}
   if(!g.N||g.N.length!==g.P.length)normals(g);return addSkin(g,J,Wt,o)};
  HERO.armor=mk(parts.armor,{out:.004,outCol:OUT,shade:.95});HERO.cape=mk(parts.cape,{out:0,shade:.8,ds:1});HERO.glow=mk(parts.glow,{unlit:1,col:[1,.25,.15],shade:0})}
+// ---- 32-anim.js
+// ===================== keyframed hero clips: anticipation → strike → follow-through → recovery =====================
+// Before this, every sword swing was a single lerp between two poses (instant start, dead stop). Real swings are
+// led by the hips, the shoulders follow, the arm whips last and the blade keeps travelling after contact;
+// the weight moves onto the front foot and the head stays on the target. Clips are lists of [u, pose] keys
+// (u = 0..1 of the move's own duration); missing joints carry over from the previous key, and keys are joined
+// with a non-uniform Catmull-Rom spline so velocity is continuous through each key (no robotic stops).
+// The hit frame of the game logic is fixed (light u=.36, heavy u=.5), so every clip puts its contact key there.
+const CLIP={};
+function defClip(name,keys,opt){const f=new Set();keys.forEach(k=>Object.keys(k[1]).forEach(n=>f.add(n)));
+ const ks=[];let prev={};for(const[u,o]of keys){prev=Object.assign({},prev,o);ks.push([u,prev])}
+ // a joint first named in a later key holds that value before it
+ for(const n of f){const first=ks.find(k=>k[1][n]!==undefined)[1][n];for(const k of ks){if(k[1][n]===undefined)k[1][n]=first;else break}}
+ CLIP[name]=Object.assign({keys:ks,f:[...f],hit:.36},opt||{});return CLIP[name]}
+// Hermite through key values with Catmull-Rom tangents scaled for uneven key spacing
+function sampleClip(name,u,q){const C=CLIP[name];if(!C)return q;const K=C.keys,n=K.length;u=cl(u,0,1);
+ let i=0;while(i<n-2&&u>K[i+1][0])i++;const k0=K[Math.max(0,i-1)],k1=K[i],k2=K[Math.min(n-1,i+1)],k3=K[Math.min(n-1,i+2)];
+ const u1=k1[0],u2=k2[0],h=Math.max(1e-4,u2-u1),t=cl((u-u1)/h,0,1),t2=t*t,t3=t2*t;
+ const h00=2*t3-3*t2+1,h10=t3-2*t2+t,h01=-2*t3+3*t2,h11=t3-t2;
+ for(const j of C.f){const p1=k1[1][j],p2=k2[1][j];
+  const m1=k0===k1?(p2-p1):(p2-k0[1][j])/Math.max(1e-4,u2-k0[0])*h,m2=k3===k2?(p2-p1):(k3[1][j]-p1)/Math.max(1e-4,k3[0]-u1)*h;
+  q[j]=h00*p1+h10*m1+h01*p2+h11*m2}
+ return q}
+// the head counter-rotates against the torso twist so the eyes stay on the target
+function stabiliseHead(q,k){q.hdY=(q.hdY||0)-((q.pelY||0)+(q.spY||0)+(q.chY||0))*k}
+
+// ---------- light attacks: stone/water — forehand cut, backhand return, two-handed overhead finisher
+const LEGS_L=(a)=>({LthX:-.55*a,Lkn:.6*a,RthX:.35*a,Rkn:.28*a}),LEGS_R=(a)=>({RthX:-.55*a,Rkn:.6*a,LthX:.35*a,Lkn:.28*a});
+defClip('cutA',[
+ [0,{RaZ:.35,RaX:-.15,RaY:-.3,Rel:.6,RwZ:0,chY:-.2,spY:-.1,pelY:-.05,spX:.1,pel:.05,hipY:-.01,LaZ:1.0,LaX:.3,Lel:.8,...LEGS_L(.4)}],
+ [.2,{RaY:-1.05,Rel:.55,RwZ:-.25,chY:-.7,spY:-.28,pelY:-.2,spX:.08,pel:.1,hipY:-.04,LaX:.15,...LEGS_L(.75)}],   // coil: hips and chest wound back
+ [.3,{RaY:-.2,Rel:.3,chY:-.25,spY:-.05,pelY:.12,hipY:-.06,...LEGS_L(1)}],                                     // hips fire first
+ [.36,{RaY:.9,Rel:.1,RwZ:.15,chY:.35,spY:.18,pelY:.22,spX:.2,pel:.16,hipY:-.07,LaX:.55}],                    // contact
+ [.5,{RaY:2.25,Rel:.08,RwZ:.3,chY:.72,spY:.3,pelY:.28,spX:.22,hipY:-.06,LaX:.75,Lel:.95}],                     // blade keeps going
+ [.72,{RaY:2.05,Rel:.25,chY:.6,spY:.24,pelY:.22,hipY:-.04}],
+ [1,{RaY:1.5,Rel:.42,RwZ:.1,chY:.38,spY:.14,pelY:.12,spX:.15,pel:.1,hipY:-.03,LaX:.45,Lel:.85,...LEGS_L(.6)}]]);
+defClip('cutB',[
+ [0,{RaZ:.45,RaX:0,RaY:1.6,Rel:.4,RwZ:.1,chY:.45,spY:.18,pelY:.12,spX:.15,pel:.08,hipY:-.03,LaZ:1.0,LaX:.4,Lel:.85,...LEGS_R(.4)}],
+ [.2,{RaY:2.3,Rel:.35,RwZ:.3,chY:.8,spY:.3,pelY:.26,hipY:-.04,LaX:.7,...LEGS_R(.8)}],
+ [.3,{RaY:1.5,Rel:.22,chY:.3,spY:.08,pelY:-.05,hipY:-.06,...LEGS_R(1)}],
+ [.36,{RaY:.4,Rel:.1,RwZ:-.05,chY:-.25,spY:-.12,pelY:-.2,spX:.2,pel:.15,hipY:-.07,LaX:.25}],
+ [.5,{RaY:-.65,Rel:.1,RwZ:-.2,chY:-.62,spY:-.24,pelY:-.27,hipY:-.06,LaX:.1}],
+ [.75,{RaY:-.5,Rel:.25,chY:-.5,spY:-.2,pelY:-.2,hipY:-.04}],
+ [1,{RaY:-.2,Rel:.45,RwZ:0,chY:-.3,spY:-.1,pelY:-.1,spX:.14,pel:.08,hipY:-.02,LaX:.4,...LEGS_R(.5)}]]);
+defClip('overhead',[
+ [0,{two:.4,RaZ:-.6,RaY:.25,RaX:-.4,Rel:.7,RwX:-.2,chX:0,spX:.05,pel:.05,pelY:0,hipY:0,...LEGS_L(.5)}],
+ [.24,{two:1,RaZ:-1.45,RaX:-1.05,Rel:.75,RwX:-.6,chX:-.28,spX:-.12,pel:0,hipY:.02,...LEGS_L(.65)}],         // raised, chest open, up on the toes
+ [.36,{RaZ:-1.15,RaX:.7,Rel:.2,RwX:.1,chX:.3,spX:.25,pel:.18,hipY:-.08,...LEGS_L(1.25)}],                      // drop the weight into it
+ [.5,{RaZ:-1.0,RaX:1.75,Rel:.05,RwX:.4,chX:.5,spX:.36,pel:.28,hipY:-.15}],
+ [.78,{RaX:1.7,Rel:.1,chX:.45,spX:.32,pel:.26,hipY:-.14}],                                                         // hold the finish
+ [1,{two:.6,RaZ:-.6,RaX:1.1,Rel:.3,RwX:.2,chX:.25,spX:.22,pel:.16,hipY:-.08,...LEGS_L(.9)}]]);
+// ---------- wind: rising diagonal, flat return, and a true thrust (saplama) for the lunge
+defClip('rise',[
+ [0,{RaZ:.9,RaX:.2,RaY:-.4,Rel:.5,RwZ:-.2,chY:-.25,chX:.05,spY:-.1,pelY:-.06,spX:.18,pel:.12,hipY:-.04,LaZ:1.05,LaX:.35,Lel:.8,...LEGS_R(.6)}],
+ [.22,{RaZ:1.1,RaX:.45,RaY:-.9,Rel:.4,chY:-.6,spY:-.25,pelY:-.18,spX:.25,pel:.18,hipY:-.08,...LEGS_R(1)}],   // low and coiled
+ [.36,{RaZ:.2,RaX:-.6,RaY:.6,Rel:.1,RwZ:.2,chY:.2,chX:-.15,spY:.12,pelY:.15,spX:.1,pel:.1,hipY:-.04}],
+ [.52,{RaZ:-.55,RaX:-1.1,RaY:1.7,Rel:.1,RwZ:.35,chY:.55,chX:-.25,spY:.25,pelY:.22,spX:.02,pel:.04,hipY:0}],    // ends high
+ [1,{RaZ:.1,RaX:-.6,RaY:1.3,Rel:.4,RwZ:.1,chY:.3,chX:-.05,spY:.12,pelY:.1,spX:.12,pel:.08,hipY:-.02,...LEGS_R(.5)}]]);
+defClip('thrust',[
+ [0,{RaZ:1.2,RaX:-.4,RaY:.1,Rel:.9,RwX:-.1,RwY:-.9,RwZ:.2,chY:-.2,spY:-.08,pelY:-.1,spX:.15,pel:.1,hipY:-.03,LaZ:.9,LaX:.2,Lel:.9,...LEGS_L(.5)}],
+ [.22,{RaZ:1.32,RaX:-.07,RaY:-.14,Rel:1.22,RwX:.31,RwY:-.97,RwZ:.48,chY:-.55,spY:-.22,pelY:-.28,spX:.2,pel:.16,hipY:-.08,LaX:-.4,Lel:1.2,...LEGS_L(.9)}], // cocked at the hip
+ [.36,{RaZ:.96,RaX:-1.4,RaY:.28,Rel:.3,RwX:-.68,RwY:-1.42,RwZ:.61,chX:-.1,chY:.12,spY:.08,pelY:.12,spX:.25,pel:.2,hipY:-.14,LaX:.9,Lel:.3,LthX:-1.0,Lkn:1.0,RthX:.6,Rkn:.12}], // full extension at chest height, long front leg
+ [.55,{RaX:-1.45,Rel:.22,chY:.16,spX:.28,pel:.22,hipY:-.16}],
+ [.8,{RaX:-1.3,Rel:.4,spX:.24,pel:.18,hipY:-.11}],
+ [1,{RaZ:1.15,RaX:-.6,RaY:.2,Rel:.6,RwX:-.2,RwY:-.6,RwZ:0,chY:0,spY:0,pelY:0,spX:.18,pel:.12,hipY:-.05,LaX:.3,Lel:.8,...LEGS_L(.6)}]]);
+// ---------- moon: big two-handed sweep and a falling cleave (slow, heavy, the whole body turns)
+defClip('sweep',[
+ [0,{two:.6,RaZ:.3,RaX:-.1,RaY:-.5,Rel:.5,chY:-.35,spY:-.15,pelY:-.12,spX:.1,pel:.08,hipY:-.03,...LEGS_L(.5)}],
+ [.26,{two:1,RaY:-1.25,Rel:.45,chY:-.85,spY:-.35,pelY:-.3,spX:.15,pel:.14,hipY:-.08,...LEGS_L(.9)}],
+ [.36,{RaY:.5,Rel:.12,chY:.15,spY:.1,pelY:.15,spX:.25,pel:.2,hipY:-.12,...LEGS_L(1.15)}],
+ [.55,{RaY:2.2,Rel:.06,chY:.85,spY:.35,pelY:.35,spX:.25,pel:.2,hipY:-.12}],
+ [.8,{RaY:2.0,Rel:.2,chY:.7,spY:.3,pelY:.3,hipY:-.08}],
+ [1,{two:.7,RaY:1.3,Rel:.4,chY:.35,spY:.15,pelY:.15,spX:.15,pel:.1,hipY:-.04,...LEGS_L(.6)}]]);
+defClip('cleave',[
+ [0,{two:.7,RaZ:-.7,RaY:.25,RaX:-.5,Rel:.7,RwX:-.3,chX:0,spX:.05,pel:.05,hipY:0,...LEGS_R(.5)}],
+ [.26,{two:1,RaZ:-1.6,RaX:-1.2,Rel:.75,RwX:-.7,chX:-.35,spX:-.18,pel:-.02,hipY:.03,...LEGS_R(.6)}],
+ [.36,{RaZ:-1.2,RaX:.6,Rel:.2,RwX:.1,chX:.35,spX:.3,pel:.22,hipY:-.1,...LEGS_R(1.3)}],
+ [.52,{RaZ:-1.0,RaX:1.8,Rel:.05,RwX:.45,chX:.55,spX:.42,pel:.32,hipY:-.2}],
+ [.85,{RaX:1.75,Rel:.08,chX:.5,spX:.4,pel:.3,hipY:-.19}],
+ [1,{two:.6,RaZ:-.6,RaX:1.0,Rel:.3,RwX:.2,chX:.25,spX:.22,pel:.16,hipY:-.08,...LEGS_R(.9)}]]);
+// ---------- heavy (after the charge): contact at u=.5
+defClip('heavy',[
+ [0,{two:1,RaZ:-1.6,RaY:.25,RaX:-1.15,Rel:.75,RwX:-.6,chX:-.3,spX:-.15,pel:.1,hipY:-.02,LthX:-.55,Lkn:.7,RthX:.35,Rkn:.35}],
+ [.3,{RaZ:-1.7,RaX:-1.3,Rel:.8,RwX:-.75,chX:-.38,spX:-.2,pel:.06,hipY:.02}],                          // last lift before the drop
+ [.5,{RaZ:-1.0,RaX:.9,Rel:.15,RwX:.15,chX:.4,spX:.3,pel:.24,hipY:-.12,LthX:-1.0,Lkn:1.05,RthX:.45,Rkn:.3}],
+ [.62,{RaZ:-.8,RaX:1.75,Rel:.05,RwX:.42,chX:.58,spX:.4,pel:.3,hipY:-.18}],
+ [.85,{RaX:1.7,Rel:.08,chX:.52,spX:.38,pel:.28,hipY:-.17}],
+ [1,{RaZ:-.6,RaX:1.2,Rel:.3,RwX:.2,chX:.3,spX:.25,pel:.18,hipY:-.1,LthX:-.8,Lkn:.85}]],{hit:.5});
+// stance pose index -> clip (pose ids stay as in STANCES so the move list is unchanged)
+const STANCE_CLIPS={stone:['cutA','cutB','overhead'],wind:['rise','cutA','thrust'],moon:['sweep','cleave'],water:['cutA','cutB','cutA','overhead']};
+function attackClip(){const k=SYS.stance&&STANCE_CLIPS[SYS.stance]?SYS.stance:'stone',L=STANCE_CLIPS[k];return L[Math.min(P.combo||0,L.length-1)]}
+
+// ---------- locomotion layer: lean into turns and acceleration, idle breathing, guard stance when locked on
+const LOCO={yaw:0,spd:0,turn:0,acc:0};
+function locoLayer(q,mv){const dt=Math.max(1e-3,GT.dt||1/60),dy=angd(P.yaw,LOCO.yaw)/dt,da=(P.spd-LOCO.spd)/dt;LOCO.yaw=P.yaw;LOCO.spd=P.spd;
+ LOCO.turn=lp(LOCO.turn,cl(dy,-6,6),Math.min(1,dt*6));LOCO.acc=lp(LOCO.acc,cl(da,-20,20),Math.min(1,dt*5));
+ q.spZ=(q.spZ||0)-LOCO.turn*.035*mv;q.pelZ=(q.pelZ||0)-LOCO.turn*.02*mv; // bank into the curve
+ q.spX+=cl(LOCO.acc*.012,-.12,.15);q.hdX-=cl(LOCO.acc*.006,-.06,.08)}  // lean forward to speed up, back to brake
+function strideLayer(q,s,c,mv,sprint){const a=sprint?1:.6;q.pelY=(q.pelY||0)+s*.14*a*mv;q.pelZ=(q.pelZ||0)+c*.05*a*mv;q.chY-=s*.1*a*mv;q.hdY-=s*.06*a*mv}
+function idleLayer(q,t){const b=Math.sin(t*1.7);q.chX+=b*.018;q.spX+=b*.008;q.hipY+=b*.004;q.LaZ-=b*.02;q.RaZ-=b*.015;q.pelZ=(q.pelZ||0)+Math.sin(t*.37)*.025;q.LthZ+=Math.sin(t*.37)*.02;q.RthZ+=Math.sin(t*.37)*.02}
+function guardLayer(q){q.two=.85;q.RaZ=.75;q.RaX=-.75;q.RaY=-.25;q.Rel=1.25;q.RwX=-.2;q.RwZ=.25;q.spX+=.1;q.pel+=.08;q.hipY-=.04;q.LthX+=-.25;q.Lkn+=.35;q.RthX+=.18;q.Rkn+=.25;q.pelY=(q.pelY||0)-.12;q.chY+=.12}
 // ---- 40-wolves.js
 // ===================== wolves: model, perception, behaviour =====================
 const WG={},wolves=[],wslots=[],WSLOTS=9,W_UP=.32,W_LO=.3;
@@ -1898,16 +2000,14 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
   if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
-  else if(mv>.08)run(mv,P.sprinting&&P.spd>4.6);
-  else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
+  else if(mv>.08){const sp=P.sprinting&&P.spd>4.6;run(mv,sp);strideLayer(q,s,c,mv,sp)}
+  else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02;idleLayer(q,t)}
+  if(P.lock&&!P.sprinting&&!P.crouch&&P.st==='move'){guardLayer(q);if(mv>.08)q.Rel=1.1}
+  locoLayer(q,mv);
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}break}
- case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
-  if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}
-  else if(pc===1){q.RaZ=.45;q.RaX=0;q.RaY=lp(2.15,-.55,sl);q.Rel=lp(.3,.08,sl);q.chY=lp(.6,-.55,sl);q.spY=lp(.25,-.2,sl);q.RthX=-.5;q.Rkn=.55;q.LthX=.35;q.Lkn=.25}
-  else{q.RaZ=-1.3;q.RaY=.25;q.RaX=lp(-.65,1.8,sl);q.Rel=lp(.6,.05,sl);q.chX=lp(-.2,.5,sl);q.spX=lp(-.05,.3,sl);q.LthX=-.6;q.Lkn=.7;q.RthX=.3;q.Rkn=.3;q.RwX=lp(-.3,.3,sl);q.two=.0}break}
+ case'attack':{rate=40;const u=P.t/(P.atkT||.46);q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;sampleClip(attackClip(),u,q);stabiliseHead(q,.55);break}
  case'charge':{rate=12;const k=P.charge;q.two=1;q.RaZ=-1.25-k*.35;q.RaY=.2;q.RaX=-.85-k*.25;q.Rel=.75;q.chX=-.25*k;q.spX=-.12*k;q.LthX=-.55;q.Lkn=.7;q.RthX=.35;q.Rkn=.35;q.pel=.1;q.hipY=-.04*k;q.RwX=-.3-k*.3;break}
- case'heavy':{rate=30;const u=P.t/(P.hvT||.7),sl=sst(.32,.55,u);q.two=1;q.RaZ=lp(-1.6,-.7,sl);q.RaY=.25;q.RaX=lp(-1.1,1.7,sl);q.Rel=lp(.75,.05,sl);q.chX=lp(-.3,.55,sl);q.spX=lp(-.15,.35,sl);q.pel=lp(.1,.25,sl);
-  q.LthX=lp(-.55,-.9,sl);q.Lkn=lp(.7,1.0,sl);q.RthX=.4;q.Rkn=.4;q.hipY=-.08*sl;q.RwX=lp(-.6,.4,sl);break}
+ case'heavy':{rate=36;const u=P.t/(P.hvT||.7);sampleClip('heavy',u,q);break}
  case'runatk':{rate=30;const u=P.t/.6,sl=sst(.25,.5,u);q.RaZ=.3;q.RaX=lp(-.9,.2,sl);q.RaY=lp(-1.1,1.9,sl);q.Rel=lp(.7,.05,sl);q.chY=lp(-.7,.7,sl);q.spX=.35;q.pel=.2;q.LthX=-.9;q.Lkn=.9;q.RthX=.55;q.Rkn=.3;q.LaX=.7;q.Lel=1.1;break}
  case'jump':{rate=16;const up=P.vy>0;q.pel=.15;q.LthX=up?-.9:-.5;q.Lkn=up?1.4:.9;q.RthX=up?-.2:-.35;q.Rkn=up?.9:.6;q.LaZ=.7;q.LaX=-.5;q.RaZ=.8;q.RaX=-.5;q.Rel=.8;q.spX=.1;break}
  case'jumpatk':{rate=26;q.two=1;q.RaZ=-1.4;q.RaX=lp(-1.1,1.5,sst(0,.25,P.t));q.Rel=.2;q.RaY=.2;q.chX=.45;q.spX=.35;q.pel=.3;q.LthX=-1.2;q.Lkn=1.6;q.RthX=-.6;q.Rkn=1.4;break}
@@ -2448,6 +2548,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
    BOSSES,MAIN,curMain,questTarget,questEvent,storyInteract,chooseFate,showManhwa,PANELS,get VEYRA(){return VEYRA},get KING(){return KING},
    dbg:{get PLD(){return PLD},humanGeo,faceTex,promptText,get hudT(){return hudT},crocDef,get VEYM(){return VEYM},WHIP,W_UP,W_LO},
    openWin,renderWin,uiTick,maxHP,useBow,startAssassin,STANCES,setStance,cycleStance,checkStances,curStance,foes,foeHurt,onFoeKilled,interact,save,load,addXP},
+  anim:{applyPose,POSE0,get PLD(){return PLD},vadd,vsub,vnorm,get CLIP(){return typeof CLIP!=='undefined'?CLIP:null},sampleClip:typeof sampleClip!=='undefined'?sampleClip:null},
   tp(x,z){P.x=x;P.z=z;P.y=hAt(x,z);P.air=false;CAM.tx=x;CAM.tz=z;streamForest(x,z,999)},sim(dt,n){for(let i=0;i<n;i++){GT.time+=dt;step(dt)}}};
  step(0);requestAnimationFrame(frame)}
 // ---- 90-loader.js
