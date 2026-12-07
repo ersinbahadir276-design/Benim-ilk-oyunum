@@ -15,7 +15,7 @@ module.exports = async ({ page, shot, G, log }) => {
     for (let i = 0; i < 360; i++) {
       e.z += v * dt; if (on) g.rigStep(e, def, run, sc); else e.ph += v * dt * oldRate;
       const q = {}; g.strideGait(q, e.ph, A, run, def, sc); const rot = g.humanPose(q);
-      g.rigFK(def, rot, [e.x, hipH + (q.bob || 0), e.z], 0, sc, tmp, null);
+      const sw = g.rigSway ? g.rigSway(q, 0, sc) : [0, 0]; g.rigFK(def, rot, [e.x + sw[0], hipH + (q.bob || 0), e.z + sw[1]], 0, sc, tmp, null); // root drawn with the weight-transfer sway, as in game
       const F = [def.WP[11].slice(), def.WP[14].slice()], k = F[0][1] < F[1][1] ? 0 : 1, f = F[k];
       for (const [t, an] of [[9, 11], [12, 14]]) reach = Math.max(reach, Math.hypot(...[0, 1, 2].map((j) => def.WP[an][j] - def.WP[t][j])) / ((a + b) * sc));
       nan = nan || def.WP.some((p) => p.some((x) => !isFinite(x)));

@@ -166,7 +166,13 @@ function gaitPose(q,ph,a,run){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.
 // analytically in the hip's sagittal plane; the pelvis drops just enough for the stance foot to reach the ground
 // (lowest at double support, highest at mid-stance), fading in/out over the ends of the swing so it never jumps.
 // rigFootIK then fits the result to the terrain. RGAIT.on=0 restores the old sine gait.
-const RGAIT={on:1,walk:1.5,run:3.2,dW:.6,dR:.36,last:null};
+const RGAIT={on:1,walk:1.5,run:3.2,dW:.6,dR:.36,last:null,wt:1,ws:.22,wr:.065,wRun:.55,wChest:.75};
+// RGAIT.wt (run 58): per-step weight transfer, as the hero has had since runs 53/54. Over each stance the pelvis slides
+// sideways over the planted foot (ws x hip half-width, a cosine peaking at mid-stance), the swing-side hip drops (pelvis
+// roll wr rad) and the chest counter-rolls (wChest of it) so the head stays level. The thighs counter-roll so the feet keep
+// their tracks, and the stance leg's extra reach (its hip rises with the roll) goes into the pelvis drop, so planted feet
+// stay on the ground. Running gets wRun of it. strideGait returns the lateral shift as q.sx (model units, +x = rig's left);
+// the caller moves the root by rigSway(q,yaw,sc). RGAIT.wt=0 = the old level, centred pelvis.
 const rigLegs=def=>def.LL||(def.LL=[Math.hypot(...def[10].o),Math.hypot(...def[11].o)]);
 const strideCyc=(def,run)=>{const[a,b]=rigLegs(def);return(a+b)*lp(RGAIT.walk,RGAIT.run,run)};// unscaled metres per cycle
 // advance e.ph by the distance moved since the last call (teleports ignored); returns the distance
@@ -180,9 +186,24 @@ function strideGait(q,ph,w,run,def,sc){const base={};for(const n of['LhX','RhX',
  const legs=[];let drop=0;
  for(const[k,g]of[['L',ph],['R',ph+PI]]){let u=((g-PI/2)/(2*PI))%1;if(u<0)u+=1;let off,lift=0,wt=1,st=u<D;
   if(st)off=S*(.5-u/D);else{const v=(u-D)/(1-D);off=S*(-.5+v*v*(3-2*v));lift=Math.sin(PI*v)*clear;wt=1-sst(0,.15,v)+sst(.85,1,v)}
-  legs.push({k,off,lift,st});drop=Math.max(drop,need(off)*wt)}
- for(const l of legs){const[hx,kx]=strideLeg(a,b,-L+drop+l.lift,l.off);q[l.k+'hX']=base[l.k+'hX']+hx*w;q[l.k+'kX']=base[l.k+'kX']+lp(.08,kx,w);q[l.k+'fX']=base[l.k+'fX']-(hx+kx)*w}
- q.bob=-drop*sc*w;q._st=[legs[0].st?1:0,legs[1].st?1:0];RGAIT.last={drop,legs,S,D};return q}
+  legs.push({k,off,lift,st,u})}
+ // weight transfer: lat = +1 at the left foot's mid-stance, -1 at the right's (smooth through double support)
+ const hw=Math.abs(def[9].o[0]),wk=RGAIT.wt?w*lp(1,RGAIT.wRun,run):0,lat=Math.cos(2*PI*(legs[0].u-D/2)),rho=RGAIT.wr*lat*wk,sx=RGAIT.ws*hw*lat*wk,phi=Math.asin(cl(sx/L,-.3,.3));
+ for(const l of legs){const sgn=l.k==='L'?1:-1;l.hdy=sgn*(hw*Math.sin(rho)+.04*(1-Math.cos(rho)));// this hip joint's rise from the roll
+  const wt=l.st?1:(()=>{const v=(l.u-D)/(1-D);return 1-sst(0,.15,v)+sst(.85,1,v)})();drop=Math.max(drop,(need(l.off)+l.hdy)*wt)}
+ const cr=Math.cos(rho),sr=Math.sin(rho);
+ for(const l of legs){const sgn=l.k==='L'?1:-1,Yd=-L+drop+l.lift-l.hdy;let[hx,kx]=strideLeg(a,b,Yd,l.off),z=-rho-phi;
+  if(wk>0){// exact thigh roll z so the ankle keeps its track: ankle in thigh frame p=(0,py,pz); hips rZ(rho)*rX(hx)*rZ(z)*p
+   const Xd=-sx-sgn*hw*(cr-1)-.04*sr;// wanted ankle x relative to the rolled hip joint
+   for(let it=0;it<3;it++){const H=base[l.k+'hX']+hx*w,K=base[l.k+'kX']+lp(.08,kx,w),py=-a-b*Math.cos(K),pz=-b*Math.sin(K),yp=py*Math.cos(z)*Math.cos(H)-pz*Math.sin(H);
+    z=Math.asin(cl(-(Xd+yp*sr)/(py*cr),-.5,.5));const x1=-py*Math.sin(z);
+    // the roll also moves the ankle vertically (x1 sin rho) and shortens its sagittal reach (cos z): re-solve the sagittal leg for it
+    [hx,kx]=strideLeg(a*Math.cos(z),b*Math.cos(z),(Yd-x1*sr)/cr,l.off)}}
+  q[l.k+'hX']=base[l.k+'hX']+hx*w;q[l.k+'kX']=base[l.k+'kX']+lp(.08,kx,w);q[l.k+'fX']=base[l.k+'fX']-(hx+kx)*w;l.z=z}
+ if(wk>0){q.roll=(q.roll||0)+rho;q.spR=(q.spR||0)-rho*RGAIT.wChest;q.LhZ=(q.LhZ||0)+legs[0].z;q.RhZ=(q.RhZ||0)-legs[1].z;q.sx=(q.sx||0)+sx}
+ q.bob=-drop*sc*w;q._st=[legs[0].st?1:0,legs[1].st?1:0];RGAIT.last={drop,legs,S,D,sx,rho,lat};return q}
+// world offset of the root for strideGait's sideways pelvis shift (model +x through the rig's yaw)
+const rigSway=(q,yaw,sc)=>{const s=(q&&q.sx||0)*sc;return[s*Math.cos(yaw),-s*Math.sin(yaw)]};
 function lerpPose(p,q,k){for(const n in q){if(n in p)p[n]+=(q[n]-p[n])*k;else p[n]=q[n]}for(const n in p)if(!(n in q))p[n]+=(0-p[n])*k;return p}
 // ---------- terrain foot IK for humanoid rigs (goblins, skeletons, villagers, guards, Veyra)
 // rot = humanPose() output (edited in place). One FK pass finds where the ankles land; each ankle is moved by the
