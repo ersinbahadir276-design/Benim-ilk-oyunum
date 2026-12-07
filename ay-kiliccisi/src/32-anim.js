@@ -214,6 +214,7 @@ function strafeGait(dt,s){const S=P.sf||(P.sf={w:0,a:0,back:0,ly:0}),on=strafing
  {const k=sstW(),x=sstX();want=want*(1-k)+(on&&s>.12?x*Math.sign(S.a)*Math.min(Math.abs(Math.sin(S.a))*PI/2,SSTX.open):0)}// (the slow side-step keeps the hips and legs square; the cross-over opens them SSTX.open)
  S.ly+=cl((want*S.w-S.ly)*Math.min(1,dt*STRAFE.rate),-STRAFE.vmax*dt,STRAFE.vmax*dt);// eased, at most vmax rad/s
  if(Math.abs(S.ly)<1e-4&&!want)S.ly=0;
+ strafeLeanUpd(S,dt,on);
  return S.back&&on?-1:1}
 // applyPose hook (after the clip layer): lower-body yaw h (model space, about +Y) with the torso counter-turned.
 // Run 48 (anatomical twist split): a hip joint turns the thigh only ~35-45° about its long axis (one leg rotates
@@ -223,6 +224,37 @@ function strafeGait(dt,s){const S=P.sf||(P.sf={w:0,a:0,back:0,ly:0}),on=strafing
 // (STRAFE.spr: lumbar 38 %, chest 40 %, upper chest 22 % -- the upper chest already carries the jog clip's own ±15° shoulder swing) instead of one 37-53° twist at the lumbar joint; the upper
 // chest ends at the same world yaw as before, so arms, sword and head are unchanged.
 // STRAFE.thMax=9 + STRAFE.spr=[1,0,0] restore the run-23 split.
+// Run 49: lean into the side-run. The yawed jog kept the body upright over the feet in the travel direction, so a
+// full-stick side-run (and its start and stop) looked like a guard sliding sideways on legs. Now, while the legs carry
+// the yawed side-run (not the shuffle / cross-over, which have their own weight shift, and not the back-step), the body
+// leans into the travel direction about the facing axis, the way a runner's centre of mass goes ahead of the feet:
+//  - steady part: STRAFE.ln0 rad at STRAFE.sp sideways speed (scaled with the sideways speed);
+//  - acceleration part: STRAFE.lnA rad per m/s² of sideways acceleration (filtered, STRAFE.lnAk), so the push-off of a
+//    start leans in further and braking leans back against the travel, as a runner does;
+//  - clamped to ±STRAFE.lnMax, eased at STRAFE.lnk, faded out with the strafe weight.
+// The spine and chest tilt into the travel (STRAFE.lnSp share of the lean each) over a level pelvis, and the head rolls
+// most of that back (STRAFE.lnHd), so the eyes stay level and the target stays framed. (A sideways pelvis shift was
+// tried too: in the steady run the stride lock simply lands the feet under the shifted hips, so it changed nothing.)
+// The side-run share falls at STRAFE.lnOut/s once the legs turn back, so the braking lean outlives the side-run legs.
+// P.sf.lean (rad, + = towards Kael's left / model +x). STRAFE.ln=0 turns it off.
+Object.assign(STRAFE,{ln:1,ln0:.09,lnA:.04,lnAk:10,lnMax:.22,lnk:12,lnOut:2.5,lnSp:[.5,.2],lnHd:.8});
+function strafeLeanUpd(S,dt,on){if(!dt)return;const lf=[Math.cos(P.yaw),-Math.sin(P.yaw)],vl=P.vx*lf[0]+P.vz*lf[1];
+ // (sideways acceleration from the change of the sideways speed, filtered so a single-frame velocity snap doesn't kick)
+ const a0=S.pvl===undefined?0:(vl-S.pvl)/dt;S.pvl=vl;S.al=(S.al||0)+(cl(a0,-12,12)-(S.al||0))*Math.min(1,dt*STRAFE.lnAk);
+ // (side-run share: rises with the legs' yaw, but falls slowly, so the braking lean outlives the legs turning back)
+ const k0=STRAFE.ln&&on?S.w*(1-sstW())*(S.back?0:1)*sst(.5,1.1,Math.abs(S.ly)):0;
+ S.lk=(S.lk||0)+(k0-(S.lk||0))*Math.min(1,dt*(k0>(S.lk||0)?8:STRAFE.lnOut));const k=on?S.lk:k0;
+ const want=k*cl(STRAFE.ln0*vl/STRAFE.sp+STRAFE.lnA*S.al,-STRAFE.lnMax,STRAFE.lnMax);
+ S.lean=(S.lean||0)+(want-(S.lean||0))*Math.min(1,dt*STRAFE.lnk);if(Math.abs(S.lean)<1e-5&&!want)S.lean=0}
+// applyPose hook, after the root is placed: lean l (rad, + = model +x)
+function strafeLean(l){const R=SK.R,H=HB,sp=STRAFE.lnSp;
+ // (model +x lean: rZ(-l) about the model forward axis, applied in model space at each joint)
+ const tilt=(j,a,Gp)=>{R[j]=r3m(r3m(r3t(Gp),r3m(rZ(-a),Gp)),R[j])};
+ skUpdate();let Gp=SK.GR[H.hips],tot=0;
+ for(const[j,f]of[[H.spine,sp[0]],[H.chest,sp[1]]]){tilt(j,l*f,Gp);tot+=l*f;skUpdate();Gp=SK.GR[j]}
+ // (the head rolls most of the spine's tilt back)
+ const hd=H.head;if(hd!==undefined&&STRAFE.lnHd)tilt(hd,-tot*STRAFE.lnHd,SK.GR[SK.par[hd]])
+ skUpdate()}
 function strafeHip(h){const a=Math.abs(h);return Math.sign(h)*Math.max(STRAFE.hip*a,a-STRAFE.thMax)}
 function strafeTwist(h){const R=SK.R,H=HB,hp=strafeHip(h),Rh=R[H.hips];let G=R[H.hips]=r3m(rY(hp),Rh);
  const sp=STRAFE.spr,ch=[H.spine,H.chest,H.upperChest];

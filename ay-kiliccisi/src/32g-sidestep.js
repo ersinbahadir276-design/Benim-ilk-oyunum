@@ -31,7 +31,7 @@
 const SSTX={on:1,stop:1,hand:1,holdT:.32,yawPin:1,vIn:1.3,vOut:2.02,xIn:1.25,xOut:1.1,open:.38,fwd:.14,back:-.06,bul:.08,base:.03,ahead:.5,swH:.09,T0:.36,Tk:.07,Tmin:.22,ds:.035,xk:6,vrel:2.6,Tmax:.4,ksp:.15,aLo:1.05,aHi:2.1,aHy:.1};
 // (SSTX.aLo..aHi: the cross-over is for mostly sideways travel, 60°-120° from the facing, checked on the actual and on the
 // stick-requested direction; a back-diagonal, slowed into this speed band by strafeSpd, stays the yawed jog)
-const SST={on:1,vIn:1.3,vOut:1.55,aLo:.75,aHi:2.4,R:.16,over:.55,swH:.075,lat:.15,gap:.17,blend:9,blendOut:14,splay:.3,reach:.985,shift:.3,shMax:.05,shk:18,lean:.6,dk:10,settle:.05,hold:.18,s:null,out:null};
+const SST={on:1,clr:.13,vIn:1.3,vOut:1.55,aLo:.75,aHi:2.4,R:.16,over:.55,swH:.075,lat:.15,gap:.17,blend:9,blendOut:14,splay:.3,reach:.985,shift:.3,shMax:.05,shk:18,lean:.6,dk:10,settle:.05,hold:.18,s:null,out:null};
 // is the slow side-step wanted this frame? (hysteresis on the speed; keeps going through a stop until the feet settle)
 function sstWant(){if(!SST.on||!strafing())return 0;const v=Math.hypot(P.vx,P.vz),S=SST.s,on=S&&S.on;
  if(v<.1)return on?1:0;// standing still: only finishes what it started
@@ -123,7 +123,10 @@ function sideStep(M,dt){const H=HB,B=PLD.bones,want=sstWant();let S=SST.s;dt=dt|
   // (the foot rises before it travels and is set down before it stops, so it never skims the ground)
   if(F.sw){const w=F.sw,u=Math.min(1,w.t/w.T),s=w.cx||w.sm?sst(0,1,u):sst(.15,.87,u),b=w.b||target(i,w.T,w.cx);x=lp(w.a[0],b[0],s);z=lp(w.a[1],b[1],s);lift=(w.cx?SSTX.swH:SST.swH)*Math.pow(Math.sin(PI*u),.55);v01=u;
    // cross-over swing: the crossing foot bulges forward, the uncrossing one back, so the legs pass each other
-   if(w.cx){const k=w.cx*SSTX.bul*Math.sin(PI*u);x+=nf[0]*k;z+=nf[1]*k}}
+   if(w.cx){const k=w.cx*SSTX.bul*Math.sin(PI*u);x+=nf[0]*k;z+=nf[1]*k}
+   // run 49: a shuffle / closing step whose straight path passes the other, planted ankle closer than SST.clr bows
+   // around it (a closing step out of a cross-over brushed the planted ankle at 8 cm)
+   else if(SST.clr){const o=S.feet[1-i];if(!o.sw){const k=sstClear(w.a,b,o.p,SST.clr),e=Math.sin(PI*u);x+=k[0]*e;z+=k[1]*e}}}
   F.h*=Math.exp(-dt*12);if(F.sw)lift=Math.max(lift,F.h);
   return{p:[x,hAt(x,z)+ah+Math.max(lift,F.h),z],pl:!F.sw,v:v01}});
  // hand-back (run 40): the plant lock underneath (footIK) kept its own anchors while the side-step owned the feet; they are
@@ -154,6 +157,13 @@ function sideStep(M,dt){const H=HB,B=PLD.bones,want=sstWant();let S=SST.s;dt=dt|
  if(S.hand){S.hand=0;if(SSTX.hand)sstHandBack(M)}
  SST.out=O}
 
+// sideways bow (world xz offset at full strength) for a swing a->b to keep c clear by r: zero when the straight path's
+// closest approach to c is already r or more; otherwise perpendicular to the path, away from c, by the shortfall
+function sstClear(a,b,c,r){const d=[b[0]-a[0],b[1]-a[1]],L2=d[0]*d[0]+d[1]*d[1];if(L2<1e-6)return[0,0];
+ const t=cl(((c[0]-a[0])*d[0]+(c[1]-a[1])*d[1])/L2,0,1),q=[a[0]+d[0]*t-c[0],a[1]+d[1]*t-c[1]],m=Math.hypot(q[0],q[1]);if(m>=r)return[0,0];
+ const L=Math.sqrt(L2);let n=[-d[1]/L,d[0]/L];if(n[0]*q[0]+n[1]*q[1]<0)n=[-n[0],-n[1]];
+ // (the bow is a sine over the swing, so its peak must cover the shortfall at the closest-approach point)
+ const k=(r-m)/Math.max(.35,Math.sin(PI*t));return[n[0]*k,n[1]*k]}
 // re-anchor the plant lock (PLANT.e, rigLockOffsets) at the side-step's drawn feet (after its leg IK)
 function sstHandBack(M){const H=HB,S=SST.s,e=PLANT.e||(PLANT.e={soft:1});let L=e._fl;
  if(!L)L=e._fl=[{on:0,p:[0,0],r:0,o:[0,0],y:P.yaw},{on:0,p:[0,0],r:0,o:[0,0],y:P.yaw}];
