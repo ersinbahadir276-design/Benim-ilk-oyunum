@@ -126,12 +126,48 @@ export default function hero(ALL) {
   C({ name: 'cape', mat: 'cloth', k: 0.01, tau: 0.03, sdf: Sub(0.004, capeD, holes), boneFn: (x, y) => { const t = (y0 - y) / (y0 - y1);
     if (y > y0 - 0.08) return [['UpperChest', 1]]; return [['CapeA', Math.max(0, 1 - t * 2.2) + 1e-3], ['CapeB', Math.max(0, 1 - Math.abs(t - 0.5) * 2.2)], ['CapeC', Math.max(0, t * 2.2 - 1.2)]]; } });
 
+  // ------------------------------------------------------------ heraldry (oturum 8): moon sigil, sword baldric, crimson tabard, belt pouch
+  // Raised bronze crescent on the breastplate — the Moon Swordsman's mark. Built as a 2D crescent extruded along z and clipped to a thin
+  // skin just outside the cuirass, so it always hugs the plate however the breastplate is reshaped.
+  const zRod = (cx, cy, r) => cone([cx, cy, -0.4], [cx, cy, 0.4], r, r);
+  const crescent = Sub(0.002, zRod(0, 1.53, 0.064), zRod(0.03, 1.548, 0.054));
+  const skin = (t0, t1) => Sub(0.001, grow(cuirSolid, t1), grow(cuirSolid, t0));
+  C({ name: 'sigil', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.002, sdf: I(0.002, skin(-0.002, 0.007), crescent, zcut(0.08, -1)) });
+  C({ name: 'sigilStar', mat: 'rivet', bone: 'UpperChest', rigid: true, k: 0, sdf: I(0.001, skin(-0.002, 0.009), zRod(0.036, 1.524, 0.012), zcut(0.08, -1)) });
+  // leather baldric from the right shoulder down across the chest to the left hip (follows the plate surface; the cape hides the back run)
+  const bn = v3.norm([0.669, 0.743, 0]), bc = [0, 1.395, 0], bw = 0.021;
+  const band = (w) => I(0, plane(v3.add(bc, v3.mul(bn, w)), bn), plane(v3.sub(bc, v3.mul(bn, w)), v3.mul(bn, -1)));
+  C({ name: 'baldric', mat: 'leather', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.002, I(0.003, skin(0.004, 0.013), band(bw), slab(1.3, 1.7)), armHoles) });
+  C({ name: 'baldricBuckle', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.002, sdf: Sub(0.002, I(0.002, skin(0.01, 0.019), band(bw + 0.007), symX(plane([0.022, 0, 0], [1, 0, 0])), zcut(0.1, -1), plane([0, 1.42, 0], [0, 1, 0])),
+    I(0.002, skin(0.0, 0.03), band(bw - 0.008), symX(plane([0.012, 0, 0], [1, 0, 0])))) });
+  C({ name: 'baldricRivets', mat: 'rivet', bone: 'UpperChest', rigid: true, k: 0, sdf: U(0, ...[-0.15, -0.09, 0.09, 0.15].map((x) => { const y = bc[1] - x * bn[0] / bn[1];
+    return I(0, skin(0.006, 0.019), sphere([x, y, 0.3], 0.135), cone([x, y, -0.4], [x, y, 0.4], 0.0075, 0.0075)); })) });
+  // crimson tabard hanging from the belt between the tassets: one cloth panel, folded, ragged hem, split weight to both thighs below
+  const tabY0 = 1.11, tabY1 = 0.6;
+  const tabFold = (x, y) => { const t = Math.max(0, Math.min(1, (tabY0 - y) / (tabY0 - tabY1))); return t * (0.006 * Math.sin(x * 70 + 0.6) + 0.004 * fbm(x * 14, y * 6, 0.5, 2)); };
+  const tabHem = { d: (x, y) => (tabY1 + 0.02 + 0.05 * Math.max(0, fbm(x * 22, 2.1, 0.3, 3)) + 0.03 * Math.abs(x) / 0.08) - y, bb: [-1, tabY1, -1, 1, 3, 1] };
+  // bend (shift along z) rather than displace, so the thin panel keeps its thickness and never punches holes
+  const bendZ = (a, f, amp) => ({ d: (x, y, z) => a.d(x, y, z - f(x, y)) * 0.9, bb: [a.bb[0], a.bb[1], a.bb[2] - amp, a.bb[3], a.bb[4], a.bb[5] + amp] });
+  const tabard = I(0.003, bendZ(box([0, (tabY0 + tabY1) / 2, 0.198], [0.075, (tabY0 - tabY1) / 2, 0.0055], rot.x(-0.1), 0.004), tabFold, 0.012), tabHem);
+  C({ name: 'tabard', mat: 'cloth', k: 0.006, tau: 0.02, sdf: tabard, boneFn: (x, y) => { const d = Math.max(0, Math.min(1, (1.06 - y) / 0.3)), t = Math.max(0, Math.min(1, (x + 0.05) / 0.1));
+    return [['Hips', 1 - d * 0.8 + 1e-3], ['leftUpperLeg', d * 0.8 * t], ['rightUpperLeg', d * 0.8 * (1 - t)]]; } });
+  C({ name: 'tabardSigil', mat: 'trim', k: 0.002, tau: 0.02, sdf: I(0.002, shell(tabard, 0.002, 0.003), zcut(0.18, -1), Sub(0.002, zRod(0, 0.84, 0.048), zRod(0.022, 0.854, 0.04))), boneFn: () => [['Hips', 1]] });
+  // belt pouch on the right hip (behind the tassets) and a sheathed dagger on the left hip
+  const pR = rot.y(-2.2);
+  C({ name: 'pouch', mat: 'leather', bone: 'Hips', rigid: true, k: 0.005, sdf: U(0.004, box([-0.205, 1.075, -0.075], [0.036, 0.042, 0.022], pR, 0.012), box([-0.208, 1.112, -0.077], [0.039, 0.012, 0.025], pR, 0.006)) });
+  C({ name: 'pouchClasp', mat: 'trim', bone: 'Hips', rigid: true, k: 0.002, sdf: box([-0.226, 1.1, -0.09], [0.008, 0.01, 0.006], pR, 0.003) });
+  const dg0 = [0.226, 1.15, -0.06], dg1 = [0.258, 0.955, -0.1];
+  C({ name: 'dagger', mat: 'leather', bone: 'Hips', rigid: true, k: 0.004, sdf: cone(dg0, dg1, 0.016, 0.01) });
+  C({ name: 'daggerChape', mat: 'trim', bone: 'Hips', rigid: true, k: 0.002, sdf: I(0.002, cone(dg0, dg1, 0.0175, 0.0115), slab(0.95, 0.985)) });
+  C({ name: 'daggerGuard', mat: 'trim', bone: 'Hips', rigid: true, k: 0.002, sdf: U(0.003, box([0.225, 1.155, -0.06], [0.01, 0.007, 0.032], rot.x(0.2), 0.003), sphere([0.222, 1.21, -0.054], 0.012)) });
+  C({ name: 'daggerGrip', mat: 'leather', bone: 'Hips', rigid: true, k: 0.002, sdf: cone([0.225, 1.16, -0.06], [0.222, 1.2, -0.055], 0.008, 0.008) });
+
   // ------------------------------------------------------------ mirror the left side
   const swap = (n) => n.startsWith('left') ? 'right' + n.slice(4) : n.startsWith('right') ? 'left' + n.slice(5) : n;
   for (const p of P.slice()) if (p.side) P.push({ ...p, side: 0, name: p.name + 'R', sdf: mirrorX(p.sdf), bone: p.bone && swap(p.bone), boneFn: p.boneFn && ((x, y, z) => p.boneFn(-x, y, z).map(([b, w]) => [swap(b), w])) });
 
   return {
-    name: 'hero', voxel: 0.005, tris: 21000, err: 0.0014, bones, parts: P,
+    name: 'hero', voxel: 0.005, tris: 23000, err: 0.0014, bones, parts: P,
     decals: [{ mat: 'glow', sdf: grow(U(0, slitH, slitV), 0.0012), onPart: ['helm'] }],
     mats: {
       plate: { col: [0.2, 0.205, 0.235], gloss: 0.62, metal: 1, wear: 0.55, edge: [0.7, 0.72, 0.78], dirt: 0.45, var: 0.1, freq: 22 },
