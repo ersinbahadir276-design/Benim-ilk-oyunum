@@ -10,7 +10,7 @@ const FIK={on:1,pinH:1,w:0,off:0,dbg:null,lock:1,rh:[0,0],rd:[0,0],lockW:[0,0],a
 // Contact point: the ankle or the toe joint, whichever is nearer its rest height. The motion clips plant on the heel,
 // roll over the sole and push off from the toes (heel already up), so an ankle-only test never saw a planted clip foot.
 // When the contact moves from heel to toe the anchor is handed over where the toe is drawn, so nothing jumps.
-const FLOCK={on:.03,off:.075,drift:.34,up:30,down:14,vSlow:1.2,vFast:3.5,lift:.045};
+const FLOCK={rclr:1,on:.03,off:.075,drift:.34,up:30,down:14,vSlow:1.2,vFast:3.5,lift:.045};
 // plant lock (PLANT): states without a stride-matched gait (standing/turning in place, crouch-walk, guarding while
 // side-stepping, charging) pin each foot that the pose marks as planted at its world spot, like the NPC rigs (RLOCK).
 // When a pinned foot drifts too far from where the pose wants it (or the body has turned too far over it), it re-steps:
@@ -107,12 +107,17 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
   if(A&&FIK.cpi[i]!==L.ti){const D=FIK.dl[i];A=FIK.anc[i]=[L.cp[0]+D[0],L.cp[1],L.cp[2]+D[1]]}FIK.cpi[i]=L.ti;
   const pp=pw&&(L.ti?pw.t:pw.a);FIK.v[i]=pp&&dt?Math.hypot(L.cp[0]-pp[0],L.cp[2]-pp[2])/dt:0;FIK.pw[i]={a:L.wp,t:L.wt};
   // (a start-ramp swing foot, see startSwing in 32-anim.js, also gets the clearance: the clip lifts it only by its blend share)
-  const ss=startSwing(i),sweep=can&&!FIK.held[i]?Math.max(ss?1:0,sst(FLOCK.vSlow,FLOCK.vFast,FIK.v[i]))*(1-sst(.03,.08,L.c)):0;FIK.clr[i]=Math.max(sweep,FIK.clr[i]*(1-(dt?Math.min(1,dt*20):1)));L.clr=FIK.clr[i]*FLOCK.lift*(1+cl((FIK.v[i]-FLOCK.vFast)/8,0,1.5));
+  const ss=startSwing(i),clr=()=>{const sweep=can&&!FIK.held[i]?Math.max(ss?1:0,sst(FLOCK.vSlow,FLOCK.vFast,FIK.v[i]))*(1-sst(.03,.08,L.c)):0;FIK.clr[i]=Math.max(sweep,FIK.clr[i]*(1-(dt?Math.min(1,dt*20):1)));L.clr=FIK.clr[i]*FLOCK.lift*(1+cl((FIK.v[i]-FLOCK.vFast)/8,0,1.5))};
+  if(!FLOCK.rclr)clr();
   // (in the start ramp the stance foot falls behind the clip's own foot while the walk share is small: it may drift
   // further, and keeps that allowance (FIK.rh) until it lifts, so it is not torn loose on the ground when the ramp ends)
   const sr=startRamp();if(sr&&FIK.held[i])FIK.rh[i]=1;
   if(A&&(!can||ss||L.c>FLOCK.off||Math.hypot(L.cp[0]-A[0],L.cp[2]-A[2])>FLOCK.drift*(sr||FIK.rh[i]?SSTART.drift:1)))FIK.held[i]=0;
   if(!FIK.held[i]){if(FIK.rh[i])FIK.rd[i]=1;FIK.rh[i]=0}// rd: a ramp-held foot unwinds its larger offset over the swing
+  // (run 55: the clearance is decided after the release, so a foot let go on the ground this frame (a start-ramp swing
+  // foot: in a very slow walk the clip lifts it only by its 35 % share) is lifted on the same frame its pin starts to
+  // unwind. Before, the first 23 % of the pin offset unwound with the sole still on the ground: a 1.4-3.7 cm slide per step.)
+  if(FLOCK.rclr)clr();
   if(!FIK.held[i]&&can&&!ss&&L.c<FLOCK.on&&(FIK.v[i]<FLOCK.vSlow||startRamp())){
    // pin where the foot is shown right now (FK blended with a fading old anchor), so re-planting never pops
    const lw=A?FIK.lockW[i]:0;FIK.anc[i]=A=A?[lp(L.cp[0],A[0],lw),L.cp[1],lp(L.cp[2],A[2],lw)]:[L.cp[0],L.cp[1],L.cp[2]];FIK.held[i]=1}

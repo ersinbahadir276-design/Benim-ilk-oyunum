@@ -29,6 +29,8 @@ const clipHas=k=>{if(!CLIP.init)animInit();return!!(CLIP.ready&&CLIP.clips[k])};
 // first-order, both ways), and a walk that starts from rest begins at the walk loop's passing pose nearest the old phase
 // (CLIP.pass: feet closest together front-to-back, one foot on the ground): the pose a step out of a standstill starts from.
 // The phase rate still uses the true speed, so planted feet keep matching the ground. SSTART.on=0 = the old instant blend.
+// WNORM (run 55): cadence of the unplanted gait phases normalised by the moving clip share (see gaitUpdate). on=0 = old.
+const WNORM={on:1,d0:.04,d1:.15};
 const SSTART={on:1,tau:.13,rest:.03,drift:1.8,vStop:.5,unwind:.08};
 // during the start / stop ramp (walk share between 2 and 98 %) foot i is a swing foot if the walk loop has it off the
 // ground at the current phase; the stride lock (32-footik.js) then lets it go instead of pinning it while the body moves
@@ -62,6 +64,11 @@ function gaitUpdate(dt,moving){if(!CLIP.init)animInit();if(!CLIP.ready)return;co
  let rate=0,wm=0,gb=0,lo=0,hi=0;for(const k in W){const c=CLIP.clips[k];if(!c||!GAIT_REF[k])continue;rate+=W[k]*cl(s0/GAIT_REF[k],.45,1.6)/c.dur;
   wm+=W[k];lo+=W[k]*.3/c.dur;hi+=W[k]*1.8/c.dur;const g=CLIP.sweep&&CLIP.sweep[k];if(g)gb+=W[k]*g[Math.floor(CGAIT.ph*g.length)%g.length]}
  CLIP.planted=0;if(CLIP.match&&wm>.05&&gb>.3*wm){rate=cl(s0/gb,lo/wm,hi/wm);CLIP.planted=1}
+ // Run 55: the unplanted part of the cycle (double support, flight) used to run at rate x the moving share: a 0.55 m/s
+ // walk is 35 % walk clip + 65 % idle, so double support crawled at 0.35x cadence while the body kept moving. The pinned
+ // foot's drift grew until the stride lock tore it loose on the ground (2-4 cm pop per step, 0.10 m slide per metre).
+ // Now it runs at the moving clips' own cadence (rate / moving share), faded in once the start ramp's speed has caught up.
+ else if(CLIP.match&&WNORM.on&&wm>.05&&wm<1){const k=sst(WNORM.d1,WNORM.d0,Math.abs(s0-s));rate*=1+(1/wm-1)*k}
  // stopping: the cadence clamp (lo) kept the loop cycling at 0.3x while the body had already stopped, so the feet
  // walked on the spot under the plant lock; slowing down below SSTART.vStop, the phase now winds down with the speed
  if(SSTART.on&&s0<s)rate*=sst(SSTART.vStop*.25,SSTART.vStop,s0);
