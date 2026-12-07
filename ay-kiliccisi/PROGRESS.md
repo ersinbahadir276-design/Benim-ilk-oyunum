@@ -146,3 +146,4 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
   öfke çubuğu, boss adı + duruş çubuğu, hızlı yolculuk, manhwa görünümü (sabit oranlı paneller, sıra kuyruğu),
   görev pusulası, yeni sesler. Düzeltilenler: açılış sırası (Veyra/hikâye), kese ve mühür toplama artık oyun
   adımında, kavgada 4 m algı, Veyra'ya düşman vuruşu, Kırık Diş yere vurma halkası. s-loop.js 71/71.
+- Rutin çalışma 8 (2026-12-07): köy NPC'leri (köylü, tüccar, muhafız) mesafeye eşli adım + adım kilidi (45-rig.js `gaitPose(q,ph,a,run,r,L)`, `rgLeg`, `rigFootIK(...,lk)`, `rigLock/rigUnlock`); kayma 0,45 → 0,022 m/m, dönerken 0,54 → 0,049. Test: s-npcstride.js 18/18. Ayrıntı: kökteki PROGRESS.md.

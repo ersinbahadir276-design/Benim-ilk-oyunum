@@ -21,7 +21,7 @@ function agentFace(a,tx,tz,dt,rate=8){a.yaw+=angd(Math.atan2(tx-a.x,tz-a.z),a.ya
 function agentMove(a,tx,tz,speed,dt,rad,turn=7){const dx=tx-a.x,dz=tz-a.z,d=Math.hypot(dx,dz);if(d<.05){a.spd=lp(a.spd||0,0,Math.min(1,dt*10));return d}
  const ty=Math.atan2(dx,dz);a.yaw+=angd(ty,a.yaw)*Math.min(1,dt*turn);const f=Math.max(.25,Math.cos(angd(ty,a.yaw))),s=Math.min(speed*f,d/Math.max(dt,1e-3));
  let nx=a.x+Math.sin(a.yaw)*s*dt,nz=a.z+Math.cos(a.yaw)*s*dt;if(!a.swims&&depthAt(nx,nz)>.6){nx=a.x;nz=a.z}const p=collide(nx,nz,rad);
- const moved=Math.hypot(p[0]-a.x,p[1]-a.z);a.x=p[0];a.z=p[1];a.spd=lp(a.spd||0,moved/Math.max(dt,1e-3),Math.min(1,dt*10));
+ const moved=Math.hypot(p[0]-a.x,p[1]-a.z);a.mvd=(a.mvd||0)+moved;a.x=p[0];a.z=p[1];a.spd=lp(a.spd||0,moved/Math.max(dt,1e-3),Math.min(1,dt*10));
  a.stuck=moved<s*dt*.25?(a.stuck||0)+dt:0;if(a.stuck>.9){a.stuck=0;a.yaw+=(a.side||1)*1.2;a.side=-(a.side||1)}return d}
 // is the player behind this agent (for takedowns)? angle from the agent's facing to the player
 const behind=(a,P,limit=1.95)=>Math.abs(angd(Math.atan2(P.x-a.x,P.z-a.z),a.yaw+(a.hyaw||0)))>limit;
