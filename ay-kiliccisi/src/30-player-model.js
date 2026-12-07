@@ -22,15 +22,18 @@ function buildPlayer(TX){PLD=heroBuild();skInit();
  SK.R[HB.rightThumbProximal]=r3m(rY(.2),rZ(.45));SK.R[HB.rightThumbIntermediate]=rZ(.6);SK.R[HB.rightThumbDistal]=rZ(.45);
  heroMesh(TX)}
 // ---------- pose application (procedural joint angles) + optional arm IK targets
-const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0};
+const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0,pelY:0,pelZ:0,Lft:0,Rft:0};
 function applyPose(q){const R=SK.R,H=HB;
- R[H.hips]=rX(q.pel);R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
- R[H.leftUpperLeg]=r3m(rX(q.LthX),rZ(q.LthZ));R[H.rightUpperLeg]=r3m(rX(q.RthX),rZ(q.RthZ));R[H.leftLowerLeg]=rX(q.Lkn);R[H.rightLowerLeg]=rX(q.Rkn);
- R[H.leftFoot]=rX(cl(-(q.pel+q.LthX+q.Lkn),-.9,.9));R[H.rightFoot]=rX(cl(-(q.pel+q.RthX+q.Rkn),-.9,.9));
+ // foot IK (src/32-anim.js): body drops to the lower foot's ground, each leg re-solved so its ankle reaches its own ground
+ let LthX=q.LthX,Lkn=q.Lkn,RthX=q.RthX,Rkn=q.Rkn,dRoot=0;const gL=q.gL||0,gR=q.gR||0;
+ if(Math.abs(gL)>.003||Math.abs(gR)>.003){dRoot=Math.min(gL,gR,.25);[LthX,Lkn]=legIK(q.pel,LthX,Lkn,gL-dRoot);[RthX,Rkn]=legIK(q.pel,RthX,Rkn,gR-dRoot)}
+ R[H.hips]=r3m(rY(q.pelY||0),r3m(rZ(q.pelZ||0),rX(q.pel)));R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY-(q.pelY||0)*.5),rZ(q.spZ-(q.pelZ||0))));R[H.chest]=r3m(rX(q.chX),rY(q.chY-(q.pelY||0)*.5));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
+ R[H.leftUpperLeg]=r3m(rX(LthX),rZ(q.LthZ-(q.pelZ||0)));R[H.rightUpperLeg]=r3m(rX(RthX),rZ(q.RthZ-(q.pelZ||0)));R[H.leftLowerLeg]=rX(Lkn);R[H.rightLowerLeg]=rX(Rkn);
+ const sl=q.slope||0;R[H.leftFoot]=rX(cl(-(q.pel+LthX+Lkn)+(q.Lft||0)-sl,-1.1,1.1));R[H.rightFoot]=rX(cl(-(q.pel+RthX+Rkn)+(q.Rft||0)-sl,-1.1,1.1));
  R[H.leftUpperArm]=r3m(rY(q.LaY),r3m(rX(q.LaX),rZ(-q.LaZ)));R[H.leftLowerArm]=rY(-q.Lel);R[H.leftHand]=r3m(rX(q.LwX),rY(q.LwY));
  R[H.rightUpperArm]=r3m(rY(q.RaY),r3m(rX(q.RaX),rZ(q.RaZ)));R[H.rightLowerArm]=rY(q.Rel);R[H.rightHand]=r3m(rX(q.RwX),r3m(rY(q.RwY),rZ(q.RwZ)));
  const e=(th,kn)=>SK.L1*Math.cos(q.pel+th)+SK.L2*Math.cos(q.pel+th+kn);
- SK.root=[0,-(SK.L1+SK.L2-Math.max(e(q.LthX,q.Lkn),e(q.RthX,q.Rkn)))+q.hipY,0];skUpdate();
+ SK.root=[0,-(SK.L1+SK.L2-Math.max(e(LthX,Lkn)+gL-dRoot,e(RthX,Rkn)+gR-dRoot))+q.hipY+dRoot,0];skUpdate();
  // reverse grip (blade tip down, both hands): right hand to a point in front of the chest, blade axis turned straight down
  if(q.rev>.02){const h=lp(1.02,.82,cl(q.revDn||0,0,1));armIK('right',[-.02,h,.27],[-.6,.2,-.5],[0,-1,0],q.rev)}
  // left hand joins the grip (two-handed swings, charged heavy attack, guard, reverse grip)

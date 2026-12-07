@@ -670,15 +670,18 @@ function buildPlayer(TX){PLD=heroBuild();skInit();
  SK.R[HB.rightThumbProximal]=r3m(rY(.2),rZ(.45));SK.R[HB.rightThumbIntermediate]=rZ(.6);SK.R[HB.rightThumbDistal]=rZ(.45);
  heroMesh(TX)}
 // ---------- pose application (procedural joint angles) + optional arm IK targets
-const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0};
+const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0,pelY:0,pelZ:0,Lft:0,Rft:0};
 function applyPose(q){const R=SK.R,H=HB;
- R[H.hips]=rX(q.pel);R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
- R[H.leftUpperLeg]=r3m(rX(q.LthX),rZ(q.LthZ));R[H.rightUpperLeg]=r3m(rX(q.RthX),rZ(q.RthZ));R[H.leftLowerLeg]=rX(q.Lkn);R[H.rightLowerLeg]=rX(q.Rkn);
- R[H.leftFoot]=rX(cl(-(q.pel+q.LthX+q.Lkn),-.9,.9));R[H.rightFoot]=rX(cl(-(q.pel+q.RthX+q.Rkn),-.9,.9));
+ // foot IK (src/32-anim.js): body drops to the lower foot's ground, each leg re-solved so its ankle reaches its own ground
+ let LthX=q.LthX,Lkn=q.Lkn,RthX=q.RthX,Rkn=q.Rkn,dRoot=0;const gL=q.gL||0,gR=q.gR||0;
+ if(Math.abs(gL)>.003||Math.abs(gR)>.003){dRoot=Math.min(gL,gR,.25);[LthX,Lkn]=legIK(q.pel,LthX,Lkn,gL-dRoot);[RthX,Rkn]=legIK(q.pel,RthX,Rkn,gR-dRoot)}
+ R[H.hips]=r3m(rY(q.pelY||0),r3m(rZ(q.pelZ||0),rX(q.pel)));R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY-(q.pelY||0)*.5),rZ(q.spZ-(q.pelZ||0))));R[H.chest]=r3m(rX(q.chX),rY(q.chY-(q.pelY||0)*.5));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
+ R[H.leftUpperLeg]=r3m(rX(LthX),rZ(q.LthZ-(q.pelZ||0)));R[H.rightUpperLeg]=r3m(rX(RthX),rZ(q.RthZ-(q.pelZ||0)));R[H.leftLowerLeg]=rX(Lkn);R[H.rightLowerLeg]=rX(Rkn);
+ const sl=q.slope||0;R[H.leftFoot]=rX(cl(-(q.pel+LthX+Lkn)+(q.Lft||0)-sl,-1.1,1.1));R[H.rightFoot]=rX(cl(-(q.pel+RthX+Rkn)+(q.Rft||0)-sl,-1.1,1.1));
  R[H.leftUpperArm]=r3m(rY(q.LaY),r3m(rX(q.LaX),rZ(-q.LaZ)));R[H.leftLowerArm]=rY(-q.Lel);R[H.leftHand]=r3m(rX(q.LwX),rY(q.LwY));
  R[H.rightUpperArm]=r3m(rY(q.RaY),r3m(rX(q.RaX),rZ(q.RaZ)));R[H.rightLowerArm]=rY(q.Rel);R[H.rightHand]=r3m(rX(q.RwX),r3m(rY(q.RwY),rZ(q.RwZ)));
  const e=(th,kn)=>SK.L1*Math.cos(q.pel+th)+SK.L2*Math.cos(q.pel+th+kn);
- SK.root=[0,-(SK.L1+SK.L2-Math.max(e(q.LthX,q.Lkn),e(q.RthX,q.Rkn)))+q.hipY,0];skUpdate();
+ SK.root=[0,-(SK.L1+SK.L2-Math.max(e(LthX,Lkn)+gL-dRoot,e(RthX,Rkn)+gR-dRoot))+q.hipY+dRoot,0];skUpdate();
  // reverse grip (blade tip down, both hands): right hand to a point in front of the chest, blade axis turned straight down
  if(q.rev>.02){const h=lp(1.02,.82,cl(q.revDn||0,0,1));armIK('right',[-.02,h,.27],[-.6,.2,-.5],[0,-1,0],q.rev)}
  // left hand joins the grip (two-handed swings, charged heavy attack, guard, reverse grip)
@@ -794,6 +797,93 @@ function heroMeshOld(TX){const B=PLD.bones,H=HB,P=i=>B[i].r,parts={armor:[],cape
  const mk=(list,o)=>{if(!list.length)return;const g=merge(list);const nv=g.P.length/3,J=new Uint8Array(nv*4),Wt=new Float32Array(nv*4);let off=0;for(const p of list){J.set(p.J4,off*4);Wt.set(p.W4,off*4);off+=p.P.length/3}
   if(!g.N||g.N.length!==g.P.length)normals(g);return addSkin(g,J,Wt,o)};
  HERO.armor=mk(parts.armor,{out:.004,outCol:OUT,shade:.95});HERO.cape=mk(parts.cape,{out:0,shade:.8,ds:1});HERO.glow=mk(parts.glow,{unlit:1,col:[1,.25,.15],shade:0})}
+// ---- 32-anim.js
+// ===================== hero locomotion animation: keyframed gait clips, speed blending, idle, turn lean, foot IK =====================
+// The old gait was a single sine wave. Here each locomotion style is a keyframed clip whose curves follow measured
+// human gait (contact → loading → mid-stance → toe-off → swing). Curves are sampled with cyclic Catmull-Rom splines,
+// clips are blended by speed on a shared phase (u = 0: left heel strike), and the legs are re-solved with two-bone IK
+// so the feet sit on sloped ground. Angles are radians in applyPose's convention: thigh X < 0 = forward, knee > 0 = bent,
+// arm X > 0 = back, foot offset > 0 = toes down, pel/sp > 0 = lean forward.
+const ANIM={};
+// ---- clip channels. Leg channels are written for the LEFT leg; the right leg reads them half a cycle later.
+// Arm channels are for the LEFT arm (swings opposite the left leg); body channels cover the whole cycle.
+ANIM.clips={
+ walk:{// 1.6 m stride, about 1.8 steps per second
+  th:[[0,-.4],[.12,-.33],[.3,-.05],[.5,.24],[.6,.16],[.72,-.2],[.86,-.45]],
+  kn:[[0,.06],[.12,.28],[.3,.1],[.48,.12],[.6,.62],[.72,1.02],[.84,.62],[.95,.08]],
+  ft:[[0,-.26],[.08,0],[.3,-.05],[.48,.06],[.6,.34],[.7,.14],[.85,-.12]],
+  aX:[[0,-.3],[.5,.24]],el:[[0,.55],[.5,.3]],
+  hipY:[[0,0],[.3,.006],[.5,0],[.8,.006]],
+  pelY:[[0,.1],[.5,-.1]],pelZ:[[0,0],[.25,.05],[.5,0],[.75,-.05]],spZ:[[0,0],[.25,-.035],[.5,0],[.75,.035]],
+  chY:[[0,-.12],[.5,.12]],pel:[[0,.03]],spX:[[0,.03]],hdX:[[0,-.02],[.25,.02],[.5,-.02],[.75,.02]]},
+ jog:{// 2.6 m stride with a short flight phase (stance 0–.36)
+  th:[[0,-.55],[.14,-.18],[.34,.34],[.46,.38],[.62,-.25],[.8,-.78],[.92,-.7]],
+  kn:[[0,.3],[.1,.62],[.3,.32],[.44,.95],[.58,1.75],[.72,1.85],[.86,.95],[.96,.38]],
+  ft:[[0,-.14],[.1,.04],[.3,.22],[.38,.48],[.55,.15],[.8,-.1]],
+  aX:[[0,-.55],[.5,.42]],el:[[0,1.3],[.5,1.05]],
+  hipY:[[0,0],[.3,0],[.43,.035],[.5,0],[.8,0],[.93,.035]],// stance height comes from the leg geometry; only the flight phase lifts
+  pelY:[[0,.13],[.5,-.13]],pelZ:[[0,0],[.18,.04],[.5,0],[.68,-.04]],spZ:[[0,0],[.18,-.03],[.5,0],[.68,.03]],
+  chY:[[0,-.2],[.5,.2]],pel:[[0,.11]],spX:[[0,.1]],hdX:[[0,-.06],[.14,.02],[.5,-.06],[.64,.02]]},
+ sprint:{// 4 m stride, long flight, high knee drive, strong forward lean
+  th:[[0,-.62],[.12,-.15],[.3,.5],[.42,.55],[.56,-.2],[.74,-1.05],[.88,-.95]],
+  kn:[[0,.35],[.1,.6],[.28,.4],[.42,1.35],[.56,2.15],[.7,2.05],[.84,1.1],[.95,.45]],
+  ft:[[0,-.05],[.1,.12],[.28,.32],[.36,.62],[.5,.25],[.8,-.05]],
+  aX:[[0,-.95],[.5,.7]],el:[[0,1.5],[.5,1.0]],
+  hipY:[[0,0],[.26,0],[.4,.05],[.5,0],[.76,0],[.9,.05]],
+  pelY:[[0,.16],[.5,-.16]],pelZ:[[0,0],[.15,.035],[.5,0],[.65,-.035]],spZ:[[0,0],[.15,-.025],[.5,0],[.65,.025]],
+  chY:[[0,-.26],[.5,.26]],pel:[[0,.2]],spX:[[0,.2]],hdX:[[0,-.14]]},
+ sneak:{// crouched heel-to-toe creep
+  th:[[0,-1.3],[.3,-.95],[.5,-.72],[.62,-.8],[.8,-1.2]],
+  kn:[[0,1.6],[.3,1.7],[.5,1.85],[.68,2.1],[.85,1.75]],
+  ft:[[0,-.15],[.4,0],[.55,.3],[.75,0]],
+  aX:[[0,-.15],[.5,.1]],el:[[0,.95],[.5,.85]],
+  hipY:[[0,0]],
+  pelY:[[0,.08],[.5,-.08]],pelZ:[[0,0],[.25,.04],[.5,0],[.75,-.04]],spZ:[[0,0],[.25,-.03],[.5,0],[.75,.03]],
+  chY:[[0,-.08],[.5,.08]],pel:[[0,.36]],spX:[[0,.32]],hdX:[[0,-.5]]}};
+// stride length (m per full cycle = two steps) at a given speed; the phase advances 2π per stride
+// (walk ~1.6 m at 2.2 m/s, jog 2.7 m at 3.7 m/s ≈ 165 steps/min, sprint 3.6 m at 6.6 m/s ≈ 220 steps/min)
+ANIM.stride=(spd,crouch)=>crouch?lp(.9,1.3,cl(spd/1.9,0,1)):spd<2.2?lp(1.0,1.6,cl(spd/2.2,0,1)):spd<3.7?lp(1.6,2.7,(spd-2.2)/1.5):lp(2.7,3.6,cl((spd-3.7)/2.9,0,1));
+// clip weights at a given speed: walk below ~2.4 m/s, jog at the normal 3.7 m/s, sprint above ~5.5 m/s
+ANIM.weights=(spd)=>{const j=sst(2.0,3.2,spd),s=sst(4.4,6.0,spd);return{walk:1-j,jog:j*(1-s),sprint:s}};
+// cyclic Catmull-Rom sample of a key list [[u,v],...] (u in [0,1), sorted)
+function animCurve(K,u){const n=K.length;if(n===1)return K[0][1];u-=Math.floor(u);let i=n-1;for(let k=0;k<n;k++)if(K[k][0]<=u)i=k;
+ const k1=K[i],k2=K[(i+1)%n],k0=K[(i-1+n)%n],k3=K[(i+2)%n],u1=k1[0],u2=k2[0]+(i+1>=n?1:0),span=u2-u1||1,t=(u-u1)/span;
+ // tangents scaled to the local span so uneven key spacing does not overshoot
+ const p0=k0[1],p1=k1[1],p2=k2[1],p3=k3[1],u0=k0[0]-(i-1<0?1:0),u3=k3[0]+(i+2>=n?1:0),m1=(p2-p0)/((u2-u0)||1)*span,m2=(p3-p1)/((u3-u1)||1)*span;
+ const t2=t*t,t3=t2*t;return(2*t3-3*t2+1)*p1+(t3-2*t2+t)*m1+(-2*t3+3*t2)*p2+(t3-t2)*m2}
+// sample one clip at phase u into pose q (weighted add)
+function animAdd(q,clip,u,w){if(w<=0)return;const C=ANIM.clips[clip],add=(k,v)=>{q[k]=(q[k]||0)+v*w},v=(k,uu)=>animCurve(C[k],uu);
+ add('LthX',v('th',u));add('RthX',v('th',u+.5));add('Lkn',v('kn',u));add('Rkn',v('kn',u+.5));add('Lft',v('ft',u));add('Rft',v('ft',u+.5));
+ add('LaX',v('aX',u));add('RaX',v('aX',u+.5));add('Lel',v('el',u));add('Rel',v('el',u+.5));
+ for(const k of['hipY','pelY','pelZ','spZ','chY','pel','spX','hdX'])add(k,v(k,u))}
+// full locomotion pose: blend clips by speed on the shared phase, fade in from the idle stance at low speed.
+// The right hand carries the greatsword, so its swing is damped and centred on the carry pose.
+function animLocomotion(q,ph,spd,crouch,mv){const u=ph/(2*PI),L={};
+ if(crouch)animAdd(L,'sneak',u,1);else{const w=ANIM.weights(spd);for(const k in w)animAdd(L,k,u,w[k])}
+ const amp=crouch?Math.max(.35,mv):mv;// standing still keeps the clip's base posture (crouch) but no stepping
+ for(const k in L){const base=k==='pel'||k==='spX'||k==='hdX'?L[k]:(q[k]||0)+(L[k]-(q[k]||0))*amp;q[k]=base}
+ if(!crouch){q.pel*=mv;q.spX*=mv}
+ q.RaX=-.3+(q.RaX+.3)*.45;q.Rel=lp(.55,q.Rel,.5);q.LaZ=1.22-.1*mv;q.RaZ=1.12;q.hdY=-(q.pelY||0)*.6-(q.chY||0)*.5}
+// idle: slow breathing, weight carried on one leg, a relaxed knee, occasional look around
+function animIdle(q,t){const br=Math.sin(t*1.7),sw=Math.sin(t*.37),look=Math.sin(t*.23)+.5*Math.sin(t*.61);
+ q.chX=br*.025;q.hdX=-br*.012;q.spX=.02;q.hipY=-.012+br*.003;q.pelZ=.035*sw;q.spZ=-.03*sw;
+ q.LthZ=.04+.02*Math.max(0,sw);q.RthZ=-.04-.02*Math.max(0,-sw);q.Lkn=.06+.1*Math.max(0,-sw);q.Rkn=.06+.1*Math.max(0,sw);q.LthX=-.04*Math.max(0,-sw);q.RthX=-.04*Math.max(0,sw);
+ q.LaX=.05+br*.02;q.Lel=.25+br*.03;q.RaX=-.3+br*.015;q.hdY=look*.22;q.chY=look*.05}
+// lean into turns while moving (body roll about the feet) and a short settle when the hero stops
+function animLean(q,dt,spd){const A=ANIM;const y=P.yaw;if(A.ly===undefined)A.ly=y;const rate=dt>0?angd(y,A.ly)/dt:0;A.ly=y;
+ A.turn=lp(A.turn||0,cl(rate,-6,6),Math.min(1,dt*8));const k=cl(spd/6,0,1);q.spZ=(q.spZ||0)-A.turn*.05*k;q.pelZ=(q.pelZ||0)-A.turn*.035*k;q.hdY=(q.hdY||0)+A.turn*.06;
+ const acc=dt>0?(spd-(A.ls??spd))/dt:0;A.ls=spd;A.acc=lp(A.acc||0,cl(acc,-20,20),Math.min(1,dt*6));q.spX=(q.spX||0)+cl(A.acc*.012,-.12,.12)}
+// ---- foot IK: ground height under each foot, relative to the ground under the hero, smoothed. Used by applyPose.
+function animGround(dt){const A=ANIM,st=P.st,on=!P.air&&(st==='move'||st==='land'||st==='block'||st==='parry'||st==='charge'||st==='drink'||st==='shoot'||st==='attack'||st==='heavy');
+ const c=Math.cos(P.yaw),s=Math.sin(P.yaw),g0=P.y,k=Math.min(1,dt*14);
+ for(const[side,key]of[['leftFoot','gL'],['rightFoot','gR']]){let g=0;if(on&&SK.GP){const f=SK.GP[HB[side]],x=P.x+(c*f[0]+s*f[2])*PSC,z=P.z+(-s*f[0]+c*f[2])*PSC;g=cl(hAt(x,z)-g0,-.4,.4)}
+  A[key]=lp(A[key]||0,g,k);P.ps[key]=A[key]}
+ // slope under the hero along the facing direction: feet pitch to match it
+ const fw=on?cl(Math.atan2(hAt(P.x+s*.3,P.z+c*.3)-hAt(P.x-s*.3,P.z-c*.3),.6),-.5,.5):0;A.slope=lp(A.slope||0,fw,k);P.ps.slope=A.slope}
+// two-bone sagittal leg IK used by applyPose: returns adjusted [thX, kn] so the ankle drops by `drop` (model units) at the same reach
+function legIK(pel,th,kn,drop){const L1=SK.L1,L2=SK.L2,a1=pel+th,a2=a1+kn,e=L1*Math.cos(a1)+L2*Math.cos(a2),h=L1*Math.sin(a1)+L2*Math.sin(a2);
+ const e2=Math.max(.35*(L1+L2),e-drop),d=Math.min(Math.hypot(h,e2),L1+L2-.001),k2=Math.acos(cl((d*d-L1*L1-L2*L2)/(2*L1*L2),-1,1)),phi=Math.atan2(h,e2);
+ return[phi-Math.atan2(L2*Math.sin(k2),L1+L2*Math.cos(k2))-pel,k2]}
 // ---- 40-wolves.js
 // ===================== wolves: model, perception, behaviour =====================
 const WG={},wolves=[],wslots=[],WSLOTS=9,W_UP=.32,W_LO=.3;
@@ -1888,18 +1978,18 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-
  if(P.staT>0)P.staT-=dt;else P.sta=Math.min(100,P.sta+(P.st==='block'?12:30)*dt*(1+gear('sta')/100)*(P.berserk>0?1.5:1)*(P.exhaustT>0?.5:1));
  if(P.guardT>0)P.guardT-=dt;else P.guard=Math.min(100,P.guard+(P.st==='gbreak'?0:P.guard<25?9:16)*dt);
  if(P.st==='move'||P.st==='getup')P.hp=Math.min(maxHP(),P.hp+.45*dt);
- const mv=Math.hypot(P.x-ox,P.z-oz);P.spd=dt>0?mv/dt:0;if(P.st==='move'){SYS.walked+=mv;P.ph+=mv*(P.sprinting?2.5:P.crouch?5.2:4.3)}
+ const mv=Math.hypot(P.x-ox,P.z-oz);P.spd=dt>0?mv/dt:0;if(P.st==='move'){SYS.walked+=mv;P.ph+=mv*2*PI/ANIM.stride(P.spd,P.crouch)}
  if(P.sprinting)P.noise=Math.max(P.noise,9);
  if(!SYS.gate&&Math.hypot(P.x,P.z)<46){SYS.gate=1;P.cp=[0,60]}if(!SYS.knight&&Math.hypot(P.x-10,P.z-50)<5.5)SYS.knight=1}
 // --------------------------------------------------------------- pose targets per state
-function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
- const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;q.LthX=-s*A;q.RthX=s*A;q.Lkn=.12+Math.max(0,c)*B;q.Rkn=.12+Math.max(0,-c)*B;q.LaX=s*A*.75;q.RaX=-.3-s*A*.45;q.Lel=sprint?1.15:.4;q.Rel=sprint?.9:.55;
-  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
+function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;if(P.st!==P._ast){P._ast=P.st;P._aT=0}P._aT+=GT.dt||0;animGround(GT.dt||0);
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
-  if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
-  else if(mv>.08)run(mv,P.sprinting&&P.spd>4.6);
-  else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
+  // keyframed gait clips blended by speed (src/32-anim.js); the blend rate rises once the state has settled so fast curves are not flattened
+  if(P.crouch){animLocomotion(q,P.ph,P.spd,true,mv);q.LaZ=1.05;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
+  else if(mv>.06)animLocomotion(q,P.ph,P.spd,false,mv);
+  else animIdle(q,t);
+  animLean(q,GT.dt,P.spd);rate=lp(12,40,sst(.1,.35,P._aT||0))*(mv>.06||P.crouch?1:.5);
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}break}
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}
@@ -2440,7 +2530,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={P,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,CROCS,get DRAGON(){return DRAGON},BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,get PM(){return PM},mpt,r3v,press,
+ window.__G={P,IN,CAM,GT,SYS,BUF,ANIM,animCurve,applyPose,playerMatrix,get PLD(){return PLD},wolves,GOBS,NPCS,CROCS,get DRAGON(){return DRAGON},BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,
