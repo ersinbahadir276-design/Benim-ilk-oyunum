@@ -8,6 +8,7 @@ Testler (Playwright + yazılımsal WebGL): `NODE_PATH=$(npm root -g) node test/h
 - `s-footik.js` → eğimde ayak IK (9 test)
 - `s-stride.js` → adımda ayak kilidi: basan ayak kaymıyor (9 test)
 - `s-rigfik.js` → insansı rig'lerde (köylü, muhafız, goblin, iskelet, büyük goblin) eğimde ayak IK (14 test)
+- `s-rigstride.js` → insansı rig'lerde adım kilidi: basan ayak kaymıyor, sallanan ayak yere sürtmüyor (15 test)
 - `s-ui.js`, `s-save.js`, `s-portrait.js`, `s-perf.js` → dokunmatik, kayıt, dikey ekran, performans
 - `s-p2shots.js`, `s-p2portrait.js` → ekran görüntüleri (`test/out/`)
 - `s-undead.js` → iskelet savaşçılar (13 test + yakın çekim)
