@@ -30,15 +30,25 @@ const PLANT={on:1,cp:1,step:{on:1,a:.15,b:.85,lift:.09,relT:.28},ysg:1,maxYawFoo
 // drops just enough (at most GSNAP.pel; the block pose's straight back leg needs ~9 cm). Smoothed per foot (rate GSNAP.k), off while moving or in the air.
 // GSNAP.on=0 = the old clip height.
 const GSNAP={on:1,vmax:.25,max:.2,up:.04,fo:40,k:12,pel:.1,reach:.995,g:[0,0],e:[0,0],pd:0};
+// CREEP (run 57): below 0.3 m/s the plant lock used to hold both feet as if standing while the walk clip (43 % of the
+// blend at 0.25 m/s, run 56) was already stepping. Each time a pinned foot drifted too far it was re-stepped with the
+// toe 1-1.5 cm off the ground at the start and end of the step: 0.10 m of contact slide per metre, up to 1.9 cm in one
+// frame. In a settled slow walk (WSTR's gate CGAIT.wg open: the blend speed has caught up with the real speed; walk
+// share > CREEP.mv; not crouching), the stride lock now takes over down to CREEP.v: feet are pinned when the clip sets
+// them down and let go (with clearance) when the clip lifts them. The gate closes at once when Kael slows down, so a
+// stop is still handed to the plant lock at 0.3 m/s (handing it over at 0.16 slid the stopping feet 4-5 cm). The plant
+// lock still takes over below CREEP.v and when standing, turning in place, crouching or guarding.
+const CREEP={on:1,v:.16,mv:.2,wg:.5};
+function lockMinSpd(){return CREEP.on&&!P.crouch&&CGAIT.started&&(CGAIT.mv||0)>CREEP.mv&&(CGAIT.wg||0)>CREEP.wg?CREEP.v:.3}
 function plantState(legs){if(!PLANT.on||P.air||P.td||P.pinBy)return null;const st=P.st;
  if(st==='move'){if(P.crouch){if(P.spd<.25)return[1,1];
    // clip-driven crouch walk (motion clip layer): a foot is planted while its contact point (heel or toe) is on the ground
    if(legs&&(P.ps.clipW||0)>.5&&!CRG.on)return legs.map(L=>L.c<FLOCK.on?1:0);
    const c=Math.cos(P.ph);return[c<.15?1:0,c>-.15?1:0]}
-  return P.spd<.3?[1,1]:null}
+  return P.spd<lockMinSpd()?[1,1]:null}
  if(st==='block'||st==='parry'||st==='charge')return[1,1];
  return null}
-function fikLockable(){return FIK.lock&&P.st==='move'&&!P.air&&P.spd>.3&&!P.td&&!P.pinBy}
+function fikLockable(){return FIK.lock&&P.st==='move'&&!P.air&&P.spd>lockMinSpd()&&!P.td&&!P.pinBy}
 function fikTarget(){const st=P.st;if(!FIK.on)return 0;
  if(P.air||st==='jump'||st==='down'||st==='dead'||st==='getup'||st==='td'||P.td||P.pinBy)return 0;
  if(st==='dodge'&&(P.spin||P.roll||sdgActive()))return 0;
@@ -92,7 +102,7 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
  // last frame's IK (GSNAP.e, ground under the heel and under the toe), so it also holds on slopes where the toe and the
  // ankle stand over different ground. Not updated while the foot re-steps (its lift would read as a gap). Walking off,
  // the drop fades out and is never more than the clip's own contact gap, so a planted walking foot can't sink.
- const gsk=dt?Math.min(1,dt*GSNAP.k):1,still=pst&&(P.st!=='move'||P.spd<.3);
+ const gsk=dt?Math.min(1,dt*GSNAP.k):1,still=pst&&(P.st!=='move'||P.spd<lockMinSpd());
  legs.forEach((L,i)=>{let g=GSNAP.g[i];const pl=PLANT.w>0&&PLANT.off[i][2]>.002;
   // (adapts only while the plant lock holds the foot still: pinned, not re-stepping, contact point slow. Coming to a
   // stop the clip feet are still travelling, and reading their gap pulled them onto the ground mid-step.)
