@@ -106,7 +106,7 @@ function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.ra
   const k=Math.min(1,dt*(d.st==='alert'||d.st==='flee'?7:2.5));d.nk+=(nkT-d.nk)*k;d.hp+=(hpT-d.hp)*k;d.hy+=(hyT-d.hy)*k;d.tail+=(tlT-d.tail)*Math.min(1,dt*6);d.gd=(d.gd||0)+((d.st==='graze'?DEER.gDip:0)-(d.gd||0))*Math.min(1,dt*2.5)}}
 // hoof offset along the body (local units) and lift for gait g at cycle fraction u
 function deerHoof(g,u,sc){const G=DEER.gaits[g],A=G.d*G.S/2;u=(u%1+1)%1;if(u<G.d)return{sw:A*(1-2*u/G.d),lift:0,st:1};const v=(u-G.d)/(1-G.d);return{sw:-A+2*A*sst(0,1,v),lift:Math.sqrt(Math.sin(PI*v))*G.lift,st:0}}
-function deerPose(d,time){if(d.dead)return deerDeadPose(d,time);const{H,HIP,UP,LO,NK,HD,TL}=DEER,sc=d.sc,L=UP+LO,moving=d.v>.05,G=DEER.gaits[d.gait],u0=d.ph/(2*PI);
+function deerPose(d,time,dt=1/60){if(d.dead){d.lk=null;return deerDeadPose(d,time)}const{H,HIP,UP,LO,NK,HD,TL}=DEER,sc=d.sc,L=UP+LO,moving=d.v>.05,G=DEER.gaits[d.gait],u0=d.ph/(2*PI);
  // gallop: body rocks (nose up at push-off, down at landing) and bobs with the flight phase; trot/walk: small bob
  const gw=d.gait==='gallop'?d.gBlend:d.gPrev==='gallop'?1-d.gBlend:0,cyc=u0%1;
  const bob=moving?(gw*.07*Math.sin(2*PI*cyc)+(1-gw)*(d.gait==='trot'?.018:.01)*Math.abs(Math.sin(2*PI*cyc*2))):Math.sin(time*1.5+d.id)*.004,rock=gw*.1*Math.cos(2*PI*cyc);
@@ -119,19 +119,25 @@ function deerPose(d,time){if(d.dead)return deerDeadPose(d,time);const{H,HIP,UP,L
  const B=[M];const neck=mmul(M,mtrs(NK,[(RX?RX.nk:0)+d.nk+(moving&&d.st!=='graze'?Math.sin(2*PI*cyc*2)*.04*(1-gw):0)+gw*.08*Math.sin(2*PI*cyc+1),d.hy*.45+(RX?RX.ny:0),0]));
  const head=mmul(neck,mtrs([HD[0]-NK[0],HD[1]-NK[1],HD[2]-NK[2]],[d.hp,d.hy*.55,0]));
  const tail=mmul(M,mtrs(TL,[d.tail+Math.sin(time*(d.st==='alert'?9:2.4)+d.id)*.08,Math.sin(time*1.7+d.id)*.1,0]));B.push(neck,head,tail);
- const ups=[],lows=[],LG=[];let drop=0;const Lr=L*DEER.reach;
+ const ups=[],lows=[],LG=[];let drop=0;const rollT=(M[4]*fz-M[6]*fx)/M[5],Lr=L*DEER.reach,lock=typeof deerLockBegin!=='undefined'&&DRLOCK.on;if(typeof deerLockBegin!=='undefined')deerLockBegin(d,dt);
  for(let l=0;l<4;l++){const hp=HIP[l],hw=mpt(M,hp),lg=d.legs[l];let sw=0,lift=0;
   if(moving){const a=deerHoof(d.gait,u0+G.off[l],sc);sw=a.sw;lift=a.lift;if(d.gBlend<1&&d.gPrev){const b=deerHoof(d.gPrev,u0+DEER.gaits[d.gPrev].off[l],sc),w=sst(0,1,d.gBlend);sw=lp(b.sw,sw,w);lift=lp(b.lift,lift,w)}}
   else if(d.stamp>0&&l===0){lift=Math.sin(d.stamp*PI)*.1}
   lg.sw=lp(lg.sw||0,sw,moving?1:.15);lg.lift=lp(lg.lift||0,lift,moving?1:.2);sw=lg.sw;lift=lg.lift;
   if(RX){sw+=RX.fsw;if(l>=2&&RX.kick){sw-=RX.kick*DERX.kickSw;lift+=RX.kick*DERX.kickLift}if(l===RX.lameLeg&&lift>0)lift+=RX.lameLift*Math.min(1,lift/.03)}
-  const gy=hAt(hw[0]+fx*sw*sc,hw[2]+fz*sw*sc),hh=(hw[1]-gy)/sc-lift;LG.push([hw,sw,hh]);
+  let px=hw[0]+fx*sw*sc,pz=hw[2]+fz*sw*sc,dx=0,latN=0;
+  // world-space hoof lock (49g-deerlock.js): the hoof's spot may differ from the gait's; sw/dx = its offset from the hip.
+  // A body roll (hit flinch, limp hip hike) already leans the legs sideways by latN: the gait's hoof is there, and the
+  // abduction below only adds what the pin needs beyond it
+  if(lock){latN=-rollT*((hw[1]-hAt(hw[0],hw[2]))/sc-lift);px+=fz*latN*sc;pz-=fx*latN*sc;
+   const r=deerLock(d,l,px,pz,lift,hw,moving);if(r[0]!==px||r[1]!==pz){px=r[0];pz=r[1];const ox=(px-hw[0])/sc,oz=(pz-hw[2])/sc;sw=ox*fx+oz*fz;dx=ox*fz-oz*fx}else{px-=fz*latN*sc;pz+=fx*latN*sc}lift=r[2]}
+  const gy=hAt(px,pz),hh=(hw[1]-gy)/sc-lift;LG.push([hw,sw,hh,dx,latN]);
   // the body dips where a leg would have to over-stretch (stride extremes, steps down): inverted-pendulum bob
-  if(Math.abs(sw)<Lr){const q=hh-Math.sqrt(Lr*Lr-sw*sw);if(q>drop)drop=q}}
+  const s2=sw*sw+(dx?dx-latN:0)**2;if(s2<Lr*Lr){const q=hh-Math.sqrt(Lr*Lr-s2);if(q>drop)drop=q}}
  drop=Math.min(drop,.14);for(const m of B)m[13]-=drop*sc;
- for(let l=0;l<4;l++){const hp=HIP[l],[hw,sw]=LG[l],lg=d.legs[l],hh=Math.max(.15,LG[l][2]-drop);
+ for(let l=0;l<4;l++){const hp=HIP[l],[hw,sw,,dx,latN]=LG[l],lg=d.legs[l],hv=Math.max(.15,LG[l][2]-drop),ab=dx?Math.atan2(dx,hv)-Math.atan2(latN,hv):0,hh=dx?hv*Math.hypot(hv,dx)/Math.hypot(hv,latN):hv;
   const dd=Math.min(Math.hypot(hh,sw),Lr),ga=Math.atan2(sw,hh),A=Math.acos(cl((UP*UP+dd*dd-LO*LO)/(2*UP*dd),-1,1)),K=Math.acos(cl((UP*UP+LO*LO-dd*dd)/(2*UP*LO),-1,1));
-  const au=-(ga+hp[3]*A)-d.pitch-rock-(d.gd||0)-rp,al=hp[3]*(PI-K),U=mmul(M,mtrs([hp[0],hp[1],hp[2]],[au,0,0]));ups.push(U);lows.push(mmul(U,mtrs([0,-UP,0],[al,0,0])));lg.reach=Math.hypot(hh,sw)/L}
+  const au=-(ga+hp[3]*A)-d.pitch-rock-(d.gd||0)-rp,al=hp[3]*(PI-K),U=mmul(M,mtrs([hp[0],hp[1],hp[2]],[au,0,ab]));ups.push(U);lows.push(mmul(U,mtrs([0,-UP,0],[al,0,0])));lg.reach=Math.hypot(hh,sw)/L}
  d.drop=drop;
  return B.concat(ups,lows)}
 // a killed deer falls onto its side over 0.6 s and lies there: legs out, neck limp along the ground; the body is opened
@@ -142,10 +148,10 @@ function deerDeadPose(d){const{HIP,UP,NK,HD,TL}=DEER,sc=d.sc,u=sst(0,1,Math.min(
  const B=[M,neck,head,tail],ups=[],lows=[];
  for(let l=0;l<4;l++){const hp=HIP[l],fr=l<2,U=mmul(M,mtrs([hp[0],hp[1],hp[2]],[lp(0,fr?-.55:.5,u)+(l%2?.12:-.12)*u,0,0]));ups.push(U);lows.push(mmul(U,mtrs([0,-UP,0],[hp[3]*.35*u,0,0])))}
  return B.concat(ups,lows)}
-function drawDeer(time){if(!dslots.length)return;const dmax=DEER.dist*([1,1,.8,.6][QUAL.QL]||1);
+function drawDeer(time){if(!dslots.length)return;DEER.dtD=DEER.tD===undefined?1/60:cl(time-DEER.tD,0,.1);DEER.tD=time;const dmax=DEER.dist*([1,1,.8,.6][QUAL.QL]||1);
  const near=DEERS.map(d=>[Math.hypot(d.x-CAM.tx,d.z-CAM.tz),d]).filter(a=>a[0]<dmax).sort((a,b)=>a[0]-b[0]).slice(0,DEER.slots);
  for(let i=0;i<dslots.length;i++){const s=dslots[i],e=near[i];s.d=e?e[1]:null;s.stag.vis=s.doe.vis=s.sh.vis=false;if(!e)continue;const d=e[1],o=d.stag?s.stag:s.doe;
-  const parts=deerPose(d,time),Bn=o.bones;parts.forEach((M,j)=>{const b=DEER.bind[j],q=j*12;for(let r=0;r<3;r++){Bn[q+r*4]=M[r];Bn[q+r*4+1]=M[4+r];Bn[q+r*4+2]=M[8+r];Bn[q+r*4+3]=M[12+r]-(M[r]*b[0]+M[4+r]*b[1]+M[8+r]*b[2])}});
+  const parts=deerPose(d,time,DEER.dtD),Bn=o.bones;parts.forEach((M,j)=>{const b=DEER.bind[j],q=j*12;for(let r=0;r<3;r++){Bn[q+r*4]=M[r];Bn[q+r*4+1]=M[4+r];Bn[q+r*4+2]=M[8+r];Bn[q+r*4+3]=M[12+r]-(M[r]*b[0]+M[4+r]*b[1]+M[8+r]*b[2])}});
   o.vis=true;o.pos=[d.x,d.y,d.z];d.parts=parts;
   const ss=.55*d.sc;s.sh.M=mtrs([d.x,d.y+.06,d.z],[0,d.yaw,0]);s.sh.M[0]*=ss;s.sh.M[2]*=ss;s.sh.M[8]*=ss*1.9;s.sh.M[10]*=ss*1.9;s.sh.vis=true}
  if(typeof drawBlood!=='undefined')drawBlood()}
