@@ -157,9 +157,13 @@ function humanPose(q){const r=[];r[0]=eul(q.hipP||0,q.hipY||0,q.roll||0);r[1]=eu
  r[3]=eul(q.LsX||0,q.LsY||0,(q.LsZ||0)+.12);r[4]=eul(q.LeX||0,0,0);r[5]=eul(q.LwX||0,0,0);r[6]=eul(q.RsX||0,q.RsY||0,-(q.RsZ||0)-.12);r[7]=eul(q.ReX||0,0,0);r[8]=eul(q.RwX||0,0,0);
  r[9]=eul(q.LhX||0,0,q.LhZ||0);r[10]=eul(q.LkX||0,0,0);r[11]=eul(q.LfX||0,0,0);r[12]=eul(q.RhX||0,0,-(q.RhZ||0));r[13]=eul(q.RkX||0,0,0);r[14]=eul(q.RfX||0,0,0);r[15]=eul(q.jaw||0,0,0);return r}
 // walk/run cycle helper: ph = phase, a = amplitude 0..1, run = 0..1
-function gaitPose(q,ph,a,run){const s=Math.sin(ph),c=Math.cos(ph),A=a*(.55+run*.35),B=a*(.9+run*.6);q.LhX=(q.LhX||0)-s*A;q.RhX=(q.RhX||0)+s*A;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
+// amp (optional, from strideAmp): hip swing that matches the distance-based phase rate, so the planted foot moves
+// back exactly as fast as the body moves forward; it fades in over the first third of the speed range only.
+// With amp the body also drops by L·(1−cos θ) as the planted (straight) leg swings to θ, so the stance foot stays at
+// ground level through the whole step instead of rising ~8 cm at the stride ends.
+function gaitPose(q,ph,a,run,amp){const s=Math.sin(ph),c=Math.cos(ph),G=amp&&RSTRIDE.amp?amp:null,A=G?G.A*Math.min(1,a*3):a*(.55+run*.35),B=a*(.9+run*.6);const fl=G?.3*a:0;q.LhX=(q.LhX||0)-s*A-Math.max(0,c)*fl;q.RhX=(q.RhX||0)+s*A-Math.max(0,-c)*fl;q.LkX=(q.LkX||0)+.08+Math.max(0,c)*B;q.RkX=(q.RkX||0)+.08+Math.max(0,-c)*B;
  q.LfX=(q.LfX||0)-Math.max(0,-c)*.25*a;q.RfX=(q.RfX||0)-Math.max(0,c)*.25*a;q.LsX=(q.LsX||0)+s*A*.8;q.RsX=(q.RsX||0)-s*A*.8;q.LeX=(q.LeX||0)-.25-run*.9*a;q.ReX=(q.ReX||0)-.25-run*.9*a;
- q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=-Math.abs(s)*(.02+run*.04)*a;return q}
+ q.spY=(q.spY||0)+s*.12*a;q.spP=(q.spP||0)+run*.18*a;q.bob=G?-G.L*(1-Math.cos(A*s))-Math.abs(s)*run*.04*a:-Math.abs(s)*(.02+run*.04)*a;return q}
 function lerpPose(p,q,k){for(const n in q){if(n in p)p[n]+=(q[n]-p[n])*k;else p[n]=q[n]}for(const n in p)if(!(n in q))p[n]+=(0-p[n])*k;return p}
 // ---------- terrain foot IK for humanoid rigs (goblins, skeletons, villagers, guards, Veyra)
 // rot = humanPose() output (edited in place). One FK pass finds where the ankles land; each ankle is moved by the
@@ -167,20 +171,38 @@ function lerpPose(p,q,k){for(const n in q){if(n in p)p[n]+=(q[n]-p[n])*k;else p[
 // two-bone solve in the hip's sagittal plane rebends thigh + knee, and the foot is re-levelled and tilted to the slope.
 // Returns the pelvis drop (add it to the root y). Thigh/shin lengths come from the bone offsets; gy = ground under root.
 const RFIK={on:1,dist:45,maxTilt:.35,last:null};
-function rigFootIK(def,rot,x,y,z,yaw,sc,gy,extra){if(!RFIK.on)return 0;
+// ---------- stride locking: a foot in its stance half of the gait cycle is pinned to the spot where it touched down
+// S = per-agent state {ph, time, on}; the planted foot's world spot is held by the same two-bone solve until the gait
+// lifts it (or the leg would stretch past drift). On release the pin offset fades out over the swing, so nothing pops.
+const RSTRIDE={on:1,amp:1,clr:.05,drift:.3,rel:9,last:null};
+// {A: half hip swing (rad) whose straight-leg sweep 2·L·sin(A) equals the ground covered in half a cycle (π / rate), L: leg length}
+function strideAmp(def,sc,rate){const L=(Math.hypot(...def[10].o)+Math.hypot(...def[11].o))*sc;return{A:Math.asin(cl(PI/(2*rate*L),.05,.85)),L}}
+function rigStride(S,legs,sc){const dt=S.lt===undefined?0:cl(S.time-S.lt,0,.1);S.lt=S.time;
+ const A=S.anc||(S.anc=[null,null]),O=S.off||(S.off=[[0,0,0],[0,0,0]]),can=RSTRIDE.on&&S.on,k=Math.exp(-dt*RSTRIDE.rel);let act=0;
+ legs.forEach((L,i)=>{const F=L.F,sv=(i?1:-1)*Math.cos(S.ph),h=F[1]-hAt(F[0],F[2]);for(let j=0;j<3;j++)O[i][j]*=k;
+  // anchor = [x, z, height above ground at touchdown]: held in all three, so the sole neither skates nor rises mid-step
+  if(A[i]&&(!can||sv<-.03||Math.hypot(A[i][0]-F[0],A[i][1]-F[2])>RSTRIDE.drift*sc)){O[i]=[A[i][0]-F[0],A[i][1]-F[2],A[i][2]-h];A[i]=null}
+  else if(!A[i]&&can&&sv>.03){A[i]=[F[0]+O[i][0],F[2]+O[i][1],h+O[i][2]];S.hp=A[i][2]}
+  L.H=A[i]?[A[i][0],A[i][1],A[i][2]-h]:[F[0]+O[i][0],F[2]+O[i][1],O[i][2]];
+  // swing: the body is lowest at the stride ends, so keep the swinging sole a few cm clear until it is due to land
+  if(!A[i]&&can&&sv<0){const need=(S.hp||0)+RSTRIDE.clr*sc*Math.sqrt(Math.min(1,-sv*4))-(h+O[i][2]);if(need>0){L.H[2]+=need;act=1}}if(A[i]||Math.abs(O[i][0])+Math.abs(O[i][1])+Math.abs(O[i][2])>.002)act=1});
+ return act}
+function rigFootIK(def,rot,x,y,z,yaw,sc,gy,extra,S){if(!RFIK.on)return 0;
  const tmp=rigFootIK.tmp||(rigFootIK.tmp=new Float32Array(MAXB*12));rigFK(def,rot,[x,y,z],yaw,sc,tmp,extra);
  const WP=def.WP,WR=def.WR,legs=[];
  for(const[t,s,f]of[[9,10,11],[12,13,14]]){const F=WP[f],d=cl(hAt(F[0],F[2])-gy,-.45*sc,.45*sc);legs.push({t,s,f,F:F.slice(),d})}
- const drop=cl(Math.min(legs[0].d,legs[1].d),-.4*sc,.04*sc);if(Math.abs(legs[0].d)+Math.abs(legs[1].d)<.004)return 0;
+ const lock=S?rigStride(S,legs,sc):0;
+ const drop=cl(Math.min(legs[0].d,legs[1].d),-.4*sc,.04*sc);if(!lock&&Math.abs(legs[0].d)+Math.abs(legs[1].d)<.004)return 0;
  const a=Math.hypot(...def[10].o),b=Math.hypot(...def[11].o),fw=[Math.sin(yaw),Math.cos(yaw)],dbg=[];
  for(const L of legs){// target ankle in the hips' local frame (unscaled), relative to the hip joint after the pelvis drop
-  const H=WP[L.t],T=[L.F[0],L.F[1]+L.d,L.F[2]],R0=WR[0],v=[(T[0]-H[0])/sc,(T[1]-H[1]-drop)/sc,(T[2]-H[2])/sc];
+  const H=WP[L.t],T=L.H?[L.H[0],L.F[1]+L.d+L.H[2],L.H[1]]:[L.F[0],L.F[1]+L.d,L.F[2]],R0=WR[0],v=[(T[0]-H[0])/sc,(T[1]-H[1]-drop)/sc,(T[2]-H[2])/sc];
   const tl=[R0[0]*v[0]+R0[3]*v[1]+R0[6]*v[2],R0[1]*v[0]+R0[4]*v[1]+R0[7]*v[2],R0[2]*v[0]+R0[5]*v[1]+R0[8]*v[2]];
   // old angles from the pose (eul(x,0,z) = rX(x)*rZ(z)): recover pitch of thigh and knee
   const rt=rot[L.t]||R3I,rk=rot[L.s]||R3I,hx0=Math.atan2(rt[7],rt[4]),hz0=Math.atan2(-rt[1],rt[0]),kx0=Math.atan2(rk[7],rk[4]);
-  const Lr=cl(Math.hypot(tl[1],tl[2]),Math.abs(a-b)+.01,(a+b)*.999),kx=Math.max(0,PI-Math.acos(cl((a*a+b*b-Lr*Lr)/(2*a*b),-1,1)));
-  const fy=-a-b*Math.cos(kx),fz=-b*Math.sin(kx),hx=Math.atan2(tl[2],tl[1])-Math.atan2(fz,fy);
-  rot[L.t]=r3m(rX(hx),rZ(hz0));rot[L.s]=rX(kx);
+  // a pinned foot is also held sideways (turning): the thigh roll hz carries the lateral part, x = sin(hz)·(a + b·cos kx)
+  const Lr=cl(L.H?Math.hypot(tl[0],tl[1],tl[2]):Math.hypot(tl[1],tl[2]),Math.abs(a-b)+.01,(a+b)*.999),kx=Math.max(0,PI-Math.acos(cl((a*a+b*b-Lr*Lr)/(2*a*b),-1,1)));
+  const ext=a+b*Math.cos(kx),hz=L.H?Math.asin(cl(tl[0]/ext,-.6,.6)):hz0,fy=-ext*Math.cos(L.H?hz:0),fz=-b*Math.sin(kx),hx=Math.atan2(tl[2],tl[1])-Math.atan2(fz,fy);
+  rot[L.t]=r3m(rX(hx),rZ(hz));rot[L.s]=rX(kx);
   // foot: keep its old pitch relative to the hips, then tilt with the slope along the facing direction
   const e=.25,slope=(hAt(T[0]+fw[0]*e,T[2]+fw[1]*e)-hAt(T[0]-fw[0]*e,T[2]-fw[1]*e))/(2*e),rf=rot[L.f]||R3I,fx0=Math.atan2(rf[7],rf[4]);
   const lift=cl((L.F[1]-gy-.12*sc)/(.1*sc),0,1),tilt=-cl(Math.atan(slope),-RFIK.maxTilt,RFIK.maxTilt)*(1-lift);
