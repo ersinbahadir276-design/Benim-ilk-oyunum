@@ -2907,7 +2907,7 @@ function foxSample(f,dt,fit=0){const D=FOX,nb=D.par.length,L=f.L,L2=f.L2;f.ct+=d
  foxLocal(f.clip,f.ct,L);if(f.fade<1&&f.prev){foxLocal(f.prev,f.pt,L2);const u=f.fade;
   for(let i=0;i<nb;i++){const o=i*7,s=L2[o]*L[o]+L2[o+1]*L[o+1]+L2[o+2]*L[o+2]+L2[o+3]*L[o+3]<0?-1:1;for(let k=0;k<4;k++)L[o+k]=L2[o+k]*(1-u)+L[o+k]*s*u;
    const l=Math.hypot(L[o],L[o+1],L[o+2],L[o+3])||1;for(let k=0;k<4;k++)L[o+k]/=l;for(let k=4;k<7;k++)L[o+k]=L2[o+k]*(1-u)+L[o+k]*u}}
- foxGlobals(L,f.G);if(fit)foxFit(f,dt);else f.fitM=null;const G=f.G,S=f.S;for(let i=0;i<nb;i++){const B=D.ibm,bo=i*16;for(let r=0;r<3;r++)for(let c=0;c<4;c++)S[i*12+r*4+c]=G[i*16+r]*B[bo+c*4]+G[i*16+4+r]*B[bo+c*4+1]+G[i*16+8+r]*B[bo+c*4+2]+G[i*16+12+r]*B[bo+c*4+3]}}
+ foxGlobals(L,f.G);if(fit){foxFit(f,dt);foxLock(f,dt)}else{f.fitM=null;f.lk=null}const G=f.G,S=f.S;for(let i=0;i<nb;i++){const B=D.ibm,bo=i*16;for(let r=0;r<3;r++)for(let c=0;c<4;c++)S[i*12+r*4+c]=G[i*16+r]*B[bo+c*4]+G[i*16+4+r]*B[bo+c*4+1]+G[i*16+8+r]*B[bo+c*4+2]+G[i*16+12+r]*B[bo+c*4+3]}}
 function foxSkin(f){const D=FOX,S=f.S,p=D.restP,q=D.restN,J=D.Jb,W=D.Wf,P2=f.P,N2=f.N,sc=FOXA.sc;
  for(let v=0;v<D.nv;v++){const v3=v*3,v4=v*4,x=p[v3],y=p[v3+1],z=p[v3+2],nx=q[v3],ny=q[v3+1],nz=q[v3+2];let px=0,py=0,pz=0,ax=0,ay=0,az=0;
   for(let k=0;k<4;k++){const w=W[v4+k];if(w===0)continue;const o=J[v4+k]*12;px+=w*(S[o]*x+S[o+1]*y+S[o+2]*z+S[o+3]);py+=w*(S[o+4]*x+S[o+5]*y+S[o+6]*z+S[o+7]);pz+=w*(S[o+8]*x+S[o+9]*y+S[o+10]*z+S[o+11]);
@@ -2940,7 +2940,7 @@ function foxFit(f,dt){const G=f.G,Ls=foxLimbs(),sc=FOXA.sc,k=dt>0?1-Math.exp(-dt
  const xl=(mp[0][0]+mp[2][0])/2,xr=(mp[1][0]+mp[3][0])/2,hl=(gh[0]+gh[2])/2,hr=(gh[1]+gh[3])/2;
  let tp=Math.abs(zf-zb)>.08?-Math.atan((hf-hb)/(zf-zb)):0,tr=Math.abs(xl-xr)>.04?Math.atan((hl-hr)/(xl-xr)):0;
  tp=cl(tp,-FFIK.maxP,FFIK.maxP);tr=cl(tr,-FFIK.maxR,FFIK.maxR);
- if(f.gp===undefined){f.gp=tp;f.gr=tr;f.gs=0}f.gp+=(tp-f.gp)*k;f.gr+=(tr-f.gr)*k;
+ if(f.gp===undefined){f.gp=tp;f.gr=tr;f.gs=0;f.lk=null}f.gp+=(tp-f.gp)*k;f.gr+=(tr-f.gr)*k;
  // residual: paw height above its own ground minus its animated height above flat ground (+ = paw must come up)
  const res=M=>mp.map((q,i)=>{const L=Ls[i],w=[G[L.end*16+12]*sc,G[L.end*16+13]*sc,G[L.end*16+14]*sc],y=M[1]*w[0]+M[5]*w[1]+M[9]*w[2]+M[13],
   x=M[0]*w[0]+M[4]*w[1]+M[8]*w[2]+M[12],z=M[2]*w[0]+M[6]*w[1]+M[10]*w[2]+M[14];return hAt(x,z)+w[1]-y});
@@ -2954,6 +2954,49 @@ function foxFit(f,dt){const G=f.G,Ls=foxLimbs(),sc=FOXA.sc,k=dt>0?1-Math.exp(-dt
  // world-vertical offset into model space (yaw keeps vertical vertical): Rb^T·[0,r,0] / sc
  Ls.forEach((L,i)=>{if(Math.abs(r[i])<2e-4){reach.push(0);return}const v=r[i]/sc;reach.push(+dLimbIK(G,L,[Rb[3]*v,Rb[4]*v,Rb[5]*v]).toFixed(3))});
  f.fitM=Md;FFIK.last={p:+f.gp.toFixed(3),r:+f.gr.toFixed(3),sink:+f.gs.toFixed(3),res:r.map(v=>+v.toFixed(3)),reach}}
+// ---- stride lock (run 51): planted paws stay put in the world ----
+// The submitted walk clip's front and back paws sweep back at different speeds (≈0.5 vs 1.0 m/s at rate 1), so one clip
+// rate can never match both: about 0.18 m of paw slide per metre walked was baked into the asset, and turning slid every
+// planted paw sideways. Now each clip's stance phases are measured once per paw (paw within FXLOCK.thr of its lowest point
+// and not moving forward). At touchdown the paw's world spot is pinned; every frame after the terrain fit the leg's
+// two-bone IK (dLimbIK) pulls the paw back onto the pin, keeping the height the fit gave it above the local ground. At
+// lift-off the leftover offset blends out over the swing. In the survey clip every paw is planted, so a fox turning on
+// the spot keeps its paws still; a paw pulled too far (FXLOCK.maxD) or a leg stretched past FXLOCK.maxReach is released
+// and makes a short lifted re-step. Only where the terrain fit runs (≤ FFIK.dist); a teleport or a sudden yaw jump drops
+// every pin. FXLOCK.on=0 = old behaviour.
+const FXLOCK={on:1,thr:.02,vFwd:.15,maxD:.16,slip:.015,maxReach:.985,T:.16,lift:.045,last:null};
+function foxGaitCal(){const D=FOX;if(D.gait)return D.gait;const nb=D.par.length,L=new Float32Array(nb*7),G=new Float32Array(nb*16),Ls=foxLimbs(),N=64,sc=FOXA.sc;D.gait={};
+ for(const name of['survey','walk','run']){const c=D.cd[name];if(!c)continue;const Y=Ls.map(()=>[]),Z=Ls.map(()=>[]);
+  for(let k=0;k<N;k++){foxLocal(name,c.len*k/N,L);foxGlobals(L,G);Ls.forEach((l,i)=>{Y[i].push(G[l.end*16+13]*sc);Z[i].push(G[l.end*16+14]*sc)})}
+  const dtc=c.len/N;D.gait[name]={N,len:c.len,st:Ls.map((l,i)=>{const mn=Math.min(...Y[i]);
+   return Y[i].map((y,k)=>{const v=(Z[i][(k+1)%N]-Z[i][(k+N-1)%N])/(2*dtc);return y<mn+FXLOCK.thr&&v<FXLOCK.vFwd?1:0})})}}
+ return D.gait}
+function foxStance(f,i){const g=foxGaitCal()[f.clip];if(!g)return 0;const u=((f.ct%g.len)+g.len)%g.len/g.len;return g.st[i][Math.floor(u*g.N)%g.N]}
+function foxLock(f,dt){const Ls=foxLimbs(),G=f.G,M=f.fitM,sc=FOXA.sc;if(!f.lk)f.lk=Ls.map(()=>({pin:null,off:null,ot:0,re:0}));
+ const mv=f.lx===undefined?0:Math.hypot(f.x-f.lx,f.z-f.lz),dyw=f.lyaw===undefined?0:Math.abs(angd(f.yaw,f.lyaw)),jump=mv>1||dyw>.8;f.lx=f.x;f.lz=f.z;f.lyaw=f.yaw;
+ const wp=l=>{const p=[G[l.end*16+12]*sc,G[l.end*16+13]*sc,G[l.end*16+14]*sc];return[M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12],M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13],M[2]*p[0]+M[6]*p[1]+M[10]*p[2]+M[14]]};
+ // world-space shift (dx, dz) + lift, following the ground, turned into a model-space move of the limb end
+ // The horizontal part is scaled down (bisection) until the leg reaches at most FXLOCK.maxReach (or the clip's own
+ // extension, where the submitted clip already straightens the leg), so a pin never stretches a leg further; returns the scale used (1 = full shift) and the reach.
+ const mvOf=(q,dx,dz,lift)=>{const dv=[dx,hAt(q[0]+dx,q[2]+dz)-hAt(q[0],q[2])+lift,dz];return[0,1,2].map(j=>(M[j*4]*dv[0]+M[j*4+1]*dv[1]+M[j*4+2]*dv[2])/sc)};
+ const reachOf=(l,mv)=>{const H=gpos(G,l.h),K=gpos(G,l.k),A=gpos(G,l.e);return vlen(vsub(vadd(A,mv),H))/(vlen(vsub(K,H))+vlen(vsub(A,K)))};
+ const shift=(l,q,dx,dz,lift)=>{const lim=Math.max(FXLOCK.maxReach,reachOf(l,[0,0,0])+.002);let s=1,mv=mvOf(q,dx,dz,lift);if(reachOf(l,mv)>lim){let a=0,b=1;for(let it=0;it<7;it++){const m=(a+b)/2;if(reachOf(l,mvOf(q,dx*m,dz*m,lift))>lim)b=m;else a=m}s=a;mv=mvOf(q,dx*s,dz*s,lift)}
+  return[s,dLimbIK(G,l,mv)]};
+ const info=[];let slip=0;
+ Ls.forEach((l,i)=>{const k=f.lk[i];if(jump||!FXLOCK.on){k.pin=null;k.off=null;info.push('-');return}
+  const q=wp(l),st=foxStance(f,i);
+  if(k.pin&&!st){k.off=[k.pin[0]-q[0],k.pin[1]-q[2]];k.ot=0;k.re=0;k.pin=null}
+  if(st&&!k.pin&&!(k.off&&k.re)){k.pin=[q[0],q[2]];k.off=null;k.sl=0}
+  if(k.pin){const dx=k.pin[0]-q[0],dz=k.pin[1]-q[2],d=Math.hypot(dx,dz);
+   if(d>FXLOCK.maxD){k.off=[dx,dz];k.ot=0;k.re=1;k.pin=null}
+   else{const[sh,r]=d>1e-5?shift(l,q,dx,dz,0):[1,0];slip+=d;info.push(+r.toFixed(3));
+    // leg would over-stretch: a few mm short (a straight leg in the clip) just slips that much; more than
+    // FXLOCK.slip in total over the pin lets go where the paw is drawn now and re-steps from there
+    if(sh<1){const e=(1-sh)*d;k.sl+=e;if(k.sl>FXLOCK.slip){k.off=[dx*sh,dz*sh];k.ot=0;k.re=1;k.pin=null}else{k.pin[0]-=dx*(1-sh);k.pin[1]-=dz*(1-sh)}}return}}
+  if(k.off){k.ot+=dt;const u=Math.min(1,k.ot/FXLOCK.T),w=1-u*u*(3-2*u),lift=k.re?Math.sin(Math.PI*u)*FXLOCK.lift:0;
+   if(u>=1){k.off=null;k.re=0;info.push('·');return}const[sh]=shift(l,q,k.off[0]*w,k.off[1]*w,lift);if(sh<1){k.off[0]*=sh;k.off[1]*=sh}info.push(k.re?'R':'r');return}
+  info.push('·')});
+ FXLOCK.last={clip:f.clip,slip:+slip.toFixed(3),info}}
 // world matrix: translate, yaw (model faces +Z), pitch with the slope (nose up uphill)
 function foxM(f){if(f.fitM)return f.fitM;const pt=f.pitch+(f.dip||0),cy=Math.cos(f.yaw),sy=Math.sin(f.yaw),cp=Math.cos(pt),sp=Math.sin(pt),M=new Float32Array(16);
  M[0]=cy;M[1]=0;M[2]=-sy;M[4]=sy*sp;M[5]=cp;M[6]=cy*sp;M[8]=sy*cp;M[9]=-sp;M[10]=cy*cp;M[12]=f.x;M[13]=f.y;M[14]=f.z;M[15]=1;return M}
@@ -4674,7 +4717,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={FFIK,foxFit,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,
