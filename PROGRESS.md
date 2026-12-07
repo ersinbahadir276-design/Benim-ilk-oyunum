@@ -87,6 +87,22 @@ _None of the seven routine features is finished yet._
 | 7 | Android performance and mobile controls | **Partial.** PlayStation-style touch layout, landscape/portrait, outlines culled past 30 m, auto quality step-down, perf test. **Run 28: graphics settings in the Ayar tab: quality tier (Auto / High / Medium / Low / Very low), 30 FPS battery cap, FPS readout; all saved.** | No real-device test, no HUD editor, no per-option toggles (shadows/grass/draw distance separately). |
 
 ## Run log
+### Run 57 — 2026-12-07 — creeping without sliding feet; s-bossreact fixed (feature 2)
+- **Repo review:** clean tree. This run's branch (`-3mvqh9`) started at `main` (PR #3); fast-forwarded onto run 56 (`-9r81jg`). `-cq0dgj` (a one-commit restart from `main`) was left out. Open PRs: #4, #5 (old line, contained here). No open issues besides those PRs.
+- **Why this:** feature 1 still waits on the user's sign-off. Feature 2 is the highest open item, and run 56 listed two follow-ups: the `s-bossreact` crash and the creep-speed foot slide.
+- **`s-bossreact` fix:** run 34 (commit 9221fa4) rewrote the `__G` export line and dropped `GFLINCH`, so the test crashed before its first check. Added it back → **21/21**. No game behaviour changed.
+- **Creep cause (measured):** below 0.3 m/s `plantState` treated Kael as standing (`[1,1]`: both feet pinned), while the walk clip was already stepping (43 % of the blend at 0.25 m/s since run 56). Each time a pinned foot drifted too far, the plant lock re-stepped it. At the start and end of each re-step the toe was only 1–1.5 cm off the ground while moving, and the metric counts that as slide: 0.09–0.12 m per metre, up to 1.9 cm in one frame.
+- **Change** (`32-footik.js`): `CREEP` + `lockMinSpd()`. In a settled slow walk (WSTR's gate `CGAIT.wg` > 0.5, walk share > 0.2, gait started, not crouching), the stride/plant boundary drops from 0.3 to 0.16 m/s in `plantState`, `fikLockable` and GSNAP's `still`. Feet are then pinned when the clip sets them down and let go, with clearance, when it lifts them. Because the gate closes at once on deceleration, stops are still handed to the plant lock at 0.3 m/s. A first version without the gate handed stops over at 0.16 and failed `s-stopstep` (jog-stop slide 4.4 cm, stop took 76 frames). `CREEP.on=0` restores the old behaviour, and `CREEP` is on `__G`.
+- **Measured** (new `ay-kiliccisi/test/s-creep.js`, **11/11**, old = `CREEP.on=0`):
+  - Contact slide: 0.21 m/s 0.125 → 0.010 m/m; 0.25 m/s 0.088 → 0.008 m/m. Worst single frame 1.6–1.9 → 0.08–0.14 cm.
+  - Every swing foot lifts ≥ 6.9 cm.
+  - Stopping from a creep: 0.164 → 0.011 m/m, same stop time (11 frames).
+  - Speeding up from a creep to 0.6 m/s: 0.039 → 0.010 m/m, worst per-frame joint jump 23 → 17 cm.
+  - Crouch-walk unchanged within run noise.
+  - Per-frame joint jump while creeping is 3.5 → 5.2 cm, because the creep now takes the clip's own 0.6 m steps instead of 0.15–0.4 m re-steps. That is the same as the stride-locked 0.29 m/s gait.
+- **Regressions:** 66 scenarios run, 4 at a time. All pass, including `s-mech` 47/47, `s-loop` 71/71, `s-slowcad` 14/14 (creep info line now 0.007 vs 0.099 m/m), `s-stopstep` 9/9, `s-startwalk` 8/8, `s-turnlock` 11/11, `s-stride` 9/9, `s-anim` 50/50 and `s-bossreact` 21/21. The one failure was `s-guardfoot`'s frame-cost check under parallel load (0.245 vs 0.175 ms); run alone it passes 12/12. `s-perf` and the look-dev shot scripts weren't run.
+- **Still open:** starting to creep from a standstill. Its first ~0.5 s, before WSTR's gate opens, still runs on the plant lock and re-steps.
+- **Not checked by eye:** there's no screenshot or video from this run; the result is measured only.
 ### Run 56 — 2026-12-07 — slow walks take fewer, longer steps (feature 2)
 - **Repo review:** clean tree; this run's branch (`-9r81jg`) started at `main` (PR #3). Fast-forwarded onto run 55 (`-g3b1g9`); no newer progress branch. `gh` porcelain is unavailable, so issues/PRs weren't re-checked.
 - **Why this:** feature 1 still waits on the user's sign-off; feature 2 is the highest-priority open item, and run 55 listed the slow-walk cadence as its follow-up: below ~0.75 m/s Kael took short, quick shuffle steps (0.36 m/s: 0.28 m cycles at 1.30 cycles/s — faster than his 1.1 m/s walk).
