@@ -30,12 +30,30 @@ const PLANT={on:1,cp:1,step:{on:1,a:.15,b:.85,lift:.09,relT:.28},ysg:1,maxYawFoo
 // drops just enough (at most GSNAP.pel; the block pose's straight back leg needs ~9 cm). Smoothed per foot (rate GSNAP.k), off while moving or in the air.
 // GSNAP.on=0 = the old clip height.
 const GSNAP={on:1,vmax:.25,max:.2,up:.04,fo:40,k:12,pel:.1,reach:.995,g:[0,0],e:[0,0],pd:0};
-function plantState(legs){if(!PLANT.on||P.air||P.td||P.pinBy)return null;const st=P.st;
+// CREEP (run 57): below 0.3 m/s the walk clip still swings its legs (WSTR gives it 50-60 % of the pose), but plantState
+// pinned both feet ([1,1]) and moved them with the plant lock's own drift re-steps. Those ran on their own timer, so a
+// re-step often ended while the clip foot was still swinging forward at ~1 m/s: the foot set down low and still moving,
+// then froze mid-glide (0.25 m/s: 1-2 cm off the ground for ~10 frames, 0.06-0.14 m of slide per metre walked).
+// Now a creeping walk plants by the clip foot's own motion: a foot is held while its contact point is near-still in the
+// world (< vp m/s, and within pl of the ground) and released once it moves faster than vr (at this blend the clip lifts its
+// swing foot only ~4 cm, so height can't tell swing from stance). The released foot follows the clip's swing and gets a
+// minimum clearance (CREEP.lift, fading in with its speed and out near the ground height the clip already gives), so it
+// no longer skims the ground. Only while the stick is held (> inp: a walk or jog decelerating to a stop passes through
+// these speeds too, and its stop step keeps the old plant), with a real walk share (CGAIT.w.walk > ww) and speed > v0;
+// standing still and lock-on keep [1,1]. CREEP.on=0 = the old behaviour.
+const CREEP={on:1,v0:.08,inp:.02,ww:.2,vp:.15,vr:.35,pl:.03,lift:.06,act:0,was:0,t0:0,latch:.6,s:[1,1],c:[0,0]};
+function plantState(legs){const cw=CREEP.was;CREEP.act=CREEP.was=0;if(!PLANT.on||P.air||P.td||P.pinBy)return null;const st=P.st;
  if(st==='move'){if(P.crouch){if(P.spd<.25)return[1,1];
    // clip-driven crouch walk (motion clip layer): a foot is planted while its contact point (heel or toe) is on the ground
    if(legs&&(P.ps.clipW||0)>.5&&!CRG.on)return legs.map(L=>L.c<FLOCK.on?1:0);
    const c=Math.cos(P.ph);return[c<.15?1:0,c>-.15?1:0]}
-  return P.spd<.3?[1,1]:null}
+  if(P.spd<.3){// (run 57) creeping walk: plant by contact, not both feet at once (CREEP below)
+   // (a foot CREEP released stays in its swing until it lands, even if the stick is let go or the speed drops mid-step:
+   // forcing it planted mid-swing handed a half-swung foot to the stop step, an 18 cm one-frame pop; capped at latch s)
+   const mid=cw&&CREEP.s.includes(0)&&GT.time-CREEP.t0<CREEP.latch;
+   if(CREEP.on&&legs&&!P.lock&&(mid||P.spd>CREEP.v0&&Math.hypot(IN.mx,IN.mz)>CREEP.inp&&(CGAIT.w.walk||0)>CREEP.ww)){if(!mid)CREEP.t0=GT.time;CREEP.act=CREEP.was=1;return legs.map((L,i)=>CREEP.s[i]=CREEP.s[i]?(FIK.v[i]<CREEP.vr?1:0):(FIK.v[i]<CREEP.vp&&L.c<CREEP.pl?1:0))}
+   CREEP.s=[1,1];return[1,1]}
+  return null}
  if(st==='block'||st==='parry'||st==='charge')return[1,1];
  return null}
 function fikLockable(){return FIK.lock&&P.st==='move'&&!P.air&&P.spd>.3&&!P.td&&!P.pinBy}
@@ -118,6 +136,11 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
   // foot: in a very slow walk the clip lifts it only by its 35 % share) is lifted on the same frame its pin starts to
   // unwind. Before, the first 23 % of the pin offset unwound with the sole still on the ground: a 1.4-3.7 cm slide per step.)
   if(FLOCK.rclr)clr();
+  // creeping walk: a released foot that is still moving gets a minimum clearance, fading out as it slows to land
+  {const want=CREEP.act&&pst&&!pst[i]?sst(CREEP.vp,CREEP.vr+.2,FIK.v[i])*(1-sst(.03,.08,L.c)):0;CREEP.c[i]+=(want-CREEP.c[i])*(dt?Math.min(1,dt*20):1);
+   // (tops up the plant lock's own re-step lift instead of stacking on it: they summed to 14 cm at a 0.26 m/s creep)
+   const fl=PLANT.e._fl&&PLANT.e._fl[i],rl=fl&&fl.r>0?Math.sin(PI*fl.r)*PLANT.step.lift:0;
+   if(CREEP.c[i]<1e-3)CREEP.c[i]=0;else L.clr=Math.max(L.clr||0,CREEP.c[i]*CREEP.lift-rl)}
   if(!FIK.held[i]&&can&&!ss&&L.c<FLOCK.on&&(FIK.v[i]<FLOCK.vSlow||startRamp())){
    // pin where the foot is shown right now (FK blended with a fading old anchor), so re-planting never pops
    const lw=A?FIK.lockW[i]:0;FIK.anc[i]=A=A?[lp(L.cp[0],A[0],lw),L.cp[1],lp(L.cp[2],A[2],lw)]:[L.cp[0],L.cp[1],L.cp[2]];FIK.held[i]=1}

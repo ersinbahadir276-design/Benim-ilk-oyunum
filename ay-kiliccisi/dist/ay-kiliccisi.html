@@ -865,15 +865,20 @@ const WNORM={on:1,d0:.04,d1:.15};
 // (cycle length ~ speed^0.6: 0.5 m/s ~0.6 cycles/s, 1.1 m/s ~0.9). The share now rises as t^WSTR.e (t = position between
 // idle speed and GAIT_REF.walk), faded in from the old curve over the first WSTR.t0 of t so the blend just above idle speed
 // stays gentle. Above ~1 m/s both curves meet. on=0 = the old smoothstep.
-const WSTR={on:1,e:.5,t0:.06,tau:.4,ww:1};
+const WSTR={on:1,e:.5,t0:.06,tau:.4,tauC:.12,ww:1};
 // Only in a settled walk: while the smoothed blend speed is still catching up with the real speed (a start or a stop
 // ramp) or the real speed is at idle (the tail of a stop), the old curve is kept, so the step out of a standstill and
 // the stop are unchanged (same gate as WNORM).
 // The gate opens smoothly (CGAIT.wg, time constant WSTR.tau): switched on in one frame it moved up to a third of the
 // pose between the two curves at once (a 27 cm joint jump at the end of a side dodge). It closes at once: it closes when
 // the real speed leaves the blend speed (a stop or a start), and a lingering gate changed the stop ramp.
+// (run 57) WSTR.tauC: closing at once dropped up to a third of the pose in one frame when a creep (0.2-0.3 m/s, walk share
+// raised 9 -> 43 %) stopped: a 6 cm joint pop with both feet pinned, 18 cm on a foot mid-swing. On a stop (stick
+// released) it now closes over tauC s (0 = at once, run 56); elsewhere it still closes at once (a smooth close everywhere
+// made the lock-on side -> back transition jump 12 cm/frame, s-strafe). The stop ramp tests (s-stopstep, s-slowcad stop) are run against it.
 function wstrGate(dt,s0,s){CGAIT.wsd=0;const g=WSTR.on?sst(WNORM.d1,WNORM.d0,Math.abs(s0-s))*sst(.12,.2,s0):0;
- CGAIT.wg=CGAIT.wg===undefined||dt<=0||g<CGAIT.wg?g:CGAIT.wg+(g-CGAIT.wg)*Math.min(1,dt/WSTR.tau)}
+ const sc=WSTR.tauC>0&&Math.hypot(IN.mx,IN.mz)<=.02;// smooth close only on a stop (stick released)
+ CGAIT.wg=CGAIT.wg===undefined||dt<=0||g<CGAIT.wg&&!sc?g:CGAIT.wg+(g-CGAIT.wg)*Math.min(1,dt/(g<CGAIT.wg?WSTR.tauC:WSTR.tau))}
 // CGAIT.wsd = the walk share WSTR added this frame: the walk clip's own pelvis sway now does that part of the weight
 // transfer, so walkWeight's added shift is scaled down by it (else the slow walk's pelvis peaked 4.8 cm over the foot).
 const idleWalkW=t=>{const o=sst(0,1,t),g=WSTR.on?CGAIT.wg||0:0;CGAIT.wsd=0;if(g<1e-4)return o;const n=Math.pow(cl(t,0,1),WSTR.e),
@@ -1187,12 +1192,30 @@ const PLANT={on:1,cp:1,step:{on:1,a:.15,b:.85,lift:.09,relT:.28},ysg:1,maxYawFoo
 // drops just enough (at most GSNAP.pel; the block pose's straight back leg needs ~9 cm). Smoothed per foot (rate GSNAP.k), off while moving or in the air.
 // GSNAP.on=0 = the old clip height.
 const GSNAP={on:1,vmax:.25,max:.2,up:.04,fo:40,k:12,pel:.1,reach:.995,g:[0,0],e:[0,0],pd:0};
-function plantState(legs){if(!PLANT.on||P.air||P.td||P.pinBy)return null;const st=P.st;
+// CREEP (run 57): below 0.3 m/s the walk clip still swings its legs (WSTR gives it 50-60 % of the pose), but plantState
+// pinned both feet ([1,1]) and moved them with the plant lock's own drift re-steps. Those ran on their own timer, so a
+// re-step often ended while the clip foot was still swinging forward at ~1 m/s: the foot set down low and still moving,
+// then froze mid-glide (0.25 m/s: 1-2 cm off the ground for ~10 frames, 0.06-0.14 m of slide per metre walked).
+// Now a creeping walk plants by the clip foot's own motion: a foot is held while its contact point is near-still in the
+// world (< vp m/s, and within pl of the ground) and released once it moves faster than vr (at this blend the clip lifts its
+// swing foot only ~4 cm, so height can't tell swing from stance). The released foot follows the clip's swing and gets a
+// minimum clearance (CREEP.lift, fading in with its speed and out near the ground height the clip already gives), so it
+// no longer skims the ground. Only while the stick is held (> inp: a walk or jog decelerating to a stop passes through
+// these speeds too, and its stop step keeps the old plant), with a real walk share (CGAIT.w.walk > ww) and speed > v0;
+// standing still and lock-on keep [1,1]. CREEP.on=0 = the old behaviour.
+const CREEP={on:1,v0:.08,inp:.02,ww:.2,vp:.15,vr:.35,pl:.03,lift:.06,act:0,was:0,t0:0,latch:.6,s:[1,1],c:[0,0]};
+function plantState(legs){const cw=CREEP.was;CREEP.act=CREEP.was=0;if(!PLANT.on||P.air||P.td||P.pinBy)return null;const st=P.st;
  if(st==='move'){if(P.crouch){if(P.spd<.25)return[1,1];
    // clip-driven crouch walk (motion clip layer): a foot is planted while its contact point (heel or toe) is on the ground
    if(legs&&(P.ps.clipW||0)>.5&&!CRG.on)return legs.map(L=>L.c<FLOCK.on?1:0);
    const c=Math.cos(P.ph);return[c<.15?1:0,c>-.15?1:0]}
-  return P.spd<.3?[1,1]:null}
+  if(P.spd<.3){// (run 57) creeping walk: plant by contact, not both feet at once (CREEP below)
+   // (a foot CREEP released stays in its swing until it lands, even if the stick is let go or the speed drops mid-step:
+   // forcing it planted mid-swing handed a half-swung foot to the stop step, an 18 cm one-frame pop; capped at latch s)
+   const mid=cw&&CREEP.s.includes(0)&&GT.time-CREEP.t0<CREEP.latch;
+   if(CREEP.on&&legs&&!P.lock&&(mid||P.spd>CREEP.v0&&Math.hypot(IN.mx,IN.mz)>CREEP.inp&&(CGAIT.w.walk||0)>CREEP.ww)){if(!mid)CREEP.t0=GT.time;CREEP.act=CREEP.was=1;return legs.map((L,i)=>CREEP.s[i]=CREEP.s[i]?(FIK.v[i]<CREEP.vr?1:0):(FIK.v[i]<CREEP.vp&&L.c<CREEP.pl?1:0))}
+   CREEP.s=[1,1];return[1,1]}
+  return null}
  if(st==='block'||st==='parry'||st==='charge')return[1,1];
  return null}
 function fikLockable(){return FIK.lock&&P.st==='move'&&!P.air&&P.spd>.3&&!P.td&&!P.pinBy}
@@ -1275,6 +1298,11 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
   // foot: in a very slow walk the clip lifts it only by its 35 % share) is lifted on the same frame its pin starts to
   // unwind. Before, the first 23 % of the pin offset unwound with the sole still on the ground: a 1.4-3.7 cm slide per step.)
   if(FLOCK.rclr)clr();
+  // creeping walk: a released foot that is still moving gets a minimum clearance, fading out as it slows to land
+  {const want=CREEP.act&&pst&&!pst[i]?sst(CREEP.vp,CREEP.vr+.2,FIK.v[i])*(1-sst(.03,.08,L.c)):0;CREEP.c[i]+=(want-CREEP.c[i])*(dt?Math.min(1,dt*20):1);
+   // (tops up the plant lock's own re-step lift instead of stacking on it: they summed to 14 cm at a 0.26 m/s creep)
+   const fl=PLANT.e._fl&&PLANT.e._fl[i],rl=fl&&fl.r>0?Math.sin(PI*fl.r)*PLANT.step.lift:0;
+   if(CREEP.c[i]<1e-3)CREEP.c[i]=0;else L.clr=Math.max(L.clr||0,CREEP.c[i]*CREEP.lift-rl)}
   if(!FIK.held[i]&&can&&!ss&&L.c<FLOCK.on&&(FIK.v[i]<FLOCK.vSlow||startRamp())){
    // pin where the foot is shown right now (FK blended with a fading old anchor), so re-planting never pops
    const lw=A?FIK.lockW[i]:0;FIK.anc[i]=A=A?[lp(L.cp[0],A[0],lw),L.cp[1],lp(L.cp[2],A[2],lw)]:[L.cp[0],L.cp[1],L.cp[2]];FIK.held[i]=1}
@@ -4837,7 +4865,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

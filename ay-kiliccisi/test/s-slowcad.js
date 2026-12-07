@@ -56,8 +56,8 @@ module.exports = async ({ page, G, log }) => {
   log('duruştan kalkış aynı (ilk 0,67 sn kare başı sıçrama ≤ eskisi × 1,1)', all.every((k) => R[k].sjump <= R[k + 'O'].sjump * 1.1), all.map((k) => Math.round(R[k].sjump * 100) + '(' + Math.round(R[k + 'O'].sjump * 100) + ')').join(' ') + ' cm');
   log('yavaş yürüyüşten duruşta kayma artmaz', R.stop.slidePerM <= R.stopO.slidePerM * 1.2 + .005, R.stop.slidePerM.toFixed(3) + '(' + R.stopO.slidePerM.toFixed(3) + ') m/m');
   log('yürüyüş payı: 0,55 m/sn %' + Math.round(R.v55.ww * 100) + ' (önce %' + Math.round(R.v55O.ww * 100) + ')', R.v55.ww > R.v55O.ww + .2);
-  // 0.25 m/s (creep): the swing foot lifts < 3 cm in both old and new, so the contact metric counts its forward travel
-  // as slide (0.10-0.14 m/m either way). Reported, not judged; see PROGRESS.md (next priorities).
+  // 0.25 m/s (creep): before run 57 the swing foot skimmed the ground (0.10-0.14 m/m of contact slide); CREEP (32-footik.js)
+  // fixed that, see test/s-creep.js. Here it is only reported (both modes here have CREEP on).
   log('bilgi: 0,25 m/sn sürünme ' + R.v25.cyc.toFixed(2) + '(' + R.v25O.cyc.toFixed(2) + ') döngü/sn, kayma ' + R.v25.slidePerM.toFixed(3) + '(' + R.v25O.slidePerM.toFixed(3) + ') m/m', true);
   log('NaN yok', Object.values(R).every((r) => !r.nan));
 };

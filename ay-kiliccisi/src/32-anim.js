@@ -37,15 +37,20 @@ const WNORM={on:1,d0:.04,d1:.15};
 // (cycle length ~ speed^0.6: 0.5 m/s ~0.6 cycles/s, 1.1 m/s ~0.9). The share now rises as t^WSTR.e (t = position between
 // idle speed and GAIT_REF.walk), faded in from the old curve over the first WSTR.t0 of t so the blend just above idle speed
 // stays gentle. Above ~1 m/s both curves meet. on=0 = the old smoothstep.
-const WSTR={on:1,e:.5,t0:.06,tau:.4,ww:1};
+const WSTR={on:1,e:.5,t0:.06,tau:.4,tauC:.12,ww:1};
 // Only in a settled walk: while the smoothed blend speed is still catching up with the real speed (a start or a stop
 // ramp) or the real speed is at idle (the tail of a stop), the old curve is kept, so the step out of a standstill and
 // the stop are unchanged (same gate as WNORM).
 // The gate opens smoothly (CGAIT.wg, time constant WSTR.tau): switched on in one frame it moved up to a third of the
 // pose between the two curves at once (a 27 cm joint jump at the end of a side dodge). It closes at once: it closes when
 // the real speed leaves the blend speed (a stop or a start), and a lingering gate changed the stop ramp.
+// (run 57) WSTR.tauC: closing at once dropped up to a third of the pose in one frame when a creep (0.2-0.3 m/s, walk share
+// raised 9 -> 43 %) stopped: a 6 cm joint pop with both feet pinned, 18 cm on a foot mid-swing. On a stop (stick
+// released) it now closes over tauC s (0 = at once, run 56); elsewhere it still closes at once (a smooth close everywhere
+// made the lock-on side -> back transition jump 12 cm/frame, s-strafe). The stop ramp tests (s-stopstep, s-slowcad stop) are run against it.
 function wstrGate(dt,s0,s){CGAIT.wsd=0;const g=WSTR.on?sst(WNORM.d1,WNORM.d0,Math.abs(s0-s))*sst(.12,.2,s0):0;
- CGAIT.wg=CGAIT.wg===undefined||dt<=0||g<CGAIT.wg?g:CGAIT.wg+(g-CGAIT.wg)*Math.min(1,dt/WSTR.tau)}
+ const sc=WSTR.tauC>0&&Math.hypot(IN.mx,IN.mz)<=.02;// smooth close only on a stop (stick released)
+ CGAIT.wg=CGAIT.wg===undefined||dt<=0||g<CGAIT.wg&&!sc?g:CGAIT.wg+(g-CGAIT.wg)*Math.min(1,dt/(g<CGAIT.wg?WSTR.tauC:WSTR.tau))}
 // CGAIT.wsd = the walk share WSTR added this frame: the walk clip's own pelvis sway now does that part of the weight
 // transfer, so walkWeight's added shift is scaled down by it (else the slow walk's pelvis peaked 4.8 cm over the foot).
 const idleWalkW=t=>{const o=sst(0,1,t),g=WSTR.on?CGAIT.wg||0:0;CGAIT.wsd=0;if(g<1e-4)return o;const n=Math.pow(cl(t,0,1),WSTR.e),
