@@ -672,13 +672,15 @@ function buildPlayer(TX){PLD=heroBuild();skInit();
 // ---------- pose application (procedural joint angles) + optional arm IK targets
 const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0};
 function applyPose(q){const R=SK.R,H=HB;
- R[H.hips]=rX(q.pel);R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
+ R[H.hips]=q.pelY||q.pelZ?r3m(rY(q.pelY||0),r3m(rX(q.pel),rZ(q.pelZ||0))):rX(q.pel);R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
  R[H.leftUpperLeg]=r3m(rX(q.LthX),rZ(q.LthZ));R[H.rightUpperLeg]=r3m(rX(q.RthX),rZ(q.RthZ));R[H.leftLowerLeg]=rX(q.Lkn);R[H.rightLowerLeg]=rX(q.Rkn);
- R[H.leftFoot]=rX(cl(-(q.pel+q.LthX+q.Lkn),-.9,.9));R[H.rightFoot]=rX(cl(-(q.pel+q.RthX+q.Rkn),-.9,.9));
+ R[H.leftFoot]=rX(cl(-(q.pel+q.LthX+q.Lkn)+(q.LfX||0),-1.1,1.1));R[H.rightFoot]=rX(cl(-(q.pel+q.RthX+q.Rkn)+(q.RfX||0),-1.1,1.1));
+ // toes stay on the ground while the heel lifts (push-off)
+ R[H.leftToes]=rX(-cl(q.LfX||0,0,.6));R[H.rightToes]=rX(-cl(q.RfX||0,0,.6));
  R[H.leftUpperArm]=r3m(rY(q.LaY),r3m(rX(q.LaX),rZ(-q.LaZ)));R[H.leftLowerArm]=rY(-q.Lel);R[H.leftHand]=r3m(rX(q.LwX),rY(q.LwY));
  R[H.rightUpperArm]=r3m(rY(q.RaY),r3m(rX(q.RaX),rZ(q.RaZ)));R[H.rightLowerArm]=rY(q.Rel);R[H.rightHand]=r3m(rX(q.RwX),r3m(rY(q.RwY),rZ(q.RwZ)));
  const e=(th,kn)=>SK.L1*Math.cos(q.pel+th)+SK.L2*Math.cos(q.pel+th+kn);
- SK.root=[0,-(SK.L1+SK.L2-Math.max(e(q.LthX,q.Lkn),e(q.RthX,q.Rkn)))+q.hipY,0];skUpdate();
+ SK.root=[q.hipX||0,-(SK.L1+SK.L2-(q.rootE!==undefined?q.rootE:Math.max(e(q.LthX,q.Lkn),e(q.RthX,q.Rkn))))+q.hipY,0];skUpdate();
  // reverse grip (blade tip down, both hands): right hand to a point in front of the chest, blade axis turned straight down
  if(q.rev>.02){const h=lp(1.02,.82,cl(q.revDn||0,0,1));armIK('right',[-.02,h,.27],[-.6,.2,-.5],[0,-1,0],q.rev)}
  // left hand joins the grip (two-handed swings, charged heavy attack, guard, reverse grip)
@@ -794,6 +796,36 @@ function heroMeshOld(TX){const B=PLD.bones,H=HB,P=i=>B[i].r,parts={armor:[],cape
  const mk=(list,o)=>{if(!list.length)return;const g=merge(list);const nv=g.P.length/3,J=new Uint8Array(nv*4),Wt=new Float32Array(nv*4);let off=0;for(const p of list){J.set(p.J4,off*4);Wt.set(p.W4,off*4);off+=p.P.length/3}
   if(!g.N||g.N.length!==g.P.length)normals(g);return addSkin(g,J,Wt,o)};
  HERO.armor=mk(parts.armor,{out:.004,outCol:OUT,shade:.95});HERO.cape=mk(parts.cape,{out:0,shade:.8,ds:1});HERO.glow=mk(parts.glow,{unlit:1,col:[1,.25,.15],shade:0})}
+// ---- 32-gait.js
+// ===================== hero gait: terrain foot IK, turn banking, acceleration lean =====================
+// Runs every frame between poseTarget() and applyPose(). The smoothed pose P.ps stays untouched (no feedback
+// into the smoothing); a corrected copy is posed instead:
+//  - each foot is placed on the terrain under it (two-bone leg IK in the sagittal plane), the pelvis drops to
+//    the lower foot so the downhill leg is never left hanging and the uphill foot never sinks into the slope;
+//  - feet pitch with the slope under them;
+//  - yaw rate and speed change are tracked so poseTarget() can bank into turns and lean on starts/stops.
+const GAIT={w:0,yaw:null,yr:0,spd:0,acc:0,g:[0,0],dbg:null};
+const GAIT_ST={move:1,land:1,attack:1,charge:1,heavy:1,runatk:1,block:1,parry:1,gbreak:1,exec:1,assn:1,shoot:1,drink:1,skill:1,hurt:1};
+const gaitGround=(x,z)=>Math.max(hAt(x,z),waterAt(x,z)-1.25);
+// two-bone leg IK, angles measured from straight down (positive = backward, +z is forward)
+function legSolve(fz,dy){const L1=SK.L1,L2=SK.L2,d=cl(Math.hypot(fz,dy),.05,L1+L2-1e-4),
+ kn=PI-Math.acos(cl((L1*L1+L2*L2-d*d)/(2*L1*L2),-1,1)),phi=Math.atan2(-fz,dy),b=Math.acos(cl((L1*L1+d*d-L2*L2)/(2*L1*d),-1,1));return[phi-b,kn]}
+function legFK(a1,kn){const L1=SK.L1,L2=SK.L2;return[-(L1*Math.sin(a1)+L2*Math.sin(a1+kn)),L1*Math.cos(a1)+L2*Math.cos(a1+kn)]}
+function gaitTrack(dt){if(!(dt>0))return;if(GAIT.yaw===null)GAIT.yaw=P.yaw;const yr=angd(P.yaw,GAIT.yaw)/dt;GAIT.yaw=P.yaw;
+ GAIT.yr+=(cl(yr,-8,8)-GAIT.yr)*Math.min(1,dt*8);const a=(P.spd-GAIT.spd)/dt;GAIT.spd=P.spd;GAIT.acc+=(cl(a,-25,25)-GAIT.acc)*Math.min(1,dt*6)}
+function footIK(q,dt){gaitTrack(dt);
+ const on=!P.air&&GAIT_ST[P.st]&&P.rag.ang<.05&&!(QUAL&&QUAL.noFootIK);
+ if(dt>0)GAIT.w+=((on?1:0)-GAIT.w)*Math.min(1,dt*10);const w=GAIT.w;if(w<.01)return q;
+ const H=HB,B=PLD.bones,L1=SK.L1,L2=SK.L2,M=mtrs([P.x,P.y,P.z],[0,P.yaw,0]),f=mpt(M,[0,0,1]),fx=f[0]-P.x,fz=f[2]-P.z;
+ const ext=(th,kn)=>L1*Math.cos(q.pel+th)+L2*Math.cos(q.pel+th+kn),E0=Math.max(ext(q.LthX,q.Lkn),ext(q.RthX,q.Rkn)),root=-(L1+L2-E0)+q.hipY;
+ const legs=[['L',H.leftUpperLeg,'Lth','Lkn','LfX'],['R',H.rightUpperLeg,'Rth','Rkn','RfX']],g=[0,0],sl=[0,0],fk=[];
+ for(let i=0;i<2;i++){const[,ul,th,kn]=legs[i],hp=B[ul].r,a1=q.pel+q[th+'X'],[ffz,fdy]=legFK(a1,q[kn]);
+  const wp=mpt(M,[hp[0]+(q.hipX||0),hp[1]+root-fdy,hp[2]+ffz]),gw=gaitGround(wp[0],wp[2]);
+  g[i]=cl(gw-P.y,-.45,.45);sl[i]=(gaitGround(wp[0]+fx*.12,wp[2]+fz*.12)-gaitGround(wp[0]-fx*.12,wp[2]-fz*.12))/.24;fk.push([ffz,fdy])}
+ const delta=w*Math.min(g[0],g[1],0),o=Object.assign({},q);
+ for(let i=0;i<2;i++){const[,,th,kn,fX]=legs[i],s=w*g[i]-delta,[ffz,fdy]=fk[i],dy=Math.max(fdy-s,.45*(L1+L2)),[a1,k]=legSolve(ffz,dy);
+  o[th+'X']=a1-q.pel;o[kn]=k;o[fX]=(q[fX]||0)-w*Math.atan(cl(sl[i],-1.2,1.2))*.85}
+ o.rootE=E0;o.hipY=q.hipY+delta;GAIT.g=g;return o}
 // ---- 40-wolves.js
 // ===================== wolves: model, perception, behaviour =====================
 const WG={},wolves=[],wslots=[],WSLOTS=9,W_UP=.32,W_LO=.3;
@@ -1892,14 +1924,23 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-
  if(P.sprinting)P.noise=Math.max(P.noise,9);
  if(!SYS.gate&&Math.hypot(P.x,P.z)<46){SYS.gate=1;P.cp=[0,60]}if(!SYS.knight&&Math.hypot(P.x-10,P.z-50)<5.5)SYS.knight=1}
 // --------------------------------------------------------------- pose targets per state
+// body dynamics from the gait tracker (32-gait.js): bank into turns, lean forward when speeding up, back when stopping
+function gaitLean(q,mv){const bank=cl(-GAIT.yr*GAIT.spd*.03,-.32,.32),acc=cl(GAIT.acc*.022,-.18,.2);q.spZ=(q.spZ||0)+bank;q.pelZ=(q.pelZ||0)+bank*.35;q.spX+=acc;q.pel+=acc*.5;q.hdY-=bank*.4}
 function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
  const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;q.LthX=-s*A;q.RthX=s*A;q.Lkn=.12+Math.max(0,c)*B;q.Rkn=.12+Math.max(0,-c)*B;q.LaX=s*A*.75;q.RaX=-.3-s*A*.45;q.Lel=sprint?1.15:.4;q.Rel=sprint?.9:.55;
-  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
+  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)
+  // pelvis counter-rotates against the shoulders and drops on the swing side; weight shifts over the stance foot
+  q.pelY=-s*(sprint?.16:.11)*mv;q.spY+=-q.pelY;q.pelZ=-c*(sprint?.06:.045)*mv;q.LthZ-=q.pelZ;q.RthZ-=q.pelZ;q.hipX=-c*(sprint?.012:.022)*mv;q.LthZ-=q.hipX/(SK.L1+SK.L2);q.RthZ-=q.hipX/(SK.L1+SK.L2);
+  // heel strike (toes up as the leg lands in front) and push-off (heel lifts, toes stay down)
+  const roll=(sv,cv)=>mv*(-.2*Math.max(0,sv)*(cv<0?1:.4)+(sprint?.38:.28)*Math.max(0,-sv)*(cv<0?1:Math.max(0,1-cv*2.5)));q.LfX=roll(s,c);q.RfX=roll(-s,-c);
+  gaitLean(q,mv)};
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
   if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
   else if(mv>.08)run(mv,P.sprinting&&P.spd>4.6);
-  else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
+  else{// idle: breathing, slow weight shift from foot to foot with the unloaded knee relaxing
+   const br=Math.sin(t*1.6),ws=Math.sin(t*.45);q.chX=br*.02;q.spX=.02+br*.008;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+br*.02;q.RaX=-.3+br*.015;
+   q.hipX=ws*.025;q.pelZ=ws*.03;q.LthZ-=q.pelZ;q.RthZ-=q.pelZ;q.LthZ-=q.hipX/(SK.L1+SK.L2);q.RthZ-=q.hipX/(SK.L1+SK.L2);q.spZ=-ws*.03;q.Lkn=.05+Math.max(0,-ws)*.12;q.Rkn=.05+Math.max(0,ws)*.12;q.hipY=-.006-Math.abs(ws)*.004;gaitLean(q,0)}
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}break}
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}
@@ -2348,7 +2389,7 @@ function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);
   updateLoot(dt);updateChests(dt);updatePosture(dt);updateRage(dt);updateLock(dt);updateBosses(dt);updateVeyra(dt);updateStory(dt);foeTicks(dt);updateBag(GT.time);updateSeals(GT.time);updateRings(dt);updateArrows(dt);checkStances();if(P.counterT>0)P.counterT-=dt;
   const lv=regionLevel(P.x,P.z);if(lv!==GT.lastLv){if(lv>SYS.lv+3)note('[!] Tehlikeli bölge: düşmanlar Sv.'+lv+' (sen Sv.'+SYS.lv+')','red');GT.lastLv=lv}
   const z=zoneAt(P.x,P.z);if(z!==lastZone){if(lastZone)note('Bölge: '+ZNAME[z]);lastZone=z}}
- poseTarget();applyPose(P.ps);PM=playerMatrix(dt);
+ poseTarget();applyPose(footIK(P.ps,dt));PM=playerMatrix(dt);
  if(P.pinBy){const w=P.pinBy,b=mpt(PM,SK.GP[w.part.bone]),ty=Math.atan2(b[0]-w.x,b[2]-w.z);w.yaw+=angd(ty,w.yaw)*.25;const gx=b[0]-Math.sin(w.yaw)*.95*w.sc,gz=b[2]-Math.cos(w.yaw)*.95*w.sc;w.x=lp(w.x,gx,.25);w.z=lp(w.z,gz,.25);w.y=hAt(w.x,w.z)}
  queueTelegraphs()}
 // enemies' visible tells on the ground
@@ -2440,7 +2481,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={P,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,CROCS,get DRAGON(){return DRAGON},BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,get PM(){return PM},mpt,r3v,press,
+ window.__G={P,GAIT,footIK,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,CROCS,get DRAGON(){return DRAGON},BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

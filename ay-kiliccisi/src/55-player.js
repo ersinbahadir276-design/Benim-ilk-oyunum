@@ -175,14 +175,23 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-
  if(P.sprinting)P.noise=Math.max(P.noise,9);
  if(!SYS.gate&&Math.hypot(P.x,P.z)<46){SYS.gate=1;P.cp=[0,60]}if(!SYS.knight&&Math.hypot(P.x-10,P.z-50)<5.5)SYS.knight=1}
 // --------------------------------------------------------------- pose targets per state
+// body dynamics from the gait tracker (32-gait.js): bank into turns, lean forward when speeding up, back when stopping
+function gaitLean(q,mv){const bank=cl(-GAIT.yr*GAIT.spd*.03,-.32,.32),acc=cl(GAIT.acc*.022,-.18,.2);q.spZ=(q.spZ||0)+bank;q.pelZ=(q.pelZ||0)+bank*.35;q.spX+=acc;q.pel+=acc*.5;q.hdY-=bank*.4}
 function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
  const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;q.LthX=-s*A;q.RthX=s*A;q.Lkn=.12+Math.max(0,c)*B;q.Rkn=.12+Math.max(0,-c)*B;q.LaX=s*A*.75;q.RaX=-.3-s*A*.45;q.Lel=sprint?1.15:.4;q.Rel=sprint?.9:.55;
-  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
+  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)
+  // pelvis counter-rotates against the shoulders and drops on the swing side; weight shifts over the stance foot
+  q.pelY=-s*(sprint?.16:.11)*mv;q.spY+=-q.pelY;q.pelZ=-c*(sprint?.06:.045)*mv;q.LthZ-=q.pelZ;q.RthZ-=q.pelZ;q.hipX=-c*(sprint?.012:.022)*mv;q.LthZ-=q.hipX/(SK.L1+SK.L2);q.RthZ-=q.hipX/(SK.L1+SK.L2);
+  // heel strike (toes up as the leg lands in front) and push-off (heel lifts, toes stay down)
+  const roll=(sv,cv)=>mv*(-.2*Math.max(0,sv)*(cv<0?1:.4)+(sprint?.38:.28)*Math.max(0,-sv)*(cv<0?1:Math.max(0,1-cv*2.5)));q.LfX=roll(s,c);q.RfX=roll(-s,-c);
+  gaitLean(q,mv)};
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
   if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
   else if(mv>.08)run(mv,P.sprinting&&P.spd>4.6);
-  else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
+  else{// idle: breathing, slow weight shift from foot to foot with the unloaded knee relaxing
+   const br=Math.sin(t*1.6),ws=Math.sin(t*.45);q.chX=br*.02;q.spX=.02+br*.008;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+br*.02;q.RaX=-.3+br*.015;
+   q.hipX=ws*.025;q.pelZ=ws*.03;q.LthZ-=q.pelZ;q.RthZ-=q.pelZ;q.LthZ-=q.hipX/(SK.L1+SK.L2);q.RthZ-=q.hipX/(SK.L1+SK.L2);q.spZ=-ws*.03;q.Lkn=.05+Math.max(0,-ws)*.12;q.Rkn=.05+Math.max(0,ws)*.12;q.hipY=-.006-Math.abs(ws)*.004;gaitLean(q,0)}
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}break}
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}

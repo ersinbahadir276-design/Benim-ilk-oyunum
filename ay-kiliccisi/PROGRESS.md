@@ -3,6 +3,7 @@
 Her oturumun başında bu dosyayı oku, kaldığın yerden devam et. Oturum sonunda güncelle.
 Teslim edilen oyun: `dist/ay-kiliccisi.html` (tek HTML). Kaynak: `src/` + `data/`, birleştirme `python3 tools/build.py`.
 Testler (Playwright + yazılımsal WebGL): `NODE_PATH=$(npm root -g) node test/harness.js test/<senaryo>.js`
+- `s-gait.js` → ayak IK, koşu döngüsü, dönüşte yatma (9 test)
 - `s-mech.js` → aşama 1 mekanikleri (47 test, `mech-tests.js`)
 - `s-loop.js` → aşama 2 oynanış döngüsü (71 test, `loop-tests.js`)
 - `s-ui.js`, `s-save.js`, `s-portrait.js`, `s-perf.js` → dokunmatik, kayıt, dikey ekran, performans
@@ -106,6 +107,26 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - [ ] Mağaralar (gizli geçitler)
 - [ ] Veyra yüzü: şimdiki doku düz; daha ifadeli yüz ve göz animasyonu
 - [ ] Kamera ağaç tacının içine girince saydamlaştırma
+
+## Zamanlanmış geliştirme görevi — özellik listesi (her çalıştırmada güncellenir)
+Durum: [x] bitti · [~] kısmen · [ ] başlanmadı
+- [~] Yüksek kaliteli erkek kahraman — Kael heykel modeli oyunda (58 kemik, ~21k üçgen). Açık: zırh yeniden tasarımı (kullanıcı isteği).
+- [~] Gerçekçi 3B karakter animasyonları — **Çalıştırma 1 (2026-12-07):** `src/32-gait.js` eklendi:
+  araziye ayak IK (iki kemikli bacak çözücü, pelvis alçak ayağa iner, ayak eğime göre döner, suda kapalı),
+  dönüş takibi → gövde dönüşün içine yatar, ivme → kalkışta öne / duruşta geriye eğilme.
+  Yürü/koş döngüsü: pelvis omuzlara ters döner, salınan bacak tarafına düşer, ağırlık destek ayağına kayar,
+  topuk basışı + parmak itişi (ayak parmakları yerde kalır). Bekleme: nefes, ayaktan ayağa ağırlık aktarımı.
+  `applyPose` yeni alanlar: pelY, pelZ, hipX, LfX/RfX, rootE. Test: `test/s-gait.js` 9/9 (IK kapalıyken eğimde
+  ayak +6/−7 cm, açıkken 0/−3 cm). Kalan: saldırı/kaçınma için anahtar kareli klip sistemi + harmanlama,
+  dönüşte ayak kayması (yerinde dönme adımları), merdiven/çatı gibi yükseklik haritası dışı zemin, NPC/düşmanlara aynı ayak IK.
+- [~] Gönderilen GLB modellerinin entegrasyonu — elf gövdesi (kraliçe), saç GLB'si, ejderha, şövalye heykeli oyunda; berserk/kawaiope/aldrich/gwyndolin yalnızca iskelet oranı. Açık: kalanların durumu yukarıdaki tabloda.
+- [~] Birden çok hayvan ve yaratık — kurt, timsah, ejderha, goblinler var. Açık: geyik/kuş, gece yaratıkları, zindan yaratıkları.
+- [ ] Yaratık evcilleştirme ve yapay zekâ (bu oyunda) — eski oyunda (yaban.html) var; Ay Kılıççısı'nda yalnızca kurt besleme + Veyra yoldaş YZ'si.
+- [~] Açık dünya, savaş, envanter, ilerleme — büyük kısmı bitti (aşama 1–2); dünya genişletme ve zindanlar açık.
+- [~] Android performansı ve mobil kontroller — dokunmatik düzen var; gerçek cihazda test yok, HUD düzenleyici yok.
+
+**Sonraki öncelikler (zamanlanmış görev):** 1) animasyon: hafif/ağır saldırılar için anahtar kareli klipler + yumuşak geçiş, yerinde dönüş adımları;
+2) kahraman zırhının yeniden tasarımı; 3) aynı ayak IK'yı insan NPC'lere ve goblinlere uygulamak.
 
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
