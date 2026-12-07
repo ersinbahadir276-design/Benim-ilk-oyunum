@@ -270,19 +270,28 @@ function strafeLean(l){const R=SK.R,H=HB,sp=STRAFE.lnSp;
 //    STRAFE.wsSp of the roll back, so the chest, arms and sword hardly move;
 // all scaled by the strafe gait's share and the moving-clip share (none while standing in the guard). The stride lock
 // (32-footik.js) keeps the planted foot pinned, so the legs take the shift. STRAFE.ws=0 turns it off.
-Object.assign(STRAFE,{ws:1,wsH:.07,wsK:.28,wsMax:.03,wsRoll:.085,wsSp:.8});
-function strafeWeight(k){const a=P.sf?P.sf.a||0:0,H=HB,GP=SK.GP,rest=SK.rest;if(!STRAFE.ws||k<.01)return;
- const sup=S=>{const f=H[S+'Foot'],t=H[S+'Toes'];return 1-sst(.008,STRAFE.wsH,Math.min(GP[f][1]-rest[f][1],GP[t][1]-rest[t][1]))};
+// Run 54: the free walk (no lock, walk-clip share of the blend, up to the walk/jog crossover) gets the same transfer
+// along Kael's own forward axis (walkWeight): before, its pelvis stayed within ~0.2-0.6 cm of the midline and level.
+// STRAFE.ww=0 turns that off; STRAFE.wwK/wwRoll are its own shift fraction and roll.
+Object.assign(STRAFE,{ws:1,wsH:.07,wsK:.28,wsMax:.03,wsRoll:.085,wsSp:.8,ww:1,wwK:.22,wwRoll:.085});
+function strafeWeight(k){if(STRAFE.ws)weightShift(k,P.sf?P.sf.a||0:0,STRAFE.wsK,STRAFE.wsRoll,STRAFE.wsH)}
+// Support for the free walk: the stride lock's own hold weights (FIK.lockW, last frame) where the lock runs. Below ~1 m/s
+// the walk clip is blended with the idle pose and the FK foot heights lag the drawn feet (the lock lifts the swing foot
+// with its own clearance), so a height test shifted the pelvis towards a foot that was already in the air.
+function walkWeight(k){if(!STRAFE.ww)return;const L=FIK.lockW;
+ weightShift(k,0,STRAFE.wwK,STRAFE.wwRoll,STRAFE.wsH,FIK.w>.5&&fikLockable()&&(L[0]>.01||L[1]>.01)?S=>L[S==='left'?0:1]:null)}
+function weightShift(k,a,K,ROLL,HT,SUP){const H=HB,GP=SK.GP,rest=SK.rest;if(k<.01)return;
+ const sup=SUP||(S=>{const f=H[S+'Foot'],t=H[S+'Toes'];return 1-sst(.008,HT,Math.min(GP[f][1]-rest[f][1],GP[t][1]-rest[t][1]))});
  const d=sup('left')-sup('right');if(Math.abs(d)<.01)return;
  // travel axis in model space (+z forward, +x Kael's left) from the local travel angle P.sf.a (unfiltered: it wraps at ±π)
  const tv=[Math.sin(a),0,Math.cos(a)],st=GP[H[d>0?'leftFoot':'rightFoot']],hm=vmul(vadd(GP[H.leftUpperLeg],GP[H.rightUpperLeg]),.5);
  let o=[st[0]-hm[0],0,st[2]-hm[2]];const ot=o[0]*tv[0]+o[2]*tv[2];o=[o[0]-tv[0]*ot,0,o[2]-tv[2]*ot];const ol=Math.hypot(o[0],o[2]);if(ol<.01)return;
- const e=[o[0]/ol,0,o[2]/ol],w=k*Math.abs(d),sh=Math.min(ol*STRAFE.wsK,STRAFE.wsMax)*w;
+ const e=[o[0]/ol,0,o[2]/ol],w=k*Math.abs(d),sh=Math.min(ol*K,STRAFE.wsMax)*w;
  SK.root=vadd(SK.root,vmul(e,sh));
  // pelvis roll about the travel axis lifting the stance side (axis e x up): the swing-side hip drops
  // (the thighs keep their model-space orientation, as hip ad-/abduction does: otherwise the hanging swing leg swings in
  // under the body with the roll; the hip joints themselves move up / down with the pelvis)
- const th=STRAFE.wsRoll*w,ax=[-e[2],0,e[0]],Rr=axisAng(ax,th),R=SK.R,G0=SK.GR[H.hips].slice();R[H.hips]=r3m(Rr,R[H.hips]);
+ const th=ROLL*w,ax=[-e[2],0,e[0]],Rr=axisAng(ax,th),R=SK.R,G0=SK.GR[H.hips].slice();R[H.hips]=r3m(Rr,R[H.hips]);
  const C=r3m(r3t(G0),r3m(r3t(Rr),G0));R[H.leftUpperLeg]=r3m(C,R[H.leftUpperLeg]);R[H.rightUpperLeg]=r3m(C,R[H.rightUpperLeg]);
  if(STRAFE.wsSp&&H.spine!==undefined){skUpdate();const G=SK.GR[H.hips];R[H.spine]=r3m(r3m(r3t(G),r3m(axisAng(ax,-th*STRAFE.wsSp),G)),R[H.spine])}
  skUpdate()}

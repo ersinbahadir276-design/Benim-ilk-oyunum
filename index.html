@@ -678,7 +678,7 @@ function buildPlayer(TX){PLD=heroBuild();skInit();
  SK.R[HB.rightThumbProximal]=r3m(rY(.2),rZ(.45));SK.R[HB.rightThumbIntermediate]=rZ(.6);SK.R[HB.rightThumbDistal]=rZ(.45);
  heroMesh(TX)}
 // ---------- pose application (procedural joint angles) + optional arm IK targets
-const POSE0={hipY:0,pel:0,pelZ:0,fX:0,fY:0,fZ:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0,Lhl:0,Rhl:0,clipW:0,sfY:0,sfL:0,sfW:0};
+const POSE0={hipY:0,pel:0,pelZ:0,fX:0,fY:0,fZ:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0,Lhl:0,Rhl:0,clipW:0,sfY:0,sfL:0,sfW:0,wkW:0};
 // heel-off: the foot pivots on the toe joint by `a` rad, which lifts the ankle by this much (bones: ankle .06 above the toe joint, .157 behind it)
 const heelB=a=>a>0?.06*Math.cos(a)+.157*Math.sin(a)-.06:0;
 function applyPose(q){const R=SK.R,H=HB;
@@ -694,6 +694,7 @@ function applyPose(q){const R=SK.R,H=HB;
  if(q.sfY&&Math.abs(q.sfY)>1e-3)strafeTwist(q.sfY);
  SK.root=[0,-(SK.L1+SK.L2-Math.max(e(q.LthX,q.Lkn)+heelB(q.Lhl||0),e(q.RthX,q.Rkn)+heelB(q.Rhl||0)))+q.hipY,0];if(chy!==null)SK.root[1]=lp(SK.root[1],chy,cw);skUpdate();if(chy!==null)clipGround(cw);
  if(q.sfW>.01)strafeWeight(q.sfW);
+ if(q.wkW>.01)walkWeight(q.wkW);
  if(q.sfL&&Math.abs(q.sfL)>1e-4)strafeLean(q.sfL);
  // reverse grip (blade tip down, both hands): right hand to a point in front of the chest, blade axis turned straight down
  if(q.rev>.02){const h=lp(1.02,.82,cl(q.revDn||0,0,1));armIK('right',[-.02,h,.27],[-.6,.2,-.5],[0,-1,0],q.rev)}
@@ -1097,19 +1098,28 @@ function strafeLean(l){const R=SK.R,H=HB,sp=STRAFE.lnSp;
 //    STRAFE.wsSp of the roll back, so the chest, arms and sword hardly move;
 // all scaled by the strafe gait's share and the moving-clip share (none while standing in the guard). The stride lock
 // (32-footik.js) keeps the planted foot pinned, so the legs take the shift. STRAFE.ws=0 turns it off.
-Object.assign(STRAFE,{ws:1,wsH:.07,wsK:.28,wsMax:.03,wsRoll:.085,wsSp:.8});
-function strafeWeight(k){const a=P.sf?P.sf.a||0:0,H=HB,GP=SK.GP,rest=SK.rest;if(!STRAFE.ws||k<.01)return;
- const sup=S=>{const f=H[S+'Foot'],t=H[S+'Toes'];return 1-sst(.008,STRAFE.wsH,Math.min(GP[f][1]-rest[f][1],GP[t][1]-rest[t][1]))};
+// Run 54: the free walk (no lock, walk-clip share of the blend, up to the walk/jog crossover) gets the same transfer
+// along Kael's own forward axis (walkWeight): before, its pelvis stayed within ~0.2-0.6 cm of the midline and level.
+// STRAFE.ww=0 turns that off; STRAFE.wwK/wwRoll are its own shift fraction and roll.
+Object.assign(STRAFE,{ws:1,wsH:.07,wsK:.28,wsMax:.03,wsRoll:.085,wsSp:.8,ww:1,wwK:.22,wwRoll:.085});
+function strafeWeight(k){if(STRAFE.ws)weightShift(k,P.sf?P.sf.a||0:0,STRAFE.wsK,STRAFE.wsRoll,STRAFE.wsH)}
+// Support for the free walk: the stride lock's own hold weights (FIK.lockW, last frame) where the lock runs. Below ~1 m/s
+// the walk clip is blended with the idle pose and the FK foot heights lag the drawn feet (the lock lifts the swing foot
+// with its own clearance), so a height test shifted the pelvis towards a foot that was already in the air.
+function walkWeight(k){if(!STRAFE.ww)return;const L=FIK.lockW;
+ weightShift(k,0,STRAFE.wwK,STRAFE.wwRoll,STRAFE.wsH,FIK.w>.5&&fikLockable()&&(L[0]>.01||L[1]>.01)?S=>L[S==='left'?0:1]:null)}
+function weightShift(k,a,K,ROLL,HT,SUP){const H=HB,GP=SK.GP,rest=SK.rest;if(k<.01)return;
+ const sup=SUP||(S=>{const f=H[S+'Foot'],t=H[S+'Toes'];return 1-sst(.008,HT,Math.min(GP[f][1]-rest[f][1],GP[t][1]-rest[t][1]))});
  const d=sup('left')-sup('right');if(Math.abs(d)<.01)return;
  // travel axis in model space (+z forward, +x Kael's left) from the local travel angle P.sf.a (unfiltered: it wraps at ±π)
  const tv=[Math.sin(a),0,Math.cos(a)],st=GP[H[d>0?'leftFoot':'rightFoot']],hm=vmul(vadd(GP[H.leftUpperLeg],GP[H.rightUpperLeg]),.5);
  let o=[st[0]-hm[0],0,st[2]-hm[2]];const ot=o[0]*tv[0]+o[2]*tv[2];o=[o[0]-tv[0]*ot,0,o[2]-tv[2]*ot];const ol=Math.hypot(o[0],o[2]);if(ol<.01)return;
- const e=[o[0]/ol,0,o[2]/ol],w=k*Math.abs(d),sh=Math.min(ol*STRAFE.wsK,STRAFE.wsMax)*w;
+ const e=[o[0]/ol,0,o[2]/ol],w=k*Math.abs(d),sh=Math.min(ol*K,STRAFE.wsMax)*w;
  SK.root=vadd(SK.root,vmul(e,sh));
  // pelvis roll about the travel axis lifting the stance side (axis e x up): the swing-side hip drops
  // (the thighs keep their model-space orientation, as hip ad-/abduction does: otherwise the hanging swing leg swings in
  // under the body with the roll; the hip joints themselves move up / down with the pelvis)
- const th=STRAFE.wsRoll*w,ax=[-e[2],0,e[0]],Rr=axisAng(ax,th),R=SK.R,G0=SK.GR[H.hips].slice();R[H.hips]=r3m(Rr,R[H.hips]);
+ const th=ROLL*w,ax=[-e[2],0,e[0]],Rr=axisAng(ax,th),R=SK.R,G0=SK.GR[H.hips].slice();R[H.hips]=r3m(Rr,R[H.hips]);
  const C=r3m(r3t(G0),r3m(r3t(Rr),G0));R[H.leftUpperLeg]=r3m(C,R[H.leftUpperLeg]);R[H.rightUpperLeg]=r3m(C,R[H.rightUpperLeg]);
  if(STRAFE.wsSp&&H.spine!==undefined){skUpdate();const G=SK.GR[H.hips];R[H.spine]=r3m(r3m(r3t(G),r3m(axisAng(ax,-th*STRAFE.wsSp),G)),R[H.spine])}
  skUpdate()}
@@ -4144,7 +4154,9 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
    if(GAIT.lin)rate=lp(14,1e3,sst(.15,.45,P.gaitT))}
   else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
   if(P.st==='move'){cbtArm(q);if(P.sf&&P.sf.ly)q.sfY=P.sf.ly;if(P.sf&&P.sf.lean)q.sfL=P.sf.lean;
-   if(P.sf&&P.sf.w>.01&&strafing()){q.sfW=P.sf.w*(1-sstW())*(CGAIT.mv||0)}}
+   if(P.sf&&P.sf.w>.01&&strafing()){q.sfW=P.sf.w*(1-sstW())*(CGAIT.mv||0)}
+   // free walk (run 54): weight transfer on the walk clip's share, faded out where the strafe gait takes over
+   if(!P.crouch&&CGAIT.w&&CGAIT.w.walk>.01){const sw=P.sf&&strafing()?P.sf.w||0:0;q.wkW=CGAIT.w.walk/((CGAIT.w.walk||0)+(CGAIT.w.jog||0)+(CGAIT.w.sprint||0))*sst(.15,.45,P.spd)*(1-sw)}}
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25;if(P.landAtk&&airStrikePose(q,GT.dt))rate=26}q.clipW=clipStateW();break}
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}
@@ -4794,7 +4806,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,
