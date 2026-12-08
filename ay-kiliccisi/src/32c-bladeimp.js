@@ -10,7 +10,7 @@
 //  - Dust + sparks at the contact point, a small camera shake and a thud.
 // The hit itself (doHit at u = .5) is unchanged; on a hill the blade simply meets the ground earlier in the arc.
 // BIMP.on=0 restores the full swing.
-const BIMP={on:1,thr:.03,u0:.36,u1:.9,kick:.22,kT:.24,prev:null,keys:['RaZ','RaX','RaY','Rel','RwX','chX','spX','pel','hipY','LthX','Lkn'],dbg:null};
+const BIMP={on:1,thr:.03,lead:.04,u0:.36,u1:.9,kick:.22,kT:.24,prev:null,keys:['RaZ','RaX','RaY','Rel','RwX','chX','spX','pel','hipY','LthX','Lkn'],dbg:null};
 // called after the foot IK (on a hill it lowers the pelvis a lot) and before the clearance pass: it measures the blade as drawn.
 // The impact frame itself is drawn as swung (the clearance pass lifts it out of the ground); the hold starts next frame.
 function bladeImpact(M){
@@ -20,7 +20,9 @@ function bladeImpact(M){
  if(u<BIMP.u0||u>BIMP.u1||gap>BIMP.thr){BIMP.prev={gap,p:Object.fromEntries(BIMP.keys.map(k=>[k,ps[k]]))};return}
  // the blade crossed the ground between the last frame and this one: hold the pose at the crossing (linear in the pose
  // parameters), so the swing stops where the blade met the ground instead of one frame's swing (up to 0.5 m) inside it
- const f=pv&&pv.gap>BIMP.thr?cl((pv.gap-BIMP.thr)/(pv.gap-gap),0,1):1,imp={t:P.t,u,gap,f,p:{}};
+ // (run 70: the crossing is aimed BIMP.lead above the floor: the arc is curved, so the pose interpolated linearly to the floor
+ // itself held the blade up to 1.7 cm under the ground on the first hold frame)
+ const tg=BIMP.thr+BIMP.lead,f=pv&&pv.gap>tg?cl((pv.gap-tg)/(pv.gap-gap),0,1):1,imp={t:P.t,u,gap,f,p:{}};
  for(const k of BIMP.keys)imp.p[k]=pv&&pv.p[k]!==undefined&&ps[k]!==undefined?pv.p[k]+(ps[k]-pv.p[k])*f:ps[k];P.hvImp=imp;BIMP.prev=null;
  Object.assign(ps,imp.p);// the pose filter starts next frame from the held pose, so the blade doesn't drift on past it
  // contact point: the lower of the two blade samples

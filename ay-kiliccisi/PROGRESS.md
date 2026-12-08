@@ -129,6 +129,7 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - [ ] Şeytan Kral'ın kolları ince; aşama 3 boss dövüşünde iyileştirilecek
 
 - [x] Tur 38 (zamanlanmış, 2026-12-02): yavaş yana adımda ağırlık aktarımı — salınımda kalça basan ayağın üstüne kayar (en çok 5 cm), göğüs ters yöne hafif eğilir; s-sidestep 17/17.
+- [x] Zamanlanmış tur 70 (2026-12-08): iskelet denetimi (s-boneleak 19/19): sağ köprücük kemiği kılıç kliplerinden (kombo, koşu saldırısı, diz çökme) sonra 20–28° dönük kalıyordu; artık applyPose her kare onu varsayılana kurar (SKB, 30-player-model.js). Ağır vuruşun çarpma tutuşu bıçağı zeminin 1,7 cm altına koymuyor (BIMP.lead). Ayrıntı: kök PROGRESS.md.
 ### Aşama 3 — sonraki oturumlar (öncelik sırası)
 - [ ] Şeytan Kral Azgal: savaşılabilir model (aldrich iskelet oranları), Kül Kale bölgesi, 3 aşamalı final
 - [ ] Ejderha 2. aşama (öfkeli) + Kül Kanat sonrası manhwa

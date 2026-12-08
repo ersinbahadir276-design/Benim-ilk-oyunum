@@ -20,12 +20,25 @@ function buildPlayer(TX){PLD=heroBuild();skInit();
  // fists: the right hand grips the greatsword, the left hand is half-closed (it joins the grip for two-handed moves)
  for(const f of['Index','Middle','Ring','Little'])for(const[seg,a]of[['Proximal',1.1],['Intermediate',1.2],['Distal',.7]]){SK.R[HB['right'+f+seg]]=rZ(a);SK.R[HB['left'+f+seg]]=rZ(-a*.55)}
  SK.R[HB.rightThumbProximal]=r3m(rY(.2),rZ(.45));SK.R[HB.rightThumbIntermediate]=rZ(.6);SK.R[HB.rightThumbDistal]=rZ(.45);
+ SK.R0=SK.R.map(m=>m.slice());
  heroMesh(TX)}
 // ---------- pose application (procedural joint angles) + optional arm IK targets
 const POSE0={hipY:0,pel:0,pelZ:0,fX:0,fY:0,fZ:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0,Lhl:0,Rhl:0,clipW:0,sfY:0,sfL:0,sfW:0,wkW:0};
 // heel-off: the foot pivots on the toe joint by `a` rad, which lifts the ankle by this much (bones: ankle .06 above the toe joint, .157 behind it)
 const heelB=a=>a>0?.06*Math.cos(a)+.157*Math.sin(a)-.06:0;
-function applyPose(q){const R=SK.R,H=HB;
+// Pose base (run 70): the right collarbone is driven only by the sword clips (ARM_CLIPS: combo, sprint attack, kneel, death)
+// and never set by the procedural pose below, so it carried the last frame's value forward: after a light combo or a running
+// attack it stayed 20-28° off for good (until the next sword clip), and the sheathe shrug had to undo itself every frame.
+// Now it starts every frame from its skInit value, so applyPose fully owns it (the shrug's undo is skipped: skbOwns).
+// Not in the list: the left collarbone, upper chest and toes. The idle/locomotion clips rewrite them every frame, so they
+// don't stick at rest (s-boneleak), and resetting them changed tuned poses: the bow-hip drop (BOWH) then acted for real and
+// put the forearm 2.5 cm into the thigh, and the clip-free bow shot (cw=0) was tuned with the last clip frame's upper chest.
+// SKB.on=0 = old behaviour. Test: s-boneleak audits every bone after 15 kinds of action.
+const SKB={on:1,bones:['rightShoulder'],list:null,R0:null};
+const skbOwns=b=>!!(SKB.on&&SKB.list&&SKB.list.includes(b));
+function poseBase(){if(!SKB.list){SKB.list=SKB.bones.map(k=>HB[k]).filter(b=>b!==undefined);SKB.R0=SKB.list.map(b=>(SK.R0||SK.R)[b].slice())}
+ for(let i=0;i<SKB.list.length;i++)SK.R[SKB.list[i]]=SKB.R0[i]}
+function applyPose(q){const R=SK.R,H=HB;if(SKB.on)poseBase();
  R[H.hips]=q.pelZ?r3m(rX(q.pel),rZ(q.pelZ)):rX(q.pel);R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
  R[H.leftUpperLeg]=r3m(rX(q.LthX),rZ(q.LthZ));R[H.rightUpperLeg]=r3m(rX(q.RthX),rZ(q.RthZ));R[H.leftLowerLeg]=rX(q.Lkn);R[H.rightLowerLeg]=rX(q.Rkn);
  R[H.leftFoot]=rX(cl(-(q.pel+q.LthX+q.Lkn),-.9,.9)+(q.Lhl||0));R[H.rightFoot]=rX(cl(-(q.pel+q.RthX+q.Rkn),-.9,.9)+(q.Rhl||0));

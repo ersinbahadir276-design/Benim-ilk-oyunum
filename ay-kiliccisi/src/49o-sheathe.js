@@ -57,7 +57,7 @@ function sheaArm(PM,dt){const S=SHEA;
  // undo last frame's collarbone shrug first: applyPose doesn't rewrite the collarbone (no clip drives it), so a shrug written
  // into SK.R stayed there for good — after the first sheathe the right shoulder sat raised 27° for the rest of the game
  // (run 69). Kept as a delta (as BOWH's drop), since other passes nudge the collarbone too.
- if(S.cb){const C=S.cb.c;SK.R[C]=r3m(r3t(S.cb.D),SK.R[C]);skUpdate();S.cb=null}
+ if(S.cb){const C=S.cb.c;if(!skbOwns(C)){SK.R[C]=r3m(r3t(S.cb.D),SK.R[C]);skUpdate()}S.cb=null}
  if(!sheaOn()){if(S.mode!=='hand'||S.ph){S.mode='hand';S.ph=null}S.arm=null;return}
  if(typeof swordSkin==='undefined'||!swordSkin){S.mode='hand';S.ph=null;S.arm=null;return}
  if(!P.alive){S.arm=null;return}
