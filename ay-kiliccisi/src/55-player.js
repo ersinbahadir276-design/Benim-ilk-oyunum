@@ -176,13 +176,18 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-
  if(!SYS.gate&&Math.hypot(P.x,P.z)<46){SYS.gate=1;P.cp=[0,60]}if(!SYS.knight&&Math.hypot(P.x-10,P.z-50)<5.5)SYS.knight=1}
 // --------------------------------------------------------------- pose targets per state
 function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
+ // body dynamics: lean into turns (centripetal) and pitch with acceleration, from the real yaw rate / speed change
+ {const dt=GT.dt||.016,yr=P.pyaw===undefined?0:angd(P.yaw,P.pyaw)/dt,ac=P.pspd===undefined?0:(P.spd-P.pspd)/dt;P.pyaw=P.yaw;P.pspd=P.spd;const gk=P.st==='move'&&!P.air?1:0,kk=Math.min(1,dt*6);
+  P.lean=(P.lean||0)+(cl(-yr*Math.min(P.spd,7)*.028,-.26,.26)*gk-(P.lean||0))*kk;P.accl=(P.accl||0)+(cl(ac*.022,-.16,.16)*gk-(P.accl||0))*kk}
+ const GROUND={move:1,land:1,attack:1,charge:1,heavy:1,block:1,parry:1,gbreak:1,exec:1,shoot:1,drink:1,hurt:1,assn:1};if(GROUND[P.st]&&!P.air)q.ik=1;const PLANT={land:1,attack:1,charge:1,heavy:1,block:1,parry:1,exec:1,shoot:1,drink:1};if(PLANT[P.st]&&!P.air)q.plant=1;
  const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;q.LthX=-s*A;q.RthX=s*A;q.Lkn=.12+Math.max(0,c)*B;q.Rkn=.12+Math.max(0,-c)*B;q.LaX=s*A*.75;q.RaX=-.3-s*A*.45;q.Lel=sprint?1.15:.4;q.Rel=sprint?.9:.55;
-  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
+  q.spX=(sprint?.2:.05)+P.accl;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012);q.spZ=P.lean;q.hdY=-P.lean*.6};
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
   if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
   else if(mv>.08)run(mv,P.sprinting&&P.spd>4.6);
-  else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
+  else{const br=Math.sin(t*1.6),ws=Math.sin(t*.37);q.chX=br*.025;q.hdX=-br*.015;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+br*.02;q.RaX=-.3+br*.015;q.LaZ=1.22-br*.02;
+   q.spZ=ws*.035;q.LthZ=.04+ws*.03;q.RthZ=-.04+ws*.03;q.Lkn=Math.max(0,-ws)*.12;q.Rkn=Math.max(0,ws)*.12;q.hipY=-Math.abs(ws)*.008}
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}break}
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}

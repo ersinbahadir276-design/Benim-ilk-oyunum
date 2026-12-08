@@ -22,7 +22,7 @@ function buildPlayer(TX){PLD=heroBuild();skInit();
  SK.R[HB.rightThumbProximal]=r3m(rY(.2),rZ(.45));SK.R[HB.rightThumbIntermediate]=rZ(.6);SK.R[HB.rightThumbDistal]=rZ(.45);
  heroMesh(TX)}
 // ---------- pose application (procedural joint angles) + optional arm IK targets
-const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0};
+const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0,ik:0,plant:0};
 function applyPose(q){const R=SK.R,H=HB;
  R[H.hips]=rX(q.pel);R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
  R[H.leftUpperLeg]=r3m(rX(q.LthX),rZ(q.LthZ));R[H.rightUpperLeg]=r3m(rX(q.RthX),rZ(q.RthZ));R[H.leftLowerLeg]=rX(q.Lkn);R[H.rightLowerLeg]=rX(q.Rkn);
@@ -31,6 +31,7 @@ function applyPose(q){const R=SK.R,H=HB;
  R[H.rightUpperArm]=r3m(rY(q.RaY),r3m(rX(q.RaX),rZ(q.RaZ)));R[H.rightLowerArm]=rY(q.Rel);R[H.rightHand]=r3m(rX(q.RwX),r3m(rY(q.RwY),rZ(q.RwZ)));
  const e=(th,kn)=>SK.L1*Math.cos(q.pel+th)+SK.L2*Math.cos(q.pel+th+kn);
  SK.root=[0,-(SK.L1+SK.L2-Math.max(e(q.LthX,q.Lkn),e(q.RthX,q.Rkn)))+q.hipY,0];skUpdate();
+ if(q.ik>.02&&!SK.noIK)footIK(q.ik,q.plant);
  // reverse grip (blade tip down, both hands): right hand to a point in front of the chest, blade axis turned straight down
  if(q.rev>.02){const h=lp(1.02,.82,cl(q.revDn||0,0,1));armIK('right',[-.02,h,.27],[-.6,.2,-.5],[0,-1,0],q.rev)}
  // left hand joins the grip (two-handed swings, charged heavy attack, guard, reverse grip)
@@ -43,7 +44,8 @@ function axisAng(k,t){const c=Math.cos(t),s=Math.sin(t),C=1-c,[x,y,z]=k;return[c
 const r3t=m=>[m[0],m[3],m[6],m[1],m[4],m[7],m[2],m[5],m[8]];
 // two-bone arm IK in model space: shoulder->elbow->hand reaches `target`, elbow bends towards `pole`;
 // `axisDown` (optional) turns the hand so the sword grip axis points that way. w = blend weight.
-function armIK(side,target,pole,axisDown,w){const H=HB,U=H[side+'UpperArm'],Lo=H[side+'LowerArm'],Hd=H[side+'Hand'],B=PLD.bones;
+function armIK(side,target,pole,axisDown,w){const H=HB;limbIK(H[side+'UpperArm'],H[side+'LowerArm'],H[side+'Hand'],target,pole,w,axisDown&&side==='right'?axisDown:null)}
+function limbIK(U,Lo,Hd,target,pole,w,axisDown){const B=PLD.bones;
  const S=SK.GP[U],L1=Math.hypot(...vsub(B[Lo].r,B[U].r)),L2=Math.hypot(...vsub(B[Hd].r,B[Lo].r));
  let T=target;if(w<1){const cur=SK.GP[Hd];T=vadd(cur,vmul(vsub(target,cur),w))}
  const st=vsub(T,S),d=cl(Math.hypot(...st),.05,L1+L2-.002),u=vnorm(st),pv=vsub(pole,vmul(u,vdot(pole,u))),v=vnorm(Math.hypot(...pv)>1e-4?pv:[0,-1,0]);
@@ -51,5 +53,24 @@ function armIK(side,target,pole,axisDown,w){const H=HB,U=H[side+'UpperArm'],Lo=H
  const PG=SK.GR[SK.par[U]],r1=vnorm(vsub(B[Lo].r,B[U].r)),Gu=fromTo(r1,vnorm(vsub(E,S)));
  const r2=r3v(Gu,vnorm(vsub(B[Hd].r,B[Lo].r))),Gl=r3m(fromTo(r2,vnorm(vsub(vadd(S,vmul(u,d)),E))),Gu);
  SK.R[U]=r3m(r3t(PG),Gu);SK.R[Lo]=r3m(r3t(Gu),Gl);
- if(axisDown&&side==='right'){skUpdate();const g=SK.GR[Hd],cur=r3v(g,SK.gripAx),Gh=r3m(fromTo(vnorm(cur),axisDown),g);SK.R[Hd]=r3m(r3t(Gl),Gh)}
+ if(axisDown){skUpdate();const g=SK.GR[Hd],cur=r3v(g,SK.gripAx),Gh=r3m(fromTo(vnorm(cur),axisDown),g);SK.R[Hd]=r3m(r3t(Gl),Gh)}
  skUpdate()}
+// ---------- foot IK: plant both feet on the real terrain (slopes, banks, steps) instead of a flat plane under the hips.
+// The stride pose stays as authored; each foot is only lifted by the terrain difference under it, the hips drop to the
+// lower foot, and the sole tilts to the ground normal. Offsets are smoothed so the feet don't jitter on the height grid.
+SK.ikS=[0,0];SK.ikN=[[0,1,0],[0,1,0]];
+function footIK(w,plant){const H=HB,yaw=P.yaw,cy=Math.cos(yaw),sy=Math.sin(yaw),k=Math.min(1,(GT.dt||.016)*16),out=[];
+ for(let i=0;i<2;i++){const S=i?'right':'left',f=SK.GP[H[S+'Foot']],wx=P.x+(f[0]*cy+f[2]*sy)*PSC,wz=P.z+(-f[0]*sy+f[2]*cy)*PSC;
+  const off=cl(hAt(wx,wz)-P.y,-.4,.4);SK.ikS[i]+=(off-SK.ikS[i])*k;
+  // ground normal in model space (central differences, then undo the yaw)
+  const e=.25,dx=(hAt(wx+e,wz)-hAt(wx-e,wz))/(2*e),dz=(hAt(wx,wz+e)-hAt(wx,wz-e))/(2*e),n=vnorm([-dx,1,-dz]),nm=[n[0]*cy-n[2]*sy,n[1],n[0]*sy+n[2]*cy];
+  const N=SK.ikN[i];for(let j=0;j<3;j++)N[j]+=(nm[j]-N[j])*k;out.push(SK.ikS[i]*w)}
+ if(plant>.02){const yl=SK.GP[H.leftFoot][1],yr=SK.GP[H.rightFoot][1],m=Math.min(yl,yr);out[0]-=(yl-m)*plant;out[1]-=(yr-m)*plant}
+ const drop=Math.min(0,out[0],out[1]);if(drop<-1e-4){SK.root[1]+=drop;skUpdate()}
+ for(let i=0;i<2;i++){const S=i?'right':'left',U=H[S+'UpperLeg'],Lo=H[S+'LowerLeg'],F=H[S+'Foot'],raise=out[i]-drop;
+  const g0=SK.GR[F].slice();
+  if(raise>.002){const knee=SK.GP[Lo],hip=SK.GP[U],ft=SK.GP[F],pole=vadd(vsub(knee,vmul(vadd(hip,ft),.5)),[0,0,.25]);limbIK(U,Lo,F,vadd(ft,[0,raise,0]),pole,1)}
+  // sole follows the slope (limited so steep banks don't twist the ankle)
+  let n=vnorm(SK.ikN[i]);if(n[1]<.82){n=vnorm([n[0],0,n[2]]);n=vnorm(vadd(vmul(n,.57),[0,.82,0]))}const tilt=fromTo([0,1,0],vnorm(vadd(vmul(n,w),[0,1-w,0])));
+  SK.R[F]=r3m(r3t(SK.GR[Lo]),r3m(tilt,g0))}
+ skUpdate();SK.ikDrop=drop}

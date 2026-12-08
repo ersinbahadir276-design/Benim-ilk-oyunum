@@ -670,7 +670,7 @@ function buildPlayer(TX){PLD=heroBuild();skInit();
  SK.R[HB.rightThumbProximal]=r3m(rY(.2),rZ(.45));SK.R[HB.rightThumbIntermediate]=rZ(.6);SK.R[HB.rightThumbDistal]=rZ(.45);
  heroMesh(TX)}
 // ---------- pose application (procedural joint angles) + optional arm IK targets
-const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0};
+const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0,ik:0,plant:0};
 function applyPose(q){const R=SK.R,H=HB;
  R[H.hips]=rX(q.pel);R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
  R[H.leftUpperLeg]=r3m(rX(q.LthX),rZ(q.LthZ));R[H.rightUpperLeg]=r3m(rX(q.RthX),rZ(q.RthZ));R[H.leftLowerLeg]=rX(q.Lkn);R[H.rightLowerLeg]=rX(q.Rkn);
@@ -679,6 +679,7 @@ function applyPose(q){const R=SK.R,H=HB;
  R[H.rightUpperArm]=r3m(rY(q.RaY),r3m(rX(q.RaX),rZ(q.RaZ)));R[H.rightLowerArm]=rY(q.Rel);R[H.rightHand]=r3m(rX(q.RwX),r3m(rY(q.RwY),rZ(q.RwZ)));
  const e=(th,kn)=>SK.L1*Math.cos(q.pel+th)+SK.L2*Math.cos(q.pel+th+kn);
  SK.root=[0,-(SK.L1+SK.L2-Math.max(e(q.LthX,q.Lkn),e(q.RthX,q.Rkn)))+q.hipY,0];skUpdate();
+ if(q.ik>.02&&!SK.noIK)footIK(q.ik,q.plant);
  // reverse grip (blade tip down, both hands): right hand to a point in front of the chest, blade axis turned straight down
  if(q.rev>.02){const h=lp(1.02,.82,cl(q.revDn||0,0,1));armIK('right',[-.02,h,.27],[-.6,.2,-.5],[0,-1,0],q.rev)}
  // left hand joins the grip (two-handed swings, charged heavy attack, guard, reverse grip)
@@ -691,7 +692,8 @@ function axisAng(k,t){const c=Math.cos(t),s=Math.sin(t),C=1-c,[x,y,z]=k;return[c
 const r3t=m=>[m[0],m[3],m[6],m[1],m[4],m[7],m[2],m[5],m[8]];
 // two-bone arm IK in model space: shoulder->elbow->hand reaches `target`, elbow bends towards `pole`;
 // `axisDown` (optional) turns the hand so the sword grip axis points that way. w = blend weight.
-function armIK(side,target,pole,axisDown,w){const H=HB,U=H[side+'UpperArm'],Lo=H[side+'LowerArm'],Hd=H[side+'Hand'],B=PLD.bones;
+function armIK(side,target,pole,axisDown,w){const H=HB;limbIK(H[side+'UpperArm'],H[side+'LowerArm'],H[side+'Hand'],target,pole,w,axisDown&&side==='right'?axisDown:null)}
+function limbIK(U,Lo,Hd,target,pole,w,axisDown){const B=PLD.bones;
  const S=SK.GP[U],L1=Math.hypot(...vsub(B[Lo].r,B[U].r)),L2=Math.hypot(...vsub(B[Hd].r,B[Lo].r));
  let T=target;if(w<1){const cur=SK.GP[Hd];T=vadd(cur,vmul(vsub(target,cur),w))}
  const st=vsub(T,S),d=cl(Math.hypot(...st),.05,L1+L2-.002),u=vnorm(st),pv=vsub(pole,vmul(u,vdot(pole,u))),v=vnorm(Math.hypot(...pv)>1e-4?pv:[0,-1,0]);
@@ -699,8 +701,27 @@ function armIK(side,target,pole,axisDown,w){const H=HB,U=H[side+'UpperArm'],Lo=H
  const PG=SK.GR[SK.par[U]],r1=vnorm(vsub(B[Lo].r,B[U].r)),Gu=fromTo(r1,vnorm(vsub(E,S)));
  const r2=r3v(Gu,vnorm(vsub(B[Hd].r,B[Lo].r))),Gl=r3m(fromTo(r2,vnorm(vsub(vadd(S,vmul(u,d)),E))),Gu);
  SK.R[U]=r3m(r3t(PG),Gu);SK.R[Lo]=r3m(r3t(Gu),Gl);
- if(axisDown&&side==='right'){skUpdate();const g=SK.GR[Hd],cur=r3v(g,SK.gripAx),Gh=r3m(fromTo(vnorm(cur),axisDown),g);SK.R[Hd]=r3m(r3t(Gl),Gh)}
+ if(axisDown){skUpdate();const g=SK.GR[Hd],cur=r3v(g,SK.gripAx),Gh=r3m(fromTo(vnorm(cur),axisDown),g);SK.R[Hd]=r3m(r3t(Gl),Gh)}
  skUpdate()}
+// ---------- foot IK: plant both feet on the real terrain (slopes, banks, steps) instead of a flat plane under the hips.
+// The stride pose stays as authored; each foot is only lifted by the terrain difference under it, the hips drop to the
+// lower foot, and the sole tilts to the ground normal. Offsets are smoothed so the feet don't jitter on the height grid.
+SK.ikS=[0,0];SK.ikN=[[0,1,0],[0,1,0]];
+function footIK(w,plant){const H=HB,yaw=P.yaw,cy=Math.cos(yaw),sy=Math.sin(yaw),k=Math.min(1,(GT.dt||.016)*16),out=[];
+ for(let i=0;i<2;i++){const S=i?'right':'left',f=SK.GP[H[S+'Foot']],wx=P.x+(f[0]*cy+f[2]*sy)*PSC,wz=P.z+(-f[0]*sy+f[2]*cy)*PSC;
+  const off=cl(hAt(wx,wz)-P.y,-.4,.4);SK.ikS[i]+=(off-SK.ikS[i])*k;
+  // ground normal in model space (central differences, then undo the yaw)
+  const e=.25,dx=(hAt(wx+e,wz)-hAt(wx-e,wz))/(2*e),dz=(hAt(wx,wz+e)-hAt(wx,wz-e))/(2*e),n=vnorm([-dx,1,-dz]),nm=[n[0]*cy-n[2]*sy,n[1],n[0]*sy+n[2]*cy];
+  const N=SK.ikN[i];for(let j=0;j<3;j++)N[j]+=(nm[j]-N[j])*k;out.push(SK.ikS[i]*w)}
+ if(plant>.02){const yl=SK.GP[H.leftFoot][1],yr=SK.GP[H.rightFoot][1],m=Math.min(yl,yr);out[0]-=(yl-m)*plant;out[1]-=(yr-m)*plant}
+ const drop=Math.min(0,out[0],out[1]);if(drop<-1e-4){SK.root[1]+=drop;skUpdate()}
+ for(let i=0;i<2;i++){const S=i?'right':'left',U=H[S+'UpperLeg'],Lo=H[S+'LowerLeg'],F=H[S+'Foot'],raise=out[i]-drop;
+  const g0=SK.GR[F].slice();
+  if(raise>.002){const knee=SK.GP[Lo],hip=SK.GP[U],ft=SK.GP[F],pole=vadd(vsub(knee,vmul(vadd(hip,ft),.5)),[0,0,.25]);limbIK(U,Lo,F,vadd(ft,[0,raise,0]),pole,1)}
+  // sole follows the slope (limited so steep banks don't twist the ankle)
+  let n=vnorm(SK.ikN[i]);if(n[1]<.82){n=vnorm([n[0],0,n[2]]);n=vnorm(vadd(vmul(n,.57),[0,.82,0]))}const tilt=fromTo([0,1,0],vnorm(vadd(vmul(n,w),[0,1-w,0])));
+  SK.R[F]=r3m(r3t(SK.GR[Lo]),r3m(tilt,g0))}
+ skUpdate();SK.ikDrop=drop}
 // ---- 31-hero.js
 // ===================== Kael, the Black Armor: our own armour design on the berserk_armor proportions =====================
 // Blackened plate, horned helm with a burning eye slit, wolf-fur mantle, tattered cape and a huge two-handed sword.
@@ -1893,13 +1914,18 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-
  if(!SYS.gate&&Math.hypot(P.x,P.z)<46){SYS.gate=1;P.cp=[0,60]}if(!SYS.knight&&Math.hypot(P.x-10,P.z-50)<5.5)SYS.knight=1}
 // --------------------------------------------------------------- pose targets per state
 function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
+ // body dynamics: lean into turns (centripetal) and pitch with acceleration, from the real yaw rate / speed change
+ {const dt=GT.dt||.016,yr=P.pyaw===undefined?0:angd(P.yaw,P.pyaw)/dt,ac=P.pspd===undefined?0:(P.spd-P.pspd)/dt;P.pyaw=P.yaw;P.pspd=P.spd;const gk=P.st==='move'&&!P.air?1:0,kk=Math.min(1,dt*6);
+  P.lean=(P.lean||0)+(cl(-yr*Math.min(P.spd,7)*.028,-.26,.26)*gk-(P.lean||0))*kk;P.accl=(P.accl||0)+(cl(ac*.022,-.16,.16)*gk-(P.accl||0))*kk}
+ const GROUND={move:1,land:1,attack:1,charge:1,heavy:1,block:1,parry:1,gbreak:1,exec:1,shoot:1,drink:1,hurt:1,assn:1};if(GROUND[P.st]&&!P.air)q.ik=1;const PLANT={land:1,attack:1,charge:1,heavy:1,block:1,parry:1,exec:1,shoot:1,drink:1};if(PLANT[P.st]&&!P.air)q.plant=1;
  const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;q.LthX=-s*A;q.RthX=s*A;q.Lkn=.12+Math.max(0,c)*B;q.Rkn=.12+Math.max(0,-c)*B;q.LaX=s*A*.75;q.RaX=-.3-s*A*.45;q.Lel=sprint?1.15:.4;q.Rel=sprint?.9:.55;
-  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
+  q.spX=(sprint?.2:.05)+P.accl;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012);q.spZ=P.lean;q.hdY=-P.lean*.6};
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
   if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
   else if(mv>.08)run(mv,P.sprinting&&P.spd>4.6);
-  else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
+  else{const br=Math.sin(t*1.6),ws=Math.sin(t*.37);q.chX=br*.025;q.hdX=-br*.015;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+br*.02;q.RaX=-.3+br*.015;q.LaZ=1.22-br*.02;
+   q.spZ=ws*.035;q.LthZ=.04+ws*.03;q.RthZ=-.04+ws*.03;q.Lkn=Math.max(0,-ws)*.12;q.Rkn=Math.max(0,ws)*.12;q.hipY=-Math.abs(ws)*.008}
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}break}
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}
