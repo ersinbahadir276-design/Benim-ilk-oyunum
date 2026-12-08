@@ -41,6 +41,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 .mark.hpb{width:44px;height:5px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.5);border-radius:3px}.mark.hpb i{display:block;height:100%;background:#f55;border-radius:2px}
 @keyframes pulse{from{transform:translate(-50%,-100%) scale(1)}to{transform:translate(-50%,-100%) scale(1.35)}}
 .dmg{position:absolute;transform:translate(-50%,-50%);font:800 17px system-ui;color:#fff;text-shadow:0 0 4px #000,0 2px 2px #000;animation:dm .8s ease-out forwards;white-space:nowrap}.dmg.crit{color:#ffd84a;font-size:21px}.dmg.red{color:#ff5a5a}
+.dmg.scent{color:#d8f5c8;font-size:24px}
 @keyframes dm{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}18%{opacity:1;transform:translate(-50%,-90%) scale(1.25)}100%{opacity:0;transform:translate(-50%,-260%) scale(1)}}
 .btn{position:fixed;border-radius:50%;background:rgba(255,255,255,.2);color:#fff;display:flex;align-items:center;justify-content:center;font:700 11px system-ui;border:1px solid rgba(255,255,255,.4);text-align:center;text-shadow:0 1px 2px #000}
 .btn:active{background:rgba(255,255,255,.5)}.btn.on{background:rgba(120,200,255,.5);border-color:#9fd8ff}
@@ -3331,7 +3332,7 @@ function updateDeer(dt){if(!DEERS.length)return;if(typeof deerTameTick!=='undefi
   if(calmSt&&dp<tR){d.st='alert';d.t=0;d.appT=0;d.calmT=0;d.lastD=dp}
   if(d.st==='alert'){face=Math.atan2(-dx,-dz);
    if(dp<d.lastD-.05)d.appT+=dt;d.lastD=Math.min(d.lastD,dp);if(dp>tR*1.15)d.calmT+=dt;else d.calmT=0;
-   if(d.t>.6&&Math.sin(d.t*5.5)>.97)d.stamp=1;
+   if(d.t>.6&&d.stamp<=0&&Math.sin(d.t*5.5)>.97)d.stamp=1;
    if(dp<tR*DEER.flee||d.appT>DEER.approachT||(d.thr&&d.thr!==P&&d.t>DEER.wolfT)){
     // a charging wolf caught a grazing deer head-down: it startles for a moment before it bolts
     const st=d.thr&&d.thr!==P&&d.t<.05?(was==='graze'?DEER.startle:was==='look'||was==='walk'?DEER.startle*.4:0):0;deerFlee(d,st);d.barked=0;deerAlarm(herd,d)}
@@ -3362,7 +3363,7 @@ function updateDeer(dt){if(!DEERS.length)return;if(typeof deerTameTick!=='undefi
   if(d.st==='flee'&&d.t>=0)tlT=-1.1;
   if(d.st==='graze')hyT=Math.sin(d.t*.7+d.id)*.12;
   if(TS){if(TS.nk!==undefined)nkT=TS.nk;if(TS.hp!==undefined)hpT=TS.hp;hyT=TS.hy||0;tlT=TS.tail||0}
-  const k=Math.min(1,dt*(d.st==='alert'||d.st==='flee'||d.st==='eatH'?7:d.st==='offer'?4.5:2.5));d.nk+=(nkT-d.nk)*k;d.hp+=(hpT-d.hp)*k;d.hy+=(hyT-d.hy)*k;d.tail+=(tlT-d.tail)*Math.min(1,dt*6);d.gd=(d.gd||0)+((d.st==='graze'||(d.st==='pgraze'&&TS&&TS.nk===DEER.graze)?DEER.gDip:0)-(d.gd||0))*Math.min(1,dt*2.5)}}
+  const k=Math.min(1,dt*(d.st==='alert'||d.st==='psense'||d.st==='flee'||d.st==='eatH'?7:d.st==='offer'?4.5:2.5));d.nk+=(nkT-d.nk)*k;d.hp+=(hpT-d.hp)*k;d.hy+=(hyT-d.hy)*k;d.tail+=(tlT-d.tail)*Math.min(1,dt*6);d.gd=(d.gd||0)+((d.st==='graze'||(d.st==='pgraze'&&TS&&TS.nk===DEER.graze)?DEER.gDip:0)-(d.gd||0))*Math.min(1,dt*2.5)}}
 // hoof offset along the body (local units) and lift for gait g at cycle fraction u
 function deerHoof(g,u,sc){const G=DEER.gaits[g],A=G.d*G.S/2;u=(u%1+1)%1;if(u<G.d)return{sw:A*(1-2*u/G.d),lift:0,st:1};const v=(u-G.d)/(1-G.d);return{sw:-A+2*A*sst(0,1,v),lift:Math.sqrt(Math.sin(PI*v))*G.lift,st:0}}
 function deerPose(d,time,dt=1/60){if(d.dead){d.lk=null;return deerDeadPose(d,time)}const{H,HIP,UP,LO,NK,HD,TL}=DEER,sc=d.sc,L=UP+LO,moving=d.v>.05,G=DEER.gaits[d.gait],u0=d.ph/(2*PI);
@@ -3372,7 +3373,7 @@ function deerPose(d,time,dt=1/60){if(d.dead){d.lk=null;return deerDeadPose(d,tim
  // terrain: pitch from the ground under the front and back hips; sink where a leg would over-stretch
  const fx=Math.sin(d.yaw),fz=Math.cos(d.yaw),e=.38*sc,hf=hAt(d.x+fx*e,d.z+fz*e),hb=hAt(d.x-fx*e,d.z-fz*e),tp=-cl(Math.atan2(hf-hb,2*e),-DEER.maxP,DEER.maxP);
  const RX=typeof deerReactPose!=='undefined'?deerReactPose(d,u0,moving):null,rp=RX?RX.pitch:0;d.rx=RX;
- const crouch=gw*.06+(moving?.03*(1-gw):0)*Math.min(1,d.v/.4)+(RX?RX.dy:0);let M=mmul(mtrs([d.x+(RX?RX.ox:0),d.y+(H-crouch+bob)*sc,d.z+(RX?RX.oz:0)],[0,d.yaw,0]),mtrs([0,0,0],[d.pitch+rock+(d.gd||0)+rp,0,RX?RX.roll:0]));for(let k=0;k<12;k++)M[k]*=sc;
+ if(d.sjolt>0)d.sjolt=Math.max(0,d.sjolt-dt*9);const crouch=gw*.06+(moving?.03*(1-gw):0)*Math.min(1,d.v/.4)+(RX?RX.dy:0)+(d.sjolt>0&&typeof DSENSE!=='undefined'?DSENSE.jolt*Math.sin(d.sjolt*PI):0);let M=mmul(mtrs([d.x+(RX?RX.ox:0),d.y+(H-crouch+bob)*sc,d.z+(RX?RX.oz:0)],[0,d.yaw,0]),mtrs([0,0,0],[d.pitch+rock+(d.gd||0)+rp,0,RX?RX.roll:0]));for(let k=0;k<12;k++)M[k]*=sc;
  let need=0;for(const hp of HIP){const hw=mpt(M,hp),q=(hw[1]-hAt(hw[0],hw[2]))/sc-L*.97;if(q>need)need=q}
  d.pitch+=(tp-d.pitch)*.2;d.sink+=(Math.min(need,DEER.maxD)-d.sink)*.25;M[13]-=d.sink*sc;
  const B=[M];const neck=mmul(M,mtrs(NK,[(RX?RX.nk:0)+d.nk+(moving&&d.st!=='graze'?Math.sin(2*PI*cyc*2)*.04*(1-gw):0)+gw*.08*Math.sin(2*PI*cyc+1),d.hy*.45+(RX?RX.ny:0),0]));
@@ -3381,8 +3382,10 @@ function deerPose(d,time,dt=1/60){if(d.dead){d.lk=null;return deerDeadPose(d,tim
  const ups=[],lows=[],LG=[];let drop=0;const rollT=(M[4]*fz-M[6]*fx)/M[5],Lr=L*DEER.reach,lock=typeof deerLockBegin!=='undefined'&&DRLOCK.on;if(typeof deerLockBegin!=='undefined')deerLockBegin(d,dt);
  for(let l=0;l<4;l++){const hp=HIP[l],hw=mpt(M,hp),lg=d.legs[l];let sw=0,lift=0;
   if(moving){const a=deerHoof(d.gait,u0+G.off[l],sc);sw=a.sw;lift=a.lift;if(d.gBlend<1&&d.gPrev){const b=deerHoof(d.gPrev,u0+DEER.gaits[d.gPrev].off[l],sc),w=sst(0,1,d.gBlend);sw=lp(b.sw,sw,w);lift=lp(b.lift,lift,w)}}
-  else if(d.stamp>0&&l===0){lift=Math.sin(d.stamp*PI)*.1}
-  lg.sw=lp(lg.sw||0,sw,moving?1:.15);lg.lift=lp(lg.lift||0,lift,moving?1:.2);sw=lg.sw;lift=lg.lift;
+  // fore-hoof stamp (49j-deersense.js deerStamp): folds up, holds, strikes down; not smoothed, so the strike stays sharp
+  let stp=0;if(!moving&&d.stamp>0&&l===0){const a=typeof deerStamp!=='undefined'?deerStamp(d.stamp):{lift:Math.sin(d.stamp*PI)*.1,sw:0};lift=a.lift;sw=a.sw;stp=1;
+   if(a.lift===0&&lg.lift>.02&&typeof deerStampHit!=='undefined')deerStampHit(d)}
+  lg.sw=lp(lg.sw||0,sw,moving||stp?1:.15);lg.lift=lp(lg.lift||0,lift,moving||stp?1:.2);sw=lg.sw;lift=lg.lift;
   if(RX){sw+=RX.fsw;if(l>=2&&RX.kick){sw-=RX.kick*DERX.kickSw;lift+=RX.kick*DERX.kickLift}if(l===RX.lameLeg&&lift>0)lift+=RX.lameLift*Math.min(1,lift/.03)}
   let px=hw[0]+fx*sw*sc,pz=hw[2]+fz*sw*sc,dx=0,latN=0;
   // world-space hoof lock (49g-deerlock.js): the hoof's spot may differ from the gait's; sw/dx = its offset from the hip.
@@ -3692,7 +3695,7 @@ function deerAte(d){DTAME.offer=null;SYS.berries=Math.max(0,(SYS.berries||0)-1);
 function deerNear(d){const a=P.yaw+PI;d.x=P.x+Math.sin(a)*DTAME.follow;d.z=P.z+Math.cos(a)*DTAME.follow;d.y=hAt(d.x,d.z);d.st='pet';d.t=0;d.v=0;d.legs=[{},{},{},{}];d.lk=null}
 function deerTameRestore(){if(DTAME.restored)return;DTAME.restored=1;for(const id of SYS.deer||[]){const d=DEERS[id];if(!d||d.tame)continue;deerTamed(d);deerNear(d)}}
 // once per frame, before the deer AI
-function deerTameTick(dt){if(!DEERS.length)return;deerTameRestore();DTAME.rT-=dt;if(DTAME.rT<=0){DTAME.rT=2;berryRegrow()}
+function deerTameTick(dt){if(!DEERS.length)return;deerTameRestore();if(typeof deerMarks!=='undefined'&&DSENSE.on&&deerTameN()>0)deerMarks(dt);DTAME.rT-=dt;if(DTAME.rT<=0){DTAME.rT=2;berryRegrow()}
  const o=DTAME.offer;if(o){o.t+=dt;if(o.d.st!=='offer'&&o.d.st!=='eatH')DTAME.offer=null}}
 // End a taming moment: the normal AI decides from here (close and standing = it bolts)
 function deerSpook(d,msg){if(DTAME.offer&&DTAME.offer.d===d)DTAME.offer=null;d.st='alert';d.t=0;d.appT=0;d.calmT=0;d.lastD=Math.hypot(d.x-P.x,d.z-P.z);if(msg)note(msg)}
@@ -3722,11 +3725,11 @@ function deerTameStep(d,dt,kd){if(!DTAME.on)return null;if(d.tame)return deerPet
  return null}
 // companion behaviour
 function deerPetStep(d,dt,kd){const toK=Math.atan2(P.x-d.x,P.z-d.z);if(!P.alive)return{w:0,f:null};if(kd>DTAME.far){deerNear(d);return{w:0,f:null}}
- if(d.st!=='pet'&&d.st!=='pgraze'&&d.st!=='phide'){d.st='pet';d.t=0}
+ if(d.st!=='pet'&&d.st!=='pgraze'&&d.st!=='phide'&&d.st!=='psense'){d.st='pet';d.t=0}
  // fights: keep well away (the fox's threat test: an awake foe near Kael or near the deer)
  d.thrT=(d.thrT||0)-dt;if(d.thrT<=0){d.thrT=.25;d.foe=typeof foxThreat!=='undefined'&&FWARN.on?foxThreat(d):null}
  const th=d.foe&&!d.foe.dead?d.foe:null;
- if(th&&d.st!=='phide'){d.st='phide';d.t=0;d.calmT=0;if(!DTAME.hidNote||GT.clock-DTAME.hidNote>20){DTAME.hidNote=GT.clock;note('[Geyik] Kavgadan uzaklaşıyor.','gold')}}
+ if(th&&d.st!=='phide'){d.st='phide';d.t=0;d.calmT=0;d.sense=null;if(!DTAME.hidNote||GT.clock-DTAME.hidNote>20){DTAME.hidNote=GT.clock;note('[Geyik] Kavgadan uzaklaşıyor.','gold')}}
  if(d.st==='phide'){if(!th){d.calmT=(d.calmT||0)+dt;if(d.calmT>DTAME.calm){d.st='pet';d.t=0}}else{d.calmT=0;d.lastThr=th}
   let bx=0,bz=0;for(const o of foes()){if(o.buried||(typeof fwCalm!=='undefined'&&fwCalm(o)))continue;const dx=d.x-o.x,dz=d.z-o.z,k=Math.hypot(dx,dz);if(k<DTAME.bolt&&k>1e-3){const w=(DTAME.bolt-k)/k;bx+=dx*w;bz+=dz*w}}
   if(bx||bz)return{w:DEER.runV*.8,f:Math.atan2(bx,bz),nk:.42,hp:.05,tail:-1.1};
@@ -3734,6 +3737,8 @@ function deerPetStep(d,dt,kd){const toK=Math.atan2(P.x-d.x,P.z-d.z);if(!P.alive)
   const gx=P.x+ax*DTAME.hideD,gz=P.z+az*DTAME.hideD,dx=gx-d.x,dz=gz-d.z,k=Math.hypot(dx,dz);
   if(k<1.2)return{w:0,f:src?Math.atan2(src.x-d.x,src.z-d.z):null,nk:-.12,hp:.1,tail:-.9};
   return{w:k>4?DEER.trotV*1.6:cl(k*.9,.4,DEER.walkV*1.4),f:Math.atan2(dx,dz),nk:.3,hp:.05}}
+ // living alarm (49j-deersense.js): scents/hears foes long before Kael sees them
+ if(typeof deerSense!=='undefined'){const S=deerSense(d,dt);if(S)return S}
  const still=(P.spd||0)<.3&&P.st==='move';d.stillT=still?(d.stillT||0)+dt:0;
  if(d.st==='pgraze'){if(kd>5.5||!still){d.st='pet';d.t=0}else{const c=(d.t+d.id*1.7)%9;return c<6.5?{w:0,f:null,nk:DEER.graze,hp:DEER.gHead,hy:Math.sin(d.t*.7)*.12}:{w:0,f:null,nk:0,hp:.06,hy:Math.sin(d.t*1.3+d.id)*.6}}}
  if(d.stillT>DTAME.grazeIdle&&kd<5){d.st='pgraze';d.t=0;return{w:0,f:null}}
@@ -3807,6 +3812,62 @@ function offerFingers(k){for(const fn of['Index','Middle','Ring','Little'])for(c
 function drawOfferBerry(){if(!OFFER.berry){const g=sphere(8,6,p=>vmul(p,.021),{col:p=>[.62+.1*p[1],.05,.09]});OFFER.berry=obj(geo(g),{shade:.95,pos:[0,0,0],cull:40,out:.003,outCol:[.12,.02,.03]})}
  const b=OFFER.berry;b.vis=!!(OFFER.hand&&OFFER.w>.45&&offerDeer());if(!b.vis)return;
  const p=mpt(PM,OFFER.hand);b.M=mtrs([p[0],p[1]+.012,p[2]],[0,0,0]);b.pos=[p[0],p[1],p[2]]}
+// ---- 49j-deersense.js
+// ===================== deer companion: a living alarm (features 5 + 2) =====================
+// A tamed deer is prey: it scents and hears danger long before Kael sees it. While it follows or grazes calmly, every
+// DSENSE.scan s it checks the foes around it (any state, awake or not, except the ones already in a fight with Kael,
+// which the 'phide' flight in 49h-deertame.js handles):
+//   scent range R = DSENSE.r * (1 + DSENSE.wind * c * ws) * hearing, where c = cos of the angle between the world wind
+//   (33-cape.js windAt) and the foe -> deer direction (1 = the wind blows from the foe straight to the deer), ws = wind
+//   strength / WIND.base (≤ 1), hearing = DSENSE.move for a foe on the move, DSENSE.sleep for a sleeping one.
+//   So an upwind foe is caught at ~60-70 m, a downwind one only at ~17-20 m.
+// The nearest foe relative to its range starts the 'psense' state: the deer stops dead, snaps its head up (neck raised,
+// head turned to the foe), swings its body round to face it, raises its tail (white flag), snorts, and stamps a fore hoof
+// every DSENSE.stampT s. Kael gets a note with the kind, the side and the distance, and the foe a pale "!" mark (the
+// deer's own, separate from the fox's gold one). If the foe keeps closing in to DSENSE.bark of its range the deer gives
+// one alarm bark. After DSENSE.hold s (or when the foe is gone) it goes back to following; each foe is pointed out once
+// per DSENSE.again s. DSENSE.on=0 turns it off (the deer only flees fights, as in run 59).
+// The stamp itself (deerStamp, used by every alert deer in 49c-deer.js): a real strike instead of the old symmetric sine
+// lift: the fore leg folds up and a little forward (0.13 m), holds, then is driven down hard (accelerating) and hits the
+// ground, with a small jolt through the body and a dull thud.
+const DSENSE={on:1,r:38,wind:.55,move:1.25,sleep:.7,scan:.4,hold:3.4,again:75,stampT:.9,bark:.5,mark:8,
+ lift:.13,fwd:.07,up:.5,peak:.62,hit:.74,jolt:.014};
+// stamp profile: s runs 1 -> 0 (d.stamp, 1/3 s). Returns {lift, sw (forward, body units), hit (true on the strike frame)}
+function deerStamp(s){const u=1-s,L=DSENSE.lift;let lift=0;
+ if(u<DSENSE.up)lift=L*sst(0,1,u/DSENSE.up);else if(u<DSENSE.peak)lift=L;else if(u<DSENSE.hit){const v=(u-DSENSE.peak)/(DSENSE.hit-DSENSE.peak);lift=L*(1-v*v)}
+ return{lift,sw:DSENSE.fwd*lift/L}}
+// a stamp that just struck the ground: body jolt + thud (called once per stamp from deerPose)
+function deerStampHit(d){d.sjolt=1;if(typeof sfx==='undefined')return;const k=Math.hypot(d.x-P.x,d.z-P.z);if(k>30)return;sfx.noise(.09,260,90,.22*(1-k/34),'lowpass')}
+function deerSnort(d){if(typeof sfx==='undefined')return;const k=Math.hypot(d.x-P.x,d.z-P.z);if(k>40)return;const v=1-k/45;sfx.noise(.22,1400,500,.2*v);setTimeout(()=>sfx.noise(.16,1100,400,.14*v),260)}
+// how far this deer scents / hears foe o (metres)
+function deerScentR(d,o){let R=DSENSE.r;if(typeof windAt!=='undefined'){const w=windAt(d.x,d.z,GT.clock||0),ws=Math.min(1,Math.hypot(w[0],w[1])/WIND.base);
+  const dx=d.x-o.x,dz=d.z-o.z,k=Math.hypot(dx,dz)||1,wl=Math.hypot(w[0],w[1])||1,c=(dx*w[0]+dz*w[1])/(k*wl);R*=1+DSENSE.wind*c*ws}
+ if(o.st==='sleep')R*=DSENSE.sleep;else if(!(o.st==='idle'||o.st==='alert'))R*=DSENSE.move;return R}
+// foes already fighting near Kael (the fox's 'fight' test) are left to the phide flight
+const deerSenseFight=o=>typeof fwCalm!=='undefined'&&!fwCalm(o)&&Math.hypot(o.x-P.x,o.z-P.z)<FWARN.fight;
+function deerSenseFind(d){let best=null,bq=1;for(const o of foes()){if(o.buried||o.dead||deerSenseFight(o))continue;if(o.deerSeen&&GT.clock-o.deerSeen<DSENSE.again)continue;
+  const k=Math.hypot(o.x-d.x,o.z-d.z);if(k>110)continue;const R=deerScentR(d,o),q=k/R;if(q<bq){bq=q;best={o,R,k}}}return best}
+function deerSenseName(o){return typeof foxFoeName!=='undefined'?foxFoeName(o):'düşman'}
+function deerSenseSide(o){return typeof foxSide!=='undefined'?foxSide(o):''}
+// called from deerPetStep while the companion is calm (not hiding from a fight). Returns a step {w,f,nk,hp,hy,tail} or null
+function deerSense(d,dt){if(!DSENSE.on)return null;
+ if(d.st==='psense'){const S=d.sense,o=S&&S.o;
+  if(!o||o.dead||o.buried||d.t>DSENSE.hold){d.st='pet';d.t=0;d.sense=null;return null}
+  const ang=Math.atan2(o.x-d.x,o.z-d.z),k=Math.hypot(o.x-d.x,o.z-d.z);
+  // stamps: the first after .45 s, then every stampT s
+  S.sT-=dt;if(S.sT<=0&&d.t>.45){S.sT=DSENSE.stampT;d.stamp=1;S.n++}
+  if(!S.barked&&k<S.R*DSENSE.bark&&k<S.k0-2){S.barked=1;deerBark(d)}
+  return{w:0,f:ang,nk:-.2,hp:.12,hy:cl(angd(ang,d.yaw),-.9,.9),tail:-.95}}
+ if(d.st!=='pet'&&d.st!=='pgraze')return null;
+ d.senseT=(d.senseT===undefined?Math.random()*DSENSE.scan:d.senseT)-dt;if(d.senseT>0)return null;d.senseT=DSENSE.scan;
+ const f=deerSenseFind(d);if(!f)return null;const o=f.o;
+ o.deerSeen=GT.clock;o.deerMark=GT.clock+DSENSE.mark;d.st='psense';d.t=0;d.sense={o,R:f.R,k0:f.k,sT:0,n:0,barked:0};deerSnort(d);
+ const up=f.R>DSENSE.r*1.15?' (rüzgâr oradan esiyor)':'';
+ note('[Geyik] Başını kaldırdı, toynağını yere vuruyor: '+deerSenseSide(o)+' bir '+deerSenseName(o)+' kokusu aldı ('+Math.round(Math.hypot(o.x-P.x,o.z-P.z))+' m)'+up+'.','gold');
+ return{w:0,f:Math.atan2(o.x-d.x,o.z-d.z),nk:-.2,hp:.12,hy:0,tail:-.95}}
+// pale "!" over foes the deer scented, for DSENSE.mark s
+function deerMarks(dt){DSENSE.mT=(DSENSE.mT||0)-dt;if(DSENSE.mT>0)return;DSENSE.mT=1.2;for(const o of foes()){if(!o.deerMark)continue;
+  if(GT.clock>o.deerMark||o.dead){o.deerMark=0;continue}if(Math.hypot(o.x-P.x,o.z-P.z)<90)floatText(o.x,(o.y||hAt(o.x,o.z))+(o.big?3:o===DRAGON?5:1.9),o.z,'!','scent')}}
 // ---- 50-system.js
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
@@ -5055,7 +5116,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

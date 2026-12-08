@@ -45,7 +45,7 @@ function deerAte(d){DTAME.offer=null;SYS.berries=Math.max(0,(SYS.berries||0)-1);
 function deerNear(d){const a=P.yaw+PI;d.x=P.x+Math.sin(a)*DTAME.follow;d.z=P.z+Math.cos(a)*DTAME.follow;d.y=hAt(d.x,d.z);d.st='pet';d.t=0;d.v=0;d.legs=[{},{},{},{}];d.lk=null}
 function deerTameRestore(){if(DTAME.restored)return;DTAME.restored=1;for(const id of SYS.deer||[]){const d=DEERS[id];if(!d||d.tame)continue;deerTamed(d);deerNear(d)}}
 // once per frame, before the deer AI
-function deerTameTick(dt){if(!DEERS.length)return;deerTameRestore();DTAME.rT-=dt;if(DTAME.rT<=0){DTAME.rT=2;berryRegrow()}
+function deerTameTick(dt){if(!DEERS.length)return;deerTameRestore();if(typeof deerMarks!=='undefined'&&DSENSE.on&&deerTameN()>0)deerMarks(dt);DTAME.rT-=dt;if(DTAME.rT<=0){DTAME.rT=2;berryRegrow()}
  const o=DTAME.offer;if(o){o.t+=dt;if(o.d.st!=='offer'&&o.d.st!=='eatH')DTAME.offer=null}}
 // End a taming moment: the normal AI decides from here (close and standing = it bolts)
 function deerSpook(d,msg){if(DTAME.offer&&DTAME.offer.d===d)DTAME.offer=null;d.st='alert';d.t=0;d.appT=0;d.calmT=0;d.lastD=Math.hypot(d.x-P.x,d.z-P.z);if(msg)note(msg)}
@@ -75,11 +75,11 @@ function deerTameStep(d,dt,kd){if(!DTAME.on)return null;if(d.tame)return deerPet
  return null}
 // companion behaviour
 function deerPetStep(d,dt,kd){const toK=Math.atan2(P.x-d.x,P.z-d.z);if(!P.alive)return{w:0,f:null};if(kd>DTAME.far){deerNear(d);return{w:0,f:null}}
- if(d.st!=='pet'&&d.st!=='pgraze'&&d.st!=='phide'){d.st='pet';d.t=0}
+ if(d.st!=='pet'&&d.st!=='pgraze'&&d.st!=='phide'&&d.st!=='psense'){d.st='pet';d.t=0}
  // fights: keep well away (the fox's threat test: an awake foe near Kael or near the deer)
  d.thrT=(d.thrT||0)-dt;if(d.thrT<=0){d.thrT=.25;d.foe=typeof foxThreat!=='undefined'&&FWARN.on?foxThreat(d):null}
  const th=d.foe&&!d.foe.dead?d.foe:null;
- if(th&&d.st!=='phide'){d.st='phide';d.t=0;d.calmT=0;if(!DTAME.hidNote||GT.clock-DTAME.hidNote>20){DTAME.hidNote=GT.clock;note('[Geyik] Kavgadan uzaklaşıyor.','gold')}}
+ if(th&&d.st!=='phide'){d.st='phide';d.t=0;d.calmT=0;d.sense=null;if(!DTAME.hidNote||GT.clock-DTAME.hidNote>20){DTAME.hidNote=GT.clock;note('[Geyik] Kavgadan uzaklaşıyor.','gold')}}
  if(d.st==='phide'){if(!th){d.calmT=(d.calmT||0)+dt;if(d.calmT>DTAME.calm){d.st='pet';d.t=0}}else{d.calmT=0;d.lastThr=th}
   let bx=0,bz=0;for(const o of foes()){if(o.buried||(typeof fwCalm!=='undefined'&&fwCalm(o)))continue;const dx=d.x-o.x,dz=d.z-o.z,k=Math.hypot(dx,dz);if(k<DTAME.bolt&&k>1e-3){const w=(DTAME.bolt-k)/k;bx+=dx*w;bz+=dz*w}}
   if(bx||bz)return{w:DEER.runV*.8,f:Math.atan2(bx,bz),nk:.42,hp:.05,tail:-1.1};
@@ -87,6 +87,8 @@ function deerPetStep(d,dt,kd){const toK=Math.atan2(P.x-d.x,P.z-d.z);if(!P.alive)
   const gx=P.x+ax*DTAME.hideD,gz=P.z+az*DTAME.hideD,dx=gx-d.x,dz=gz-d.z,k=Math.hypot(dx,dz);
   if(k<1.2)return{w:0,f:src?Math.atan2(src.x-d.x,src.z-d.z):null,nk:-.12,hp:.1,tail:-.9};
   return{w:k>4?DEER.trotV*1.6:cl(k*.9,.4,DEER.walkV*1.4),f:Math.atan2(dx,dz),nk:.3,hp:.05}}
+ // living alarm (49j-deersense.js): scents/hears foes long before Kael sees them
+ if(typeof deerSense!=='undefined'){const S=deerSense(d,dt);if(S)return S}
  const still=(P.spd||0)<.3&&P.st==='move';d.stillT=still?(d.stillT||0)+dt:0;
  if(d.st==='pgraze'){if(kd>5.5||!still){d.st='pet';d.t=0}else{const c=(d.t+d.id*1.7)%9;return c<6.5?{w:0,f:null,nk:DEER.graze,hp:DEER.gHead,hy:Math.sin(d.t*.7)*.12}:{w:0,f:null,nk:0,hp:.06,hy:Math.sin(d.t*1.3+d.id)*.6}}}
  if(d.stillT>DTAME.grazeIdle&&kd<5){d.st='pgraze';d.t=0;return{w:0,f:null}}

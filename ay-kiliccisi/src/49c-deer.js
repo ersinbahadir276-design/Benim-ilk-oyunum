@@ -76,7 +76,7 @@ function updateDeer(dt){if(!DEERS.length)return;if(typeof deerTameTick!=='undefi
   if(calmSt&&dp<tR){d.st='alert';d.t=0;d.appT=0;d.calmT=0;d.lastD=dp}
   if(d.st==='alert'){face=Math.atan2(-dx,-dz);
    if(dp<d.lastD-.05)d.appT+=dt;d.lastD=Math.min(d.lastD,dp);if(dp>tR*1.15)d.calmT+=dt;else d.calmT=0;
-   if(d.t>.6&&Math.sin(d.t*5.5)>.97)d.stamp=1;
+   if(d.t>.6&&d.stamp<=0&&Math.sin(d.t*5.5)>.97)d.stamp=1;
    if(dp<tR*DEER.flee||d.appT>DEER.approachT||(d.thr&&d.thr!==P&&d.t>DEER.wolfT)){
     // a charging wolf caught a grazing deer head-down: it startles for a moment before it bolts
     const st=d.thr&&d.thr!==P&&d.t<.05?(was==='graze'?DEER.startle:was==='look'||was==='walk'?DEER.startle*.4:0):0;deerFlee(d,st);d.barked=0;deerAlarm(herd,d)}
@@ -107,7 +107,7 @@ function updateDeer(dt){if(!DEERS.length)return;if(typeof deerTameTick!=='undefi
   if(d.st==='flee'&&d.t>=0)tlT=-1.1;
   if(d.st==='graze')hyT=Math.sin(d.t*.7+d.id)*.12;
   if(TS){if(TS.nk!==undefined)nkT=TS.nk;if(TS.hp!==undefined)hpT=TS.hp;hyT=TS.hy||0;tlT=TS.tail||0}
-  const k=Math.min(1,dt*(d.st==='alert'||d.st==='flee'||d.st==='eatH'?7:d.st==='offer'?4.5:2.5));d.nk+=(nkT-d.nk)*k;d.hp+=(hpT-d.hp)*k;d.hy+=(hyT-d.hy)*k;d.tail+=(tlT-d.tail)*Math.min(1,dt*6);d.gd=(d.gd||0)+((d.st==='graze'||(d.st==='pgraze'&&TS&&TS.nk===DEER.graze)?DEER.gDip:0)-(d.gd||0))*Math.min(1,dt*2.5)}}
+  const k=Math.min(1,dt*(d.st==='alert'||d.st==='psense'||d.st==='flee'||d.st==='eatH'?7:d.st==='offer'?4.5:2.5));d.nk+=(nkT-d.nk)*k;d.hp+=(hpT-d.hp)*k;d.hy+=(hyT-d.hy)*k;d.tail+=(tlT-d.tail)*Math.min(1,dt*6);d.gd=(d.gd||0)+((d.st==='graze'||(d.st==='pgraze'&&TS&&TS.nk===DEER.graze)?DEER.gDip:0)-(d.gd||0))*Math.min(1,dt*2.5)}}
 // hoof offset along the body (local units) and lift for gait g at cycle fraction u
 function deerHoof(g,u,sc){const G=DEER.gaits[g],A=G.d*G.S/2;u=(u%1+1)%1;if(u<G.d)return{sw:A*(1-2*u/G.d),lift:0,st:1};const v=(u-G.d)/(1-G.d);return{sw:-A+2*A*sst(0,1,v),lift:Math.sqrt(Math.sin(PI*v))*G.lift,st:0}}
 function deerPose(d,time,dt=1/60){if(d.dead){d.lk=null;return deerDeadPose(d,time)}const{H,HIP,UP,LO,NK,HD,TL}=DEER,sc=d.sc,L=UP+LO,moving=d.v>.05,G=DEER.gaits[d.gait],u0=d.ph/(2*PI);
@@ -117,7 +117,7 @@ function deerPose(d,time,dt=1/60){if(d.dead){d.lk=null;return deerDeadPose(d,tim
  // terrain: pitch from the ground under the front and back hips; sink where a leg would over-stretch
  const fx=Math.sin(d.yaw),fz=Math.cos(d.yaw),e=.38*sc,hf=hAt(d.x+fx*e,d.z+fz*e),hb=hAt(d.x-fx*e,d.z-fz*e),tp=-cl(Math.atan2(hf-hb,2*e),-DEER.maxP,DEER.maxP);
  const RX=typeof deerReactPose!=='undefined'?deerReactPose(d,u0,moving):null,rp=RX?RX.pitch:0;d.rx=RX;
- const crouch=gw*.06+(moving?.03*(1-gw):0)*Math.min(1,d.v/.4)+(RX?RX.dy:0);let M=mmul(mtrs([d.x+(RX?RX.ox:0),d.y+(H-crouch+bob)*sc,d.z+(RX?RX.oz:0)],[0,d.yaw,0]),mtrs([0,0,0],[d.pitch+rock+(d.gd||0)+rp,0,RX?RX.roll:0]));for(let k=0;k<12;k++)M[k]*=sc;
+ if(d.sjolt>0)d.sjolt=Math.max(0,d.sjolt-dt*9);const crouch=gw*.06+(moving?.03*(1-gw):0)*Math.min(1,d.v/.4)+(RX?RX.dy:0)+(d.sjolt>0&&typeof DSENSE!=='undefined'?DSENSE.jolt*Math.sin(d.sjolt*PI):0);let M=mmul(mtrs([d.x+(RX?RX.ox:0),d.y+(H-crouch+bob)*sc,d.z+(RX?RX.oz:0)],[0,d.yaw,0]),mtrs([0,0,0],[d.pitch+rock+(d.gd||0)+rp,0,RX?RX.roll:0]));for(let k=0;k<12;k++)M[k]*=sc;
  let need=0;for(const hp of HIP){const hw=mpt(M,hp),q=(hw[1]-hAt(hw[0],hw[2]))/sc-L*.97;if(q>need)need=q}
  d.pitch+=(tp-d.pitch)*.2;d.sink+=(Math.min(need,DEER.maxD)-d.sink)*.25;M[13]-=d.sink*sc;
  const B=[M];const neck=mmul(M,mtrs(NK,[(RX?RX.nk:0)+d.nk+(moving&&d.st!=='graze'?Math.sin(2*PI*cyc*2)*.04*(1-gw):0)+gw*.08*Math.sin(2*PI*cyc+1),d.hy*.45+(RX?RX.ny:0),0]));
@@ -126,8 +126,10 @@ function deerPose(d,time,dt=1/60){if(d.dead){d.lk=null;return deerDeadPose(d,tim
  const ups=[],lows=[],LG=[];let drop=0;const rollT=(M[4]*fz-M[6]*fx)/M[5],Lr=L*DEER.reach,lock=typeof deerLockBegin!=='undefined'&&DRLOCK.on;if(typeof deerLockBegin!=='undefined')deerLockBegin(d,dt);
  for(let l=0;l<4;l++){const hp=HIP[l],hw=mpt(M,hp),lg=d.legs[l];let sw=0,lift=0;
   if(moving){const a=deerHoof(d.gait,u0+G.off[l],sc);sw=a.sw;lift=a.lift;if(d.gBlend<1&&d.gPrev){const b=deerHoof(d.gPrev,u0+DEER.gaits[d.gPrev].off[l],sc),w=sst(0,1,d.gBlend);sw=lp(b.sw,sw,w);lift=lp(b.lift,lift,w)}}
-  else if(d.stamp>0&&l===0){lift=Math.sin(d.stamp*PI)*.1}
-  lg.sw=lp(lg.sw||0,sw,moving?1:.15);lg.lift=lp(lg.lift||0,lift,moving?1:.2);sw=lg.sw;lift=lg.lift;
+  // fore-hoof stamp (49j-deersense.js deerStamp): folds up, holds, strikes down; not smoothed, so the strike stays sharp
+  let stp=0;if(!moving&&d.stamp>0&&l===0){const a=typeof deerStamp!=='undefined'?deerStamp(d.stamp):{lift:Math.sin(d.stamp*PI)*.1,sw:0};lift=a.lift;sw=a.sw;stp=1;
+   if(a.lift===0&&lg.lift>.02&&typeof deerStampHit!=='undefined')deerStampHit(d)}
+  lg.sw=lp(lg.sw||0,sw,moving||stp?1:.15);lg.lift=lp(lg.lift||0,lift,moving||stp?1:.2);sw=lg.sw;lift=lg.lift;
   if(RX){sw+=RX.fsw;if(l>=2&&RX.kick){sw-=RX.kick*DERX.kickSw;lift+=RX.kick*DERX.kickLift}if(l===RX.lameLeg&&lift>0)lift+=RX.lameLift*Math.min(1,lift/.03)}
   let px=hw[0]+fx*sw*sc,pz=hw[2]+fz*sw*sc,dx=0,latN=0;
   // world-space hoof lock (49g-deerlock.js): the hoof's spot may differ from the gait's; sw/dx = its offset from the hip.
