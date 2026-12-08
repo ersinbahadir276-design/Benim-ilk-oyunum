@@ -20,7 +20,7 @@
 // while the arm is over it. An attack, guard, parry, skill, execution or assassination with the sword on the back brings it to the
 // hand at once (snap; the motion needs ~.5 s). SHEA.on=0 = run 66 (instant swap at the start and end of every shot).
 // Model space of the hero: +x = his left, +y up, +z forward.
-const SHEA={on:1,mode:'hand',ph:null,t:0,idle:0,linger:1.4,d:.14,near:6,shrug:.09,shrugMax:.5,
+const SHEA={on:1,mode:'hand',ph:null,t:0,idle:0,linger:1.4,d:.14,near:6,shrug:.09,shrugK:1.7,shrugMax:.5,
  tSh:.63,sLift:.12,sTurn:.37,sPush:.44,
  tDr:.64,dGrab:.2,dRise:.51,
  // keyframes [time, grip point, sword rotation, arm weight]: M0 = out beside the right shoulder, M = above/behind it (the
@@ -53,7 +53,12 @@ function sheaFrames(){const n=scNow(),F=n.F,Rs=r3m(r3m(n.now.R,rZ(SCAB.roll)),r3
 const S_UP=()=>SHEA.up;
 const S_REACH=()=>{const B=PLD.bones,H=HB;return Math.hypot(...vsub(B[H.rightLowerArm].r,B[H.rightUpperArm].r))+Math.hypot(...vsub(B[H.rightHand].r,B[H.rightLowerArm].r))-.004};
 // the state machine (once per simulation step, from the pose pipeline) + the arm
-function sheaArm(PM,dt){const S=SHEA;if(!sheaOn()){if(S.mode!=='hand'||S.ph){S.mode='hand';S.ph=null}S.arm=null;return}
+function sheaArm(PM,dt){const S=SHEA;
+ // undo last frame's collarbone shrug first: applyPose doesn't rewrite the collarbone (no clip drives it), so a shrug written
+ // into SK.R stayed there for good — after the first sheathe the right shoulder sat raised 27° for the rest of the game
+ // (run 69). Kept as a delta (as BOWH's drop), since other passes nudge the collarbone too.
+ if(S.cb){const C=S.cb.c;SK.R[C]=r3m(r3t(S.cb.D),SK.R[C]);skUpdate();S.cb=null}
+ if(!sheaOn()){if(S.mode!=='hand'||S.ph){S.mode='hand';S.ph=null}S.arm=null;return}
  if(typeof swordSkin==='undefined'||!swordSkin){S.mode='hand';S.ph=null;S.arm=null;return}
  if(!P.alive){S.arm=null;return}
  if(!SHEA_KEEP[P.st])sheaSnap();
@@ -78,8 +83,8 @@ function sheaArm(PM,dt){const S=SHEA;if(!sheaOn()){if(S.mode!=='hand'||S.ph){S.m
  const T=vsub(G,r3v(R,off));
  // shrug: the right collarbone lifts the shoulder joint towards the target when it is beyond the arm's reach
  {const C=H.rightShoulder!==undefined?H.rightShoulder:SK.par[H.rightUpperArm],Sh=SK.GP[H.rightUpperArm],v=vsub(Sh,SK.GP[C]),reach=S_REACH(),ex=Math.hypot(...vsub(T,Sh))-reach;
-  if(ex>0&&w>.001){const v2=vadd(v,vmul(vnorm(vsub(T,Sh)),Math.min(ex,S.shrug)*w)),Rq=fromTo(vnorm(v),vnorm(v2)),ang=Math.acos(cl(vdot(vnorm(v),vnorm(v2)),-1,1)),
-   Rl=ang>S.shrugMax?slerp3(R3I,Rq,S.shrugMax/ang):Rq,pc=SK.GR[SK.par[C]];SK.R[C]=r3m(r3t(pc),r3m(Rl,SK.GR[C]));skUpdate()}}
+  if(ex>0&&w>.001){const v2=vadd(v,vmul(vnorm(vsub(T,Sh)),Math.min(ex*S.shrugK,S.shrug)*w)),Rq=fromTo(vnorm(v),vnorm(v2)),ang=Math.acos(cl(vdot(vnorm(v),vnorm(v2)),-1,1)),
+   Rl=ang>S.shrugMax?slerp3(R3I,Rq,S.shrugMax/ang):Rq,pc=SK.GR[SK.par[C]],D=r3m(r3t(pc),r3m(Rl,pc));SK.R[C]=r3m(D,SK.R[C]);S.cb={c:C,D};skUpdate()}}
  limbIK(H.rightUpperArm,H.rightLowerArm,T,S.pole,w);skUpdate();
  const pg=SK.GR[SK.par[H.rightHand]];SK.R[H.rightHand]=r3m(r3t(pg),slerp3(SK.GR[H.rightHand],R,w));skUpdate();
  S.arm={ph:S.ph,t:+t.toFixed(3),w,G,R,T,dS:Math.hypot(...vsub(T,SK.GP[H.rightUpperArm]))}}
