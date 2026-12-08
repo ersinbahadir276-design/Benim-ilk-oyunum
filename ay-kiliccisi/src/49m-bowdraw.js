@@ -75,7 +75,7 @@ function bowDraw(PM,dt){const act=!!(BOWD.on&&P.st==='shoot'&&P.alive&&P.t>=(P.s
   else if(t<B.tNock){const k=sst(tP,B.tNock,t),d0=vmul(src.u,-1);ad=vnorm(bdV(d0,dir,k));if(Math.hypot(...ad)<.5)ad=dir}
   else{const rest=vadd(grip,vmul(bx,-.012));ad=vnorm(vsub(rest,nock));if(vdot(ad,dir)<.8)ad=vnorm(bdV(ad,dir,.5))}}
  const nocked=act&&t>=B.tNock-.012&&t<B.rel,sm=nocked?nock:O;
- B.st={ph,O,bx,by,dir,sm,nock,ad,grip,held,w:B.w,wb,src:src.q?'quiver':'back'};
+ B.st={ph,O,bx,by,dir,sm,nock,ad,grip,held,w:B.w,wb,wl,src:src.q?'quiver':'back'};
  // world copies for the launch (updateShoot reads them next frame at the release)
  const Mr=gearPR(PM);B.dirW=vnorm(r3v(Mr,dir));B.tip=ad?mpt(PM,vadd(nock,vmul(ad,.78))):mpt(PM,vadd(O,vmul(dir,.32)));
  const len=Math.hypot(...vsub(Anc,N));B.last={ph,t:+t.toFixed(3),draw:+Math.hypot(...vsub(sm,O)).toFixed(3),len:+len.toFixed(3)}}
@@ -88,13 +88,18 @@ function bdStrGeo(){const g=G();box(g,-.0022,0,-.0022,.0022,1,.0022,[.9,.88,.8])
 function bdM(PM,x,y,z,o){const R=gearPR(PM);return gearM(r3v(R,x),r3v(R,y),r3v(R,z),mpt(PM,o))}
 function bdSeg(ob,PM,a,b){const d=vsub(b,a),L=Math.hypot(...d)||1e-4,y=vmul(d,1/L),h=Math.abs(y[1])<.9?[0,1,0]:[1,0,0],x=vnorm(vcross(h,y)),z=vcross(x,y);
  ob.M=bdM(PM,x,vmul(y,L),z,a);ob.pos=[P.x,P.y,P.z];ob.vis=true}
-function drawBowDraw(){const B=BOWD,S=B.st,heroVis=!HERO.armor||HERO.armor.vis||!!(HERO.lod&&HERO.lod.vis),show=!!(S&&B.w>.02&&heroVis);
+function drawBowDraw(){const B=BOWD,S=B.st,heroVis=!HERO.armor||HERO.armor.vis||!!(HERO.lod&&HERO.lod.vis),shot=!!(S&&B.w>.02&&heroVis),
+  bh=heroVis&&typeof bowhOn==='function'&&bowhOn(),show=shot||bh;// run 68: with BOWH the bow is always carried (hip or fist)
  if(show&&!B.ob){arrowGeom();B.ob=obj(bdBowGeo(),{shade:.9,pos:[0,0,0],cull:60,out:.004,outCol:[.05,.04,.03]});const sg=bdStrGeo();
   B.s1=obj(sg,{shade:1,pos:[0,0,0],cull:40});B.s2=obj(sg,{shade:1,pos:[0,0,0],cull:40});B.arrow=obj(arrowGeo,{shade:.9,pos:[0,0,0],cull:50,out:.003,outCol:[.05,.04,.03]})}
- if(!B.ob)return;if(!show){B.ob.vis=B.s1.vis=B.s2.vis=B.arrow.vis=false;return}
+ if(!B.ob)return;if(!show){B.ob.vis=B.s1.vis=B.s2.vis=B.arrow.vis=false;B.F=null;return}
  // the greatsword is skinned to the drawing hand: while the bow is out it is stowed in the back scabbard (49n-scabbard.js, run 66)
- if(B.hideSword&&!(typeof sheaOn==='function'&&sheaOn()))scabStow();// with SHEA on (run 67) drawSheath places it
- B.ob.M=bdM(PM,S.bx,S.by,S.dir,S.O);B.ob.pos=[P.x,P.y,P.z];B.ob.vis=true;
- const top=vadd(S.O,vmul(S.by,.42)),bot=vadd(S.O,vmul(S.by,-.42));bdSeg(B.s1,PM,top,S.sm);bdSeg(B.s2,PM,S.sm,bot);
- if(S.held&&S.ad){const ad=S.ad,h=Math.abs(ad[1])<.9?[0,1,0]:[1,0,0],x=vnorm(vcross(h,ad)),y=vcross(ad,x);B.arrow.M=bdM(PM,x,y,ad,vadd(S.nock,vmul(ad,.38)));B.arrow.pos=[P.x,P.y,P.z];B.arrow.vis=true}
+ if(shot&&B.hideSword&&!(typeof sheaOn==='function'&&sheaOn()))scabStow();// with SHEA on (run 67) drawSheath places it
+ // the frame: the shot's aim frame, blended in from (and back out to) the bow as held in the fist (49p-bowhip.js, run 68)
+ let F;if(shot){F={bx:S.bx,by:S.by,dir:S.dir,O:S.O};
+  // the carried wrist (bowhArm, after bowDraw) turns the fist while the aim frame fades: keep the riser on the grip as it is now
+  if(bh){F.O=vsub(bdGripPt('left'),vmul(F.dir,.09));const k=bhShotK();if(k<.999)F=bhMix(bhFrame(),F,k)}}else F=bhFrame();
+ B.F=F;B.ob.M=bdM(PM,F.bx,F.by,F.dir,F.O);B.ob.pos=[P.x,P.y,P.z];B.ob.vis=true;
+ const sm=shot&&S.sm!==S.O?S.sm:F.O,top=vadd(F.O,vmul(F.by,.42)),bot=vadd(F.O,vmul(F.by,-.42));bdSeg(B.s1,PM,top,sm);bdSeg(B.s2,PM,sm,bot);
+ if(shot&&S.held&&S.ad){const ad=S.ad,h=Math.abs(ad[1])<.9?[0,1,0]:[1,0,0],x=vnorm(vcross(h,ad)),y=vcross(ad,x);B.arrow.M=bdM(PM,x,y,ad,vadd(S.nock,vmul(ad,.38)));B.arrow.pos=[P.x,P.y,P.z];B.arrow.vis=true}
  else B.arrow.vis=false}

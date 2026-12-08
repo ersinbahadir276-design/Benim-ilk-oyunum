@@ -31,7 +31,7 @@ module.exports = async ({ G, log }) => {
           c.tipW = tipPrev; }
         if (!launched) { const nw = (g.ARROWS || []).find((a) => a.on && !before.has(a)); if (nw) { launched = { x: nw.x, y: nw.y, z: nw.z, vx: nw.vx, vy: nw.vy, vz: nw.vz }; c.launchT = +t.toFixed(3); c.launchFromTip = c.tipW ? +D([nw.x - nw.vx * DT, nw.y - (nw.vy + 9.8 * DT) * DT, nw.z - nw.vz * DT], c.tipW).toFixed(3) : -1; } }
       }
-      c.jump = +c.jump.toFixed(3); c.grabD = +c.grabD.toFixed(3); c.launched = !!launched; sim(.3); c.wAfter = B.w; g.drawBowDraw(); c.bowHidden = !B.ob || !B.ob.vis; return c; };
+      c.jump = +c.jump.toFixed(3); c.grabD = +c.grabD.toFixed(3); c.launched = !!launched; sim(.3); c.wAfter = B.w; g.drawBowDraw(); c.bowHidden = !B.ob || !B.ob.vis || !!(g.bowhOn && g.bowhOn() && B.F && (() => { const f = g.bhFrame(); return Math.hypot(B.F.O[0] - f.O[0], B.F.O[1] - f.O[1], B.F.O[2] - f.O[2]) < 1e-6; })()); return c; };
     o.q = cycle({ quiver: 1 });
     o.back = cycle({});
     // interrupted mid-draw (hit): the arms fade out instead of snapping
@@ -53,7 +53,7 @@ module.exports = async ({ G, log }) => {
   log('the arrow is launched at the release from the drawn arrow tip', q.launched && q.launchFromTip >= 0 && q.launchFromTip < .1, JSON.stringify({ t: q.launchT, d: q.launchFromTip }));
   log('the hand path has no jumps (≤ 20 cm per frame from the hip quiver, ≤ 25 cm over the shoulder), no NaN', q.jump <= .2 && b.jump <= .25 && !q.nan && !b.nan, JSON.stringify([q.jump, b.jump]));
   log('interrupted draw fades out (≤ 10 cm per frame)', r.cutJump <= .1, String(r.cutJump));
-  log('after the shot the bow is put away and the blend is off', q.wAfter === 0 && q.bowHidden && b.bowHidden, JSON.stringify([q.wAfter, q.bowHidden]));
+  log('after the shot the blend is off and the bow is put away (since run 68 carried: in the fist / on the hip, BOWH)', q.wAfter === 0 && q.bowHidden && b.bowHidden, JSON.stringify([q.wAfter, q.bowHidden]));
   log('BOWD.on=0 keeps the old shot', r.offLaunch >= 0 && r.offLaunch < .01 && r.offSt === null, JSON.stringify([r.offLaunch, r.offSt]));
   log('a drawn shot still hits a wolf 15 m away', r.wolfDmg > 0, String(r.wolfDmg));
   log('cost < 0.1 ms per frame', r.ms < .1, String(r.ms));
