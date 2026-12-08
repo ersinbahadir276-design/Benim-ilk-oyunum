@@ -805,12 +805,18 @@ function heroMeshOld(TX){const B=PLD.bones,H=HB,P=i=>B[i].r,parts={armor:[],cape
 // Runs after applyPose + playerMatrix. Each ankle is moved by the terrain height under it (relative to the body
 // centre), the pelvis drops to the lower foot so the downhill leg can reach, a two-bone leg IK bends the knee
 // towards the front, and planted soles tilt to follow the slope. Off in the air, lying, rolling, swimming.
-const FIK={on:1,w:0,off:0,dbg:null,lock:1,lockW:[0,0],anc:[null,null],held:[0,0],pw:[null,null],v:[0,0],clr:[0,0]};
+const FIK={on:1,w:0,off:0,dbg:null,lock:1,turn:1,om:0,py:null,sa:[null,null],rel:[null,null],step:[null,null],mv:[null,null],stepGap:0,steps:0,lockW:[0,0],anc:[null,null],held:[0,0],pw:[null,null],v:[0,0],clr:[0,0]};
 // stride foot locking: while walking/running, a foot that touches down is pinned to its world spot until the
 // animation lifts it again (or the leg would have to stretch too far), so the sole does not skate over the ground.
 // A foot that reaches the ground while still sweeping forward fast is finishing its swing: it gets a little clearance
 // and is pinned only once it has slowed down (vSlow), so it never skates on touchdown.
 const FLOCK={on:.03,off:.075,drift:.34,up:30,down:14,vSlow:1.2,vFast:3.5,lift:.045};
+// standing plant (turn in place): while the hero stands (idle, guard, charging, drinking, aiming) both feet are pinned to the
+// ground where they stand, so turning the body on the spot no longer drags the soles round in a circle. When a pinned foot ends
+// up too far (or too twisted) from where the pose wants it, it takes a short lifted step there; one foot steps at a time.
+const FTURN={dist:.11,yaw:.42,dur:.27,durMin:.15,lift:.065,gap:.04,vSet:.35,drop:.45,lead:.65};
+const FST=['move','block','parry','charge','drink','shoot','land'];
+function fikStandable(){return FIK.turn&&!P.air&&P.spd<.35&&FST.includes(P.st)&&!P.td&&!P.pinBy&&!(P.st==='move'&&P.crouch&&P.spd>.1)}
 function fikLockable(){return FIK.lock&&P.st==='move'&&!P.air&&P.spd>.3&&!P.td&&!P.pinBy}
 function fikTarget(){const st=P.st;if(!FIK.on)return 0;
  if(P.air||st==='jump'||st==='down'||st==='dead'||st==='getup'||st==='td'||P.td||P.pinBy)return 0;
@@ -823,7 +829,7 @@ const fikToModel=(M,v)=>[M[0]*v[0]+M[1]*v[1]+M[2]*v[2],M[4]*v[0]+M[5]*v[1]+M[6]*
 function fikNormal(x,z){const e=.18,hx=(hAt(x+e,z)-hAt(x-e,z))/(2*e),hz=(hAt(x,z+e)-hAt(x,z-e))/(2*e);return vnorm([-hx,1,-hz])}
 function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
  FIK.w+=(fikTarget()-FIK.w)*(dt?k:1);
- if(FIK.w<.01){FIK.w=Math.max(0,FIK.w);FIK.off*=1-k;FIK.dbg=null;FIK.lockW=[0,0];FIK.anc=[null,null];FIK.held=[0,0];FIK.pw=[null,null];FIK.clr=[0,0];return}
+ if(FIK.w<.01){FIK.w=Math.max(0,FIK.w);FIK.off*=1-k;FIK.dbg=null;FIK.lockW=[0,0];FIK.anc=[null,null];FIK.held=[0,0];FIK.pw=[null,null];FIK.clr=[0,0];FIK.sa=[null,null];FIK.step=[null,null];FIK.mv=[null,null];FIK.rel=[null,null];return}
  const w=FIK.w,legs=[];
  for(const S of['left','right']){const f=H[S+'Foot'],a=SK.GP[f],wp=mpt(M,a),g=hAt(wp[0],wp[2]);
   // swing height = how far the animation lifted this ankle above its rest height (no tilt mid-swing)
@@ -840,22 +846,55 @@ function footIK(M,dt){const H=HB,B=PLD.bones,k=Math.min(1,(dt||0)*12);
   const tgt=FIK.held[i]?1:0;FIK.lockW[i]+=(tgt-FIK.lockW[i])*(dt?Math.min(1,dt*(tgt?FLOCK.up:FLOCK.down)):1);
   if(FIK.lockW[i]<.01){FIK.lockW[i]=0;if(!FIK.held[i])FIK.anc[i]=null}
   if(FIK.anc[i]&&FIK.lockW[i]>0){const q=fikToModel(M,[A[0]-M[12],A[1]-M[13],A[2]-M[14]]);L.lk=[q[0],q[2],FIK.lockW[i]]}});
+ standPlant(M,legs,can,dt);
  // pelvis offset: drop to the lower foot (never lift much: the body centre already stands on the ground)
  const want=cl(Math.min(legs[0].d,legs[1].d),-.4,.06)*w;FIK.off+=(want-FIK.off)*(dt?Math.min(1,dt*16):1);
  SK.root=vadd(SK.root,[0,FIK.off,0]);skUpdate();
  for(const L of legs){const U=H[L.S+'UpperLeg'],Lo=H[L.S+'LowerLeg'],f=L.f;
-  const T=[SK.GP[f][0],L.a[1]+L.d*w+(L.clr||0),SK.GP[f][2]];
+  const T=[SK.GP[f][0],L.a[1]+L.d*w+(L.clr||0)+(L.up||0),SK.GP[f][2]];
   if(L.lk){T[0]=lp(T[0],L.lk[0],L.lk[2]);T[2]=lp(T[2],L.lk[1],L.lk[2])}
   const Gf0=SK.GR[f].slice();
   if(Math.abs(T[1]-SK.GP[f][1])+Math.abs(T[0]-SK.GP[f][0])+Math.abs(T[2]-SK.GP[f][2])>1e-4){const hip=SK.GP[U],kn=SK.GP[Lo],mid=vmul(vadd(hip,T),.5);
-   limbIK(U,Lo,T,vadd([0,0,.3],vmul(vsub(kn,mid),4)),1);skUpdate()}
+   const tw=L.yaw||0,pl=Math.abs(tw)>1e-3?r3v(rY(tw*.5),[0,0,.3]):[0,0,.3];
+   limbIK(U,Lo,T,vadd(pl,vmul(vsub(kn,mid),4)),1);skUpdate()}
   // sole: keep the pre-IK foot orientation (applyPose keeps it level), then tilt it with the ground under it
   const n=fikToModel(M,fikNormal(L.wp[0],L.wp[2])),plant=w*(1-sst(.03,.14,L.lift));
   let tn=vnorm(vadd([0,1,0],vmul(vsub(n,[0,1,0]),plant)));const ang=Math.acos(cl(tn[1],-1,1));
   if(ang>.4){const h=Math.hypot(tn[0],tn[2]);tn=[tn[0]/h*Math.sin(.4),Math.cos(.4),tn[2]/h*Math.sin(.4)]}
-  SK.R[f]=r3m(r3t(SK.GR[Lo]),r3m(fromTo([0,1,0],tn),Gf0));skUpdate();
+  // a pinned foot keeps its own heading on the ground while the body turns above it
+  const Gf=L.yaw?r3m(rY(L.yaw),Gf0):Gf0;
+  SK.R[f]=r3m(r3t(SK.GR[Lo]),r3m(fromTo([0,1,0],tn),Gf));skUpdate();
   L.err=SK.GP[f][1]-T[1]}
  FIK.dbg=legs}
+
+// standing plant: pins each foot at its world spot and world heading; steps a foot back under the pose when it drifts too far
+function standPlant(M,legs,walking,dt){const on=!walking&&fikStandable()&&FIK.w>.5;
+ legs.forEach((L,i)=>{// how fast the pose itself moves this ankle (model space): pin only a settled foot
+  const pm=FIK.mv[i];FIK.mv[i]=L.a;const vm=pm&&dt?Math.hypot(L.a[0]-pm[0],L.a[2]-pm[2])/dt:0;L.vm=vm;
+  if(!on){const r=FIK.rel[i];if(r){r.w-=(dt||1)*12;if(r.w<=0)FIK.rel[i]=null;else pinTo(M,L,r.x,r.z,r.yaw,r.w)}FIK.sa[i]=null;FIK.step[i]=null;return}
+  FIK.rel[i]=null;
+  if(!FIK.sa[i]&&vm<FTURN.vSet&&L.lift<FLOCK.on)FIK.sa[i]={p:[L.wp[0],L.wp[1],L.wp[2]],yaw:P.yaw}});
+ // body turn rate (smoothed): fast turns take quicker steps that land ahead of the turn
+ if(FIK.py!==null&&dt)FIK.om+=(angd(P.yaw,FIK.py)/dt-FIK.om)*Math.min(1,dt*10);FIK.py=P.yaw;
+ if(!on){FIK.stepGap=0;return}
+ const om=FIK.om,dur=cl(FTURN.dur/(1+Math.abs(om)*.35),FTURN.durMin,FTURN.dur);
+ FIK.stepGap=Math.max(0,FIK.stepGap-(dt||0));
+ // pick the foot that is furthest off (only when neither foot is mid-step)
+ if(!FIK.step[0]&&!FIK.step[1]&&FIK.stepGap<=0){let best=-1,bs=1;
+  legs.forEach((L,i)=>{const A=FIK.sa[i];if(!A)return;const e=Math.max(Math.hypot(L.wp[0]-A.p[0],L.wp[2]-A.p[2])/FTURN.dist,Math.abs(angd(P.yaw,A.yaw))/FTURN.yaw);if(e>bs){bs=e;best=i}});
+  if(best>=0){const A=FIK.sa[best];FIK.step[best]={t:0,p:A.p.slice(),yaw:A.yaw};FIK.steps++}}
+ legs.forEach((L,i)=>{const A=FIK.sa[i];if(!A)return;let px=A.p[0],pz=A.p[2],yw=A.yaw;const st=FIK.step[i];
+  if(st){st.t+=(dt||0)/dur;const u=Math.min(1,st.t),e=sst(.12,.88,u);// lift first, travel while up, set down last
+   // the landing spot follows the pose while the foot is up, and is fixed for the set-down
+   if(u<.8||!st.d){const ld=cl(om*(dur*(1-u)+dur+FTURN.gap)*.5,-FTURN.lead,FTURN.lead),c=Math.cos(ld),sn=Math.sin(ld),rx=L.wp[0]-M[12],rz=L.wp[2]-M[14];
+    st.d=[M[12]+rx*c+rz*sn,M[14]-rx*sn+rz*c,P.yaw+ld]}const D=st.d;
+   px=lp(st.p[0],D[0],e);pz=lp(st.p[2],D[1],e);yw=st.yaw+angd(D[2],st.yaw)*e;L.up=FTURN.lift*Math.sin(Math.PI*u);
+   if(u>=1){FIK.step[i]=null;FIK.sa[i]={p:[D[0],L.wp[1],D[1]],yaw:D[2]};FIK.stepGap=FTURN.gap;px=D[0];pz=D[1];yw=D[2];L.up=0}}
+  else if(Math.hypot(L.wp[0]-px,L.wp[2]-pz)>FTURN.drop){FIK.sa[i]=null;return}// pushed or teleported away: let go
+  pinTo(M,L,px,pz,yw,1);FIK.rel[i]={x:px,z:pz,yaw:yw,w:1}})}
+// pin leg L at world (x,z) with world heading yw, blended by w (the release fades out over a few frames)
+function pinTo(M,L,x,z,yw,w){const q=fikToModel(M,[x-M[12],0,z-M[14]]),sc=Math.hypot(M[0],M[1],M[2])||1;
+ L.lk=[q[0]/(sc*sc),q[2]/(sc*sc),w*FIK.w];L.d=lp(L.d,cl(hAt(x,z)-P.y,-.45,.45),w);L.yaw=cl(angd(yw,P.yaw),-.9,.9)*w}
 // ---- 40-wolves.js
 // ===================== wolves: model, perception, behaviour =====================
 const WG={},wolves=[],wslots=[],WSLOTS=9,W_UP=.32,W_LO=.3;
@@ -2175,14 +2214,26 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-
 // --------------------------------------------------------------- pose targets per state
 // gait: phase advances per metre walked. In stance (ph mod 2π in [π/2,3π/2]) the thigh sweeps back so the foot moves
 // linearly in body space, at exactly the speed the body moves over it (stride length = π / rate); swing is a smooth return.
-const GAIT={walk:4.3,run:2.5,crouch:5.2,lin:1,land:.82};
+const GAIT={walk:4.3,run:2.5,crouch:5.2,lin:1,land:.82,crouchLin:1,cClr:.075};
+// crouch-walk (sneak): the knees stay deeply bent, so the straight-leg sweep above does not fit. Each ankle follows a path in the
+// hip's sagittal plane instead: in stance it slides back in a straight line at ground height by exactly the distance walked
+// (stride = π / rate), in swing it returns on a smoothstep with a low lift; thigh and knee come from an analytic two-bone solve.
+const CROUCH0={pel:.36,th:-1.02,kn:1.72};
+function crouchFoot(g,S,clr){const p=CROUCH0,g1=p.pel+p.th,f0=-(SK.L1*Math.sin(g1)+SK.L2*Math.sin(g1+p.kn)),h=SK.L1*Math.cos(g1)+SK.L2*Math.cos(g1+p.kn);
+ const u=((g-Math.PI/2)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);if(u<=Math.PI)return[f0+S/2-S*u/Math.PI,h];
+ const v=(u-Math.PI)/Math.PI,e=v*v*(3-2*v);return[f0-S/2+S*e,h-clr*Math.sin(Math.PI*v)]}
+// [thigh rX, knee] that put the ankle at forward f / down y from the hip (knee bends forward), given the pelvis pitch
+function legSolve(f,y,pel){const L1=SK.L1,L2=SK.L2,d=cl(Math.hypot(f,y),.05,(L1+L2)*.985),phi=Math.atan2(-f,y);
+ const a1=Math.acos(cl((L1*L1+d*d-L2*L2)/(2*L1*d),-1,1)),kn=Math.PI-Math.acos(cl((L1*L1+L2*L2-d*d)/(2*L1*L2),-1,1));return[phi-a1-pel,kn]}
+function crouchGait(q,k){const S=Math.PI/GAIT.crouch,clr=GAIT.cClr*k;
+ for(const[side,g]of[['L',P.ph],['R',P.ph+Math.PI]]){const[f,y]=crouchFoot(g,S,clr),[th,kn]=legSolve(f,y,q.pel);q[side+'thX']=lp(q[side+'thX'],th,k);q[side+'kn']=lp(q[side+'kn'],kn,k)}}
 function gaitRate(){return P.sprinting?GAIT.run:P.crouch?GAIT.crouch:GAIT.walk}
 function gaitAmp(rate){const L=(SK.L1+SK.L2)*.985;return Math.asin(Math.min(.9,Math.PI/(2*rate)/L))}
 // -1 = thigh fully forward (touchdown), +1 = fully back (lift-off)
 function gaitSweep(ph){if(!GAIT.lin)return-Math.sin(ph);const u=((ph-Math.PI/2)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
  if(u<=Math.PI)return-1+2*u/Math.PI;const v=(u-Math.PI)/Math.PI;return Math.cos(v*Math.PI)}
 function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
- P.gaitT=(P.st==='move'&&!P.crouch&&P.spd>.25)?(P.gaitT||0)+GT.dt:0;
+ if(P.gaitC!==P.crouch){P.gaitC=P.crouch;P.gaitT=0}P.gaitT=(P.st==='move'&&P.spd>.25)?(P.gaitT||0)+GT.dt:0;
  const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;let gk=null;
   if(GAIT.lin){const am=gaitAmp(gaitRate()),k=sst(.08,.35,mv),th=g=>lp(-Math.sin(g)*A,Math.asin(gaitSweep(g)*Math.sin(am)),k);q.LthX=th(P.ph);q.RthX=th(P.ph+Math.PI);
    // heel-off late in stance (foot rolls onto the toes) and a toes-down foot early in swing
@@ -2197,7 +2248,8 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
   q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
-  if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
+  if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9;
+   if(GAIT.crouchLin&&mv>.08){crouchGait(q,sst(.15,.6,P.spd/1.9));q.chY=s*.06*mv;q.LaX=s*.12*mv;rate=lp(14,1e3,sst(.15,.45,P.gaitT))}}
   else if(mv>.08){run(mv,P.sprinting&&P.spd>4.6);
    // a slow pose filter lags and flattens the stride cycle; once the walk has settled, follow it closely
    if(GAIT.lin)rate=lp(14,1e3,sst(.15,.45,P.gaitT))}
@@ -2742,7 +2794,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={P,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,RFIK,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,RGAIT,strideGait,strideRate,strideFeet,strideStep,rigLegs,drawNpcs,drawGobs,drawVeyra,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={get grassGeo(){return grassGeo},P,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,RFIK,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,RGAIT,strideGait,strideRate,strideFeet,strideStep,rigLegs,drawNpcs,drawGobs,drawVeyra,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

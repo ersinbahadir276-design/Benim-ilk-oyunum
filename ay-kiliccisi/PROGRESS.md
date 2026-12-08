@@ -121,6 +121,10 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 
 - [x] Oturum (zamanlanmış, run 8): insansı rig'ler için hıza eşli adım (45-rig.js `strideGait`/`strideRate`/`strideStep`, `RGAIT`): faz yürünen mesafeyle ilerler, basan ayak düz çizgide gövde hızıyla geri süpürülür, kalça boyu bacak erimine göre iner; köylü/muhafız/goblin/iskelet/büyük goblin/Veyra basan ayak kayması ~0. Test: s-rigstride.js 19/19.
 
+- [x] Oturum (zamanlanmış, run 9): kahraman için çömelerek yürüme adımı (55-player.js `crouchGait`/`crouchFoot`/`legSolve`, `GAIT.crouchLin`): bilek kalça düzleminde yol izler, basma evresinde yerde düz çizgide gövde hızıyla geri kayar, bacak analitik iki kemikle çözülür (kayma 0,256 → 0,023 m/m). Yerinde dönüş (32-footik.js `standPlant`, `FTURN`, `FIK.turn`): dururken, blokta ve yüklemede ayaklar yere ve yöne sabitlenir, kayınca kısa kaldırılmış adım atılır; hızlı dönüşte adım hızlanır ve dönüşün önüne basar (taban kayması 0,276 → 0,001 m/rad). Test: s-crouchturn.js 12/12.
+
+- [x] Oturum (zamanlanmış, run 9): kahraman için çömelerek yürüme adımı (55-player.js `crouchGait`/`crouchFoot`/`legSolve`, `GAIT.crouchLin`): bilek kalça düzleminde yol izler, basma evresinde yerde düz çizgide gövde hızıyla geri kayar, bacak analitik iki kemikle çözülür (kayma 0,256 → 0,023 m/m). Yerinde dönüş (32-footik.js `standPlant`, `FTURN`, `FIK.turn`): dururken/blokta/yüklemede ayaklar yere ve yöne sabitlenir, kayınca kısa kaldırılmış adım; hızlı dönüşte adım hızlanır ve dönüşün önüne basar (taban kayması 0,276 → 0,003 m/rad). Test: s-crouchturn.js 12/12.
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.

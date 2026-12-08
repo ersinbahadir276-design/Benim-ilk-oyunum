@@ -12,7 +12,7 @@ Tests: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/<s
 | # | Feature | Status | What's still open |
 |---|---|---|---|
 | 1 | High-quality male protagonist | **Mostly done.** Kael is an in-game sculpted model (~21k triangles, 58 bones, gloss/metal/glow material channels, horned helm, fur mantle, cape, greatsword). | The user asked for an armor redesign but gave no design brief, so it waits on that. |
-| 2 | Realistic 3D character animations | **In progress.** Procedural poses with crossfades, arm IK (two-handed grip, reverse grip), cape bones. Foot IK on terrain (run 1). Speed-matched gait, heel-off and stride foot locking (run 2). Terrain foot IK for every humanoid rig: villagers, guards, merchants, goblins, big goblins, skeletons, Veyra (run 3). **Wolves fit the terrain: body pitch, body sink, paws placed on the ground under each paw (run 4).** Crocodiles fit the terrain: body pitch + roll, neck and tail bend along the ground, each foot reaches the ground (run 5). Wolf paw gait + stride locking: duty-factor gait, paws pinned in world space through turns and sideways circling (run 6). Dragon fits the terrain: body pitch/roll/sink, two-bone IK on all four limbs of the GLB skeleton (run 7). **Speed-matched stride gait for every humanoid rig: villagers, guards, merchants, goblins, big goblins, skeletons, Veyra (run 8).** | No keyframe clip system of our own (the dragon uses its GLB clips). Hero foot locking covers only walk and run, not turning in place or crouch-walking. Humanoid NPCs have no world-space foot pin, so feet can still slip while turning sharply or being pushed sideways. The crocodile and the dragon have no stride locking (dragon paws still slide a little in its walk clip on slopes). No hit-reaction directionality. |
+| 2 | Realistic 3D character animations | **In progress.** Procedural poses with crossfades, arm IK (two-handed grip, reverse grip), cape bones. Foot IK on terrain (run 1). Speed-matched gait, heel-off and stride foot locking (run 2). Terrain foot IK for every humanoid rig: villagers, guards, merchants, goblins, big goblins, skeletons, Veyra (run 3). **Wolves fit the terrain: body pitch, body sink, paws placed on the ground under each paw (run 4).** Crocodiles fit the terrain: body pitch + roll, neck and tail bend along the ground, each foot reaches the ground (run 5). Wolf paw gait + stride locking: duty-factor gait, paws pinned in world space through turns and sideways circling (run 6). Dragon fits the terrain: body pitch/roll/sink, two-bone IK on all four limbs of the GLB skeleton (run 7). Speed-matched stride gait for every humanoid rig: villagers, guards, merchants, goblins, big goblins, skeletons, Veyra (run 8). **Hero crouch-walk stride and turn-in-place stepping: planted feet no longer skate when sneaking or turning on the spot (run 9).** | No keyframe clip system of our own (the dragon uses its GLB clips). The hero's guard-strafe (moving while blocking) and backwards/sideways walking still use the forward gait, so feet slide there. Humanoid NPCs have no world-space foot pin, so feet can still slip while turning sharply or being pushed sideways. The crocodile and the dragon have no stride locking (dragon paws still slide a little in its walk clip on slopes). No hit-reaction directionality. |
 | 3 | Integration of submitted GLB models | **In progress.** Done: dragon (own clips), elf body (Şeytan Kraliçe), hair GLB, skeleton proportions from berserk_armor, kawaiope and aldrich. | gwyndolin (Snake Priestess boss) not used yet. The NC/ND-licensed files can't be used. |
 | 4 | Multiple animals and creatures | **In progress.** Wolves, goblins (melee, archer, chief), crocodile, dragon, Veyra, **skeleton warriors and skeleton archers** (merged in run 3 from the parallel branches `-soup7a`/`-7qxv18`). The old game has 14 species. | Spider, golem, wraith; deer and birds in the open world; the White Wolf. |
 | 5 | Creature taming and AI | **In progress.** Vision cones, group alerts, hearing, utility-AI companion (Veyra). Taming exists in the old game (`yaban.html`). | Taming isn't in Ay Kılıççısı yet; no "pet upgrade tree". |
@@ -107,9 +107,35 @@ No feature is marked complete in the routine's sense yet.
   - New test `ay-kiliccisi/test/s-rigstride.js`: 19/19 pass. Regressions: `s-rigfik` 14/14, `s-undead` 16/16, `s-mech` 47/47, `s-loop` 71/71, `s-perf` OK (village draw prep 1.85 ms per frame).
   - Checked by eye: one screenshot of a mid-stride villager (natural heel-strike and push-off). Not watched in motion.
 
+### Run 9 — 2026-12-08
+- Started from `ccr-70a30f22-hpppnz` (run 8), fast-forwarded into `ccr-70a30f22-11xvb8`. That line already contains `-ul9yx5` (PR #5) and `-ijomsl` (PR #4). No uncommitted changes. Other routine-looking branches pushed today (`-mbaxd5`, the "69. tur" line; `-xyiyqc`, an armour pass) belong to separate lines and were **not** merged.
+- **Feature 2 (animations): hero crouch-walk stride and turn-in-place stepping.**
+  - **Crouch-walk** (`crouchGait`, `crouchFoot` and `legSolve` in `ay-kiliccisi/src/55-player.js`; toggle `GAIT.crouchLin`).
+    - Before: the sneak used a sine thigh swing around a fixed deep crouch, at a phase rate unrelated to the stride, through a slow pose filter. Planted feet slid 0.256 m per metre walked, and the walking foot lock didn't help (0.264).
+    - Now each ankle follows a path in the hip's sagittal plane. In stance it slides back at constant height by exactly the distance walked (stride = π / 5.2 rad/m ≈ 0.6 m). In swing it comes forward on a smoothstep with a 7.5 cm lift.
+    - Thigh and knee come from an analytic two-bone solve with the knee bending forward. The pose filter is bypassed once the sneak has settled.
+  - **Turn in place** (`standPlant`, `pinTo` and `FTURN` in `ay-kiliccisi/src/32-footik.js`; toggle `FIK.turn`).
+    - Before: when the hero turned on the spot, both soles were dragged round in a circle, 0.276 m per radian. This happens while guarding and facing an enemy, charging a heavy attack, drinking, aiming, or starting to move.
+    - Now, while the hero stands, each settled foot is pinned to its world spot and its world heading. "Standing" covers `move` below 0.35 m/s, `block`, `parry`, `charge`, `drink`, `shoot` and `land`. The pinned foot keeps its yaw, and the knee pole follows half of it.
+    - When a pinned foot is more than 11 cm or 0.42 rad from where the pose wants it, it takes a 0.27 s lifted step (6.5 cm) there, one foot at a time.
+    - A smoothed body turn rate makes steps quicker on fast turns (down to 0.15 s), and those steps land up to 0.65 rad ahead of the turn.
+    - Ground height is taken under the pinned spot. The pin fades out over a few frames when walking starts, and is dropped if the body is pushed more than 45 cm away.
+  - Measured on flat ground (old → new):
+    - Crouch-walk: slide 0.256 → 0.023 m per metre walked. Speed is unchanged, leg reach stays ≤ 0.92, and no foot sinks.
+    - Turning at 3 rad/s: ankle slide 0.276 → 0.000 m/rad, and toe slide over 2.5 s 3.15 → 0.01 m. The hero takes 13 steps, and the feet never come closer than 23 cm.
+    - Turning at 1.2 rad/s: 0.276 → 0.001 m/rad.
+    - Standing still: no steps. Walking then stopping: no extra settling steps.
+    - On a 0.41 slope while turning, the planted feet stay within 1.1 cm of the ground.
+  - New test `ay-kiliccisi/test/s-crouchturn.js`: 12/12 pass.
+  - Regressions: `s-stride` 9/9, `s-footik` 9/9, `s-mech` 47/47, `s-loop` 71/71, `s-stance` 11/11, `s-rigstride` 19/19, `s-perf` OK (village draw prep 2.54 ms per frame, run alone). `s-assn` passed 5/5 when run alone; under a 9-way parallel load one archer-accuracy check failed once.
+  - **`s-ui` fails 1–3 of its 7 touch/save checks.** It fails the same way on the run-8 build without this change, so this run didn't cause it. It's pre-existing flakiness and needs a look.
+  - Test hook added: `__G.grassGeo`, so screenshots can hide the grass.
+  - Checked by eye: one screenshot mid-stride in the crouch-walk (low sneaking stride, front knee bent, back leg trailing) and one mid-turn (feet planted, one foot stepping). Not watched in motion.
+
 ## Next priorities
-1. Housekeeping first: merge this branch into `main` (or tell the routine which branch to start from) so runs stop restarting from `main`.
-2. Animations: world-space foot pin for humanoid NPCs while turning or being pushed; stride locking for the crocodile and the dragon; crouch-walk and turn-in-place gait for the hero; then a keyframe clip layer for signature moves.
-3. Protagonist: merge one of the parallel armor-redesign branches (latest: `-djto1n`) or settle on a design brief with the user.
-4. GLB: build the Snake Priestess boss on the gwyndolin skeleton.
-5. Creatures: the first dungeon creatures (spider, golem).
+1. Housekeeping first: merge this branch into `main`, or tell the routine which branch to start from. Parallel `ccr-*` lines keep starting from `main` (for example the "69. tur" line `-mbaxd5` and the armour pass `-xyiyqc`), so work keeps forking.
+2. Animations: a directional gait for the hero (feet still slide during guard-strafe and backwards walking); a world-space foot pin for humanoid NPCs while turning or being pushed; stride locking for the crocodile and the dragon; then a keyframe clip layer for signature moves.
+3. Fix the flaky `s-ui` touch/save checks (they also fail on the run-8 build).
+4. Protagonist: merge one of the parallel armour-redesign branches (latest: `-xyiyqc`) or settle on a design brief with the user.
+5. GLB: build the Snake Priestess boss on the gwyndolin skeleton.
+6. Creatures: the first dungeon creatures (spider, golem).

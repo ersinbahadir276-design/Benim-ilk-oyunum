@@ -177,14 +177,26 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-
 // --------------------------------------------------------------- pose targets per state
 // gait: phase advances per metre walked. In stance (ph mod 2π in [π/2,3π/2]) the thigh sweeps back so the foot moves
 // linearly in body space, at exactly the speed the body moves over it (stride length = π / rate); swing is a smooth return.
-const GAIT={walk:4.3,run:2.5,crouch:5.2,lin:1,land:.82};
+const GAIT={walk:4.3,run:2.5,crouch:5.2,lin:1,land:.82,crouchLin:1,cClr:.075};
+// crouch-walk (sneak): the knees stay deeply bent, so the straight-leg sweep above does not fit. Each ankle follows a path in the
+// hip's sagittal plane instead: in stance it slides back in a straight line at ground height by exactly the distance walked
+// (stride = π / rate), in swing it returns on a smoothstep with a low lift; thigh and knee come from an analytic two-bone solve.
+const CROUCH0={pel:.36,th:-1.02,kn:1.72};
+function crouchFoot(g,S,clr){const p=CROUCH0,g1=p.pel+p.th,f0=-(SK.L1*Math.sin(g1)+SK.L2*Math.sin(g1+p.kn)),h=SK.L1*Math.cos(g1)+SK.L2*Math.cos(g1+p.kn);
+ const u=((g-Math.PI/2)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);if(u<=Math.PI)return[f0+S/2-S*u/Math.PI,h];
+ const v=(u-Math.PI)/Math.PI,e=v*v*(3-2*v);return[f0-S/2+S*e,h-clr*Math.sin(Math.PI*v)]}
+// [thigh rX, knee] that put the ankle at forward f / down y from the hip (knee bends forward), given the pelvis pitch
+function legSolve(f,y,pel){const L1=SK.L1,L2=SK.L2,d=cl(Math.hypot(f,y),.05,(L1+L2)*.985),phi=Math.atan2(-f,y);
+ const a1=Math.acos(cl((L1*L1+d*d-L2*L2)/(2*L1*d),-1,1)),kn=Math.PI-Math.acos(cl((L1*L1+L2*L2-d*d)/(2*L1*L2),-1,1));return[phi-a1-pel,kn]}
+function crouchGait(q,k){const S=Math.PI/GAIT.crouch,clr=GAIT.cClr*k;
+ for(const[side,g]of[['L',P.ph],['R',P.ph+Math.PI]]){const[f,y]=crouchFoot(g,S,clr),[th,kn]=legSolve(f,y,q.pel);q[side+'thX']=lp(q[side+'thX'],th,k);q[side+'kn']=lp(q[side+'kn'],kn,k)}}
 function gaitRate(){return P.sprinting?GAIT.run:P.crouch?GAIT.crouch:GAIT.walk}
 function gaitAmp(rate){const L=(SK.L1+SK.L2)*.985;return Math.asin(Math.min(.9,Math.PI/(2*rate)/L))}
 // -1 = thigh fully forward (touchdown), +1 = fully back (lift-off)
 function gaitSweep(ph){if(!GAIT.lin)return-Math.sin(ph);const u=((ph-Math.PI/2)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
  if(u<=Math.PI)return-1+2*u/Math.PI;const v=(u-Math.PI)/Math.PI;return Math.cos(v*Math.PI)}
 function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
- P.gaitT=(P.st==='move'&&!P.crouch&&P.spd>.25)?(P.gaitT||0)+GT.dt:0;
+ if(P.gaitC!==P.crouch){P.gaitC=P.crouch;P.gaitT=0}P.gaitT=(P.st==='move'&&P.spd>.25)?(P.gaitT||0)+GT.dt:0;
  const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;let gk=null;
   if(GAIT.lin){const am=gaitAmp(gaitRate()),k=sst(.08,.35,mv),th=g=>lp(-Math.sin(g)*A,Math.asin(gaitSweep(g)*Math.sin(am)),k);q.LthX=th(P.ph);q.RthX=th(P.ph+Math.PI);
    // heel-off late in stance (foot rolls onto the toes) and a toes-down foot early in swing
@@ -199,7 +211,8 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
   q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
-  if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
+  if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9;
+   if(GAIT.crouchLin&&mv>.08){crouchGait(q,sst(.15,.6,P.spd/1.9));q.chY=s*.06*mv;q.LaX=s*.12*mv;rate=lp(14,1e3,sst(.15,.45,P.gaitT))}}
   else if(mv>.08){run(mv,P.sprinting&&P.spd>4.6);
    // a slow pose filter lags and flattens the stride cycle; once the walk has settled, follow it closely
    if(GAIT.lin)rate=lp(14,1e3,sst(.15,.45,P.gaitT))}
