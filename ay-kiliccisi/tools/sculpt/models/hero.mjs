@@ -31,6 +31,12 @@ export default function hero(ALL) {
   const cuirass = Sub(0.008, cuirSolid, neckHole, armHoles, engr);
   C({ name: 'cuirass', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.006, sdf: cuirass });
   C({ name: 'cuirRim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.004, U(0, I(0.004, grow(cuirSolid, 0.006), slab(1.3, 1.322)), I(0.004, grow(cuirSolid, 0.006), shell(neckHole, 0.012))), neckHole, armHoles) });
+  // plackart: a second, V-topped plate over the belly (layering reads at game distance), bronze-edged; crescent-moon sigil on the chest
+  const plackSolid = I(0.004, grow(cuirSolid, 0.007), symX(plane([0, 1.475, 0], [0.62, 1, 0])), plane([0, 1.305, 0], [0, -1, 0]), zcut(0.02, -1));
+  C({ name: 'plackart', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.004, sdf: Sub(0.003, plackSolid, grow(cuirSolid, 0.0005)) });
+  C({ name: 'plackTrim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: I(0.003, shell(grow(cuirSolid, 0.0085), 0.004), symX(plane([0, 1.475, 0], [0.62, 1, 0])), grow(symX(plane([0, 1.475, 0], [-0.62, -1, 0])), 0.016), zcut(0.02, -1)) });
+  const moon2 = (x, y) => Math.max(Math.hypot(x, y - 1.565) - 0.052, -(Math.hypot(x - 0.024, y - 1.578) - 0.044));
+  C({ name: 'sigil', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.002, sdf: { d: (x, y, z) => Math.max(moon2(x, y), Math.abs(cuirSolid.d(x, y, z) - 0.003) - 0.0035, -z), bb: [-0.07, 1.5, 0.05, 0.07, 1.63, 0.3] } });
   for (let i = 0; i < 3; i++) { const y1 = 1.315 - i * 0.05;
     C({ name: 'lame' + i, mat: 'plate', bone: i < 2 ? 'Spine' : 'Hips', rigid: true, k: 0.004, sdf: I(0.006, ellipsoid([0, 1.21, 0.005], [0.2 + i * 0.006, 0.23, 0.162 + i * 0.006]), slab(y1 - 0.056, y1)) }); }
   const beltE = ellipsoid([0, 1.13, 0.005], [0.212, 0.12, 0.172]);
@@ -102,20 +108,27 @@ export default function hero(ALL) {
   L({ name: 'sabatonLames', mat: 'plate', tau: 0.02, k: 0.003, sdf: U(0, ...[0, 1, 2].map((i) => I(0.003, shell(grow(foot, 0.006 + i * 0.002), 0.004), I(0, plane([0, 0, 0.06 + i * 0.035], [0, 0, 1]), plane([0, 0, 0.035 + i * 0.035], [0, 0, -1])), plane([0, 0.035, 0], [0, -1, 0])))), boneFn: footFn });
   L({ name: 'sole', mat: 'leather', tau: 0.02, k: 0.006, sdf: I(0.004, grow(foot, 0.006), plane([0, 0.022, 0], [0, 1, 0]), plane([0, 0.0, 0], [0, -1, 0])), boneFn: footFn });
 
-  // ------------------------------------------------------------ the great helm: flat-sided skull, beaked visor with a keel, T-slit, fin crest, swept horns
-  const skull = I(0.03, ellipsoid([0, 1.935, -0.012], [0.128, 0.145, 0.152]), box([0, 1.93, 0], [0.114, 0.2, 0.2]));
-  const prow = I(0.008, ellipsoid([0, 1.885, 0.035], [0.118, 0.12, 0.165]), symX(plane([0, 0, 0.205], [0.5, 0, 0.866])), slab(1.775, 2.0), box([0, 1.9, 0], [0.116, 0.2, 0.3]));
-  const slitH = box([0, 1.905, 0.17], [0.062, 0.0065, 0.1], null, 0.002), slitV = box([0, 1.872, 0.18], [0.006, 0.026, 0.1], null, 0.002);
-  const breaths = U(0, ...[-1, 1].map((s) => U(0, ...[0, 1, 2].map((i) => box([s * (0.045 + i * 0.016), 1.84 - i * 0.004, 0.17], [0.0045, 0.018, 0.08], rot.y(s * 0.5), 0.003)))));
-  const helm = Sub(0.004, U(0.02, skull, prow), slitH, slitV, breaths, cone([0, 1.6, 0.0], [0, 1.8, 0.0], 0.07, 0.068), plane([0, 1.785, 0], [0, 1, -0.3]));
-  C({ name: 'helm', mat: 'plate', bone: 'Head', rigid: true, k: 0.01, sdf: helm });
-  C({ name: 'brow', mat: 'trim', bone: 'Head', rigid: true, k: 0.006, sdf: U(0.008, cone([0, 1.928, 0.19], [0.118, 1.945, 0.075], 0.011, 0.009), cone([0, 1.928, 0.19], [-0.118, 1.945, 0.075], 0.011, 0.009)) });
+  // ------------------------------------------------------------ the great helm: flat-sided skull, a separate keeled visor plate that stands proud of it,
+  // V-set eye slits either side of a central ridge, a brow band and rim that hug the surface, breathing slots, fin crest, swept horns
+  const skull = I(0.03, ellipsoid([0, 1.935, -0.015], [0.125, 0.145, 0.15]), box([0, 1.93, -0.01], [0.112, 0.2, 0.2]));
+  const visorSolid = I(0.006, ellipsoid([0, 1.872, 0.032], [0.121, 0.126, 0.168]), symX(plane([0, 0, 0.212], [0.55, 0, 0.835])),
+    plane([0, 1.962, 0.1], [0, 1, 0.42]), plane([0, 1.778, 0], [0, -1, 0]), zcut(-0.01, -1), box([0, 1.88, 0], [0.118, 0.2, 0.3]));
+  const eyes = U(0, ...[-1, 1].map((s) => box([s * 0.047, 1.907, 0.19], [0.033, 0.0042, 0.07], rot.z(s * 0.16), 0.0015)));
+  const breaths = U(0, ...[-1, 1].map((s) => U(0, ...[0, 1, 2, 3].map((i) => box([s * (0.03 + i * 0.016), 1.835 + i * 0.002, 0.17], [0.0038, 0.015 - i * 0.0015, 0.07], rot.y(s * 0.55), 0.003)))));
+  const neckCut = U(0, cone([0, 1.6, 0.0], [0, 1.8, 0.0], 0.07, 0.068), plane([0, 1.785, 0], [0, 1, -0.3]));
+  C({ name: 'helm', mat: 'plate', bone: 'Head', rigid: true, k: 0.01, sdf: Sub(0.004, skull, neckCut, grow(visorSolid, -0.004)) });
+  // breathing slots are shallow grooves (6 mm), not through-holes: deep holes in a solid read as ragged black gashes after decimation
+  const grooves = I(0.002, breaths, plane([0, 0, 0], [0, 0, -1]), { d: (x, y, z) => -(visorSolid.d(x, y, z) + 0.006), bb: visorSolid.bb });
+  C({ name: 'visor', mat: 'plate', bone: 'Head', rigid: true, k: 0.008, sdf: Sub(0.003, grow(visorSolid, 0.003), eyes, grooves, neckCut) });
+  C({ name: 'keel', mat: 'plate', bone: 'Head', rigid: true, k: 0.005, sdf: Sub(0.002, I(0.004, grow(U(0.02, skull, grow(visorSolid, 0.003)), 0.0065), box([0, 1.9, 0.05], [0.0075, 0.2, 0.3], null, 0.004), plane([0, 1.79, 0], [0, -1, 0])), eyes) });
+  C({ name: 'brow', mat: 'trim', bone: 'Head', rigid: true, k: 0.004, sdf: Sub(0.002, I(0.003, shell(grow(U(0.02, skull, visorSolid), 0.005), 0.0042), slab(1.926, 1.944), zcut(0.0, -1)), eyes) });
+  C({ name: 'visorRim', mat: 'trim', bone: 'Head', rigid: true, k: 0.004, sdf: I(0.003, shell(grow(visorSolid, 0.006), 0.0042), slab(1.779, 1.795), zcut(0.0, -1)) });
   C({ name: 'crest', mat: 'plate', bone: 'Head', rigid: true, k: 0.008, sdf: I(0.003, ellipsoid([0, 1.935, -0.02], [0.04, 0.163, 0.17]), box([0, 2.0, -0.02], [0.0085, 0.12, 0.2], null, 0.003), plane([0, 2.0, 0], [0, -1, 0.2])) });
   C({ name: 'bevor', mat: 'plate', bone: 'Head', rigid: true, k: 0.004, sdf: U(0.004, ...[0, 1].map((i) => I(0.004, shell(ellipsoid([0, 1.8 - i * 0.03, 0.02], [0.118 - i * 0.008, 0.08, 0.14 - i * 0.008]), 0.008), slab(1.77 - i * 0.032, 1.805 - i * 0.032), zcut(-0.03, -1)))) });
   C({ name: 'neckGuard', mat: 'plate', bone: 'Head', rigid: true, k: 0.004, sdf: U(0.004, ...[0, 1].map((i) => I(0.004, shell(ellipsoid([0, 1.86 - i * 0.04, -0.02], [0.13 + i * 0.008, 0.11, 0.155 + i * 0.008]), 0.008), zcut(-0.02, 1), slab(1.78 - i * 0.04, 1.84 - i * 0.04)))) });
   const hornPts = [[0.11, 1.97, 0.02], [0.165, 2.0, -0.03], [0.215, 2.06, -0.095], [0.235, 2.14, -0.17], [0.215, 2.2, -0.24]];
   C({ name: 'horns', mat: 'horn', bone: 'Head', rigid: true, k: 0.014, sdf: symX(disp(horn(hornPts, 0.037, 0.004), (x, y, z) => 0.0028 * Math.sin(Math.hypot(x - 0.11, y - 1.97, z - 0.02) * 115), 0.003)) });
-  C({ name: 'helmRivets', mat: 'rivet', bone: 'Head', rigid: true, k: 0, sdf: symX(U(0, sphere([0.115, 1.925, 0.05], 0.0085), sphere([0.115, 1.89, -0.04], 0.0085), sphere([0.11, 1.97, -0.06], 0.0085))) });
+  C({ name: 'helmRivets', mat: 'rivet', bone: 'Head', rigid: true, k: 0, sdf: symX(U(0, ...[[1.935, -0.03], [1.885, -0.04], [1.85, 0.0]].map(([y, z]) => ellipsoid([0.111, y, z], [0.0065, 0.013, 0.013])))) });
 
   // ------------------------------------------------------------ tattered cape (folds shaped before the shell so the cloth never tears into strips)
   const y0 = 1.63, y1 = 0.5;
@@ -132,7 +145,7 @@ export default function hero(ALL) {
 
   return {
     name: 'hero', voxel: 0.005, tris: 21000, err: 0.0014, bones, parts: P,
-    decals: [{ mat: 'glow', sdf: grow(U(0, slitH, slitV), 0.0012), onPart: ['helm'] }],
+    decals: [{ mat: 'glow', sdf: grow(eyes, 0.0012), onPart: ['visor', 'keel', 'helm'] }],
     mats: {
       plate: { col: [0.2, 0.205, 0.235], gloss: 0.62, metal: 1, wear: 0.55, edge: [0.7, 0.72, 0.78], dirt: 0.45, var: 0.1, freq: 22 },
       trim: { col: [0.42, 0.3, 0.13], gloss: 0.72, metal: 1, wear: 0.55, edge: [1.0, 0.82, 0.45], var: 0.12, freq: 30, tint: 0 },
