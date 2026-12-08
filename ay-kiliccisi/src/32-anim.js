@@ -220,7 +220,7 @@ function cbtUpdate(dt){if(P.cbt===undefined)P.cbt=0;if(!CBT.on){P.cbt=0;return}i
  P.cbt+=(want-P.cbt)*Math.min(1,dt*(want||P.crouch?CBT.up:CBT.dn));if(P.cbt<1e-3&&!want)P.cbt=0}
 // guard share of the arm pose in the move state (1 at rest, fading out with speed)
 const cbtArmW=()=>P.st==='move'&&!P.crouch?P.cbt*(1-sst(CBT.v0,CBT.v1,(SSTART.on&&CGAIT.vs!==undefined?CGAIT.vs:P.spd)-(P.sf?P.sf.w:0)*1.2)):0;
-function cbtArm(q){const g=cbtArmW();if(g<.005)return;for(const k in CBT_GUARD)q[k]=lp(q[k]||0,CBT_GUARD[k],g)}
+function cbtArm(q){const g=cbtArmW()*(typeof sheaGuardK==='function'?sheaGuardK():1);if(g<.005)return;for(const k in CBT_GUARD)q[k]=lp(q[k]||0,CBT_GUARD[k],g)}
 // ===================== lock-on strafe: guarded circling, side-steps and back-steps =====================
 // With a target locked (and not sprinting / crouching), Kael keeps facing the target and moves in the stick's direction:
 // circling, side-stepping and backing off with the guard up, as in a duel. The submitted clip packs have no strafe or

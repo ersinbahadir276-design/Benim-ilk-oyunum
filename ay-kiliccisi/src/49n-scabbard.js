@@ -18,7 +18,8 @@ const SCAB={on:1,always:0,
  thick:.026,pad:.016,       // scabbard half-thickness, width beyond the blade's half-width
  // the tip follows tipK of the way from the upper chest to tipBone: fully on the hips the leaning back plates and the cape
  // cut into it (s-scabbard: 46-57 vertices), fully rigid on the chest the tip stands ~45 cm off the legs in the draw pose
- tipBone:'hips',tipK:.3,ob:null,key:'',stowed:false,F:null,last:null};
+ tipBone:'hips',tipK:.3,roll:PI,// roll: the sword lies turned 180° about its blade in the scabbard (run 67: so the hand can reach the hilt over the head)
+ ob:null,key:'',stowed:false,F:null,last:null};
 // the bone it is strapped to: the upper chest (the back plate and the mantle are skinned to it)
 const scBone=()=>HB.upperChest!==undefined?HB.upperChest:HB.chest;
 // 3x4 row-major affine helpers ([R(9), t(3)])
@@ -56,7 +57,7 @@ function scGeo(){const{len,wid}=scLook(),F=scFrames(),Q=(x,y,z)=>vadd(SCAB.grip,
  const strap=(zz)=>tint(tube([Q(T*.9,0,zz),Q(T*2.4,0,zz+.01)],{r:()=>.03,flat:.25,seg:6,n:2,wide:F.w}),dark);
  return geo(merge([body,lock,chape,b1,b2,strap(z0+.32),strap(z0+(z1-z0)*.62+.02),g]))}
 // is the sword on the back this frame? (the same condition drawBowDraw uses to show the bow)
-function scStowed(){return!!(SCAB.on&&BOWD.on&&BOWD.hideSword&&BOWD.st&&BOWD.w>.02&&typeof swordSkin!=='undefined'&&swordSkin)}
+function scStowed(){if(!SCAB.on||typeof swordSkin==='undefined'||!swordSkin)return false;if(typeof sheaOn==='function'&&sheaOn())return sheaInSheath();return!!(BOWD.on&&BOWD.hideSword&&BOWD.st&&BOWD.w>.02)}
 // sample points along the sheathed blade (model space, current pose) for the cape's blade collision (33-cape.js)
 function scBladePts(out){const{a,gw}=scNow(),L=SK.bladeLen||1.4;out.length=0;
  for(let u=0;u<=1.001;u+=.1)out.push(vadd(gw,vmul(a,.16+(L-.16)*u)));return out}
@@ -65,7 +66,7 @@ function scabStow(){if(typeof swordSkin==='undefined'||!swordSkin)return false;
  if(!SCAB.on){swordSkin.o.vis=false;if(swordSkin.og)swordSkin.og.vis=false;return false}
  const{F,now}=scNow(),hand=scBoneA(HB.rightHand);
  // rest sword vertex v → hand-skinned h = A_hand·v; we want now · bind⁻¹ · v = X · h, X = now·bind⁻¹·A_hand⁻¹
- const X=scMul(scMul(now,scInv(F.bind)),scInv(hand)),M=mmul(PM,scM4(X));
+ const X=scMul(scMul(scMul(now,scA(rZ(SCAB.roll),[0,0,0])),scInv(F.bind)),scInv(hand)),M=mmul(PM,scM4(X));
  swordSkin.o.M=M;if(swordSkin.og)swordSkin.og.M=M;SCAB.stowed=true;
  // where the grip and the tip end up (model space) — read by the tests
  SCAB.last={grip:now.t.slice(),tip:vadd(now.t,r3v(now.R,[0,0,SK.bladeLen||1.4])),dir:r3v(now.R,[0,0,1])};return true}

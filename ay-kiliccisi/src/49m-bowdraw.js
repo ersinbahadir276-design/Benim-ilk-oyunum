@@ -31,9 +31,9 @@ function bdGripPt(side){const H=HB,hp=SK.GP[H[side+'Hand']],mp=SK.GP[H[side+'Mid
 function bdSource(PM){const s=GEAR.s;if(typeof gearHas==='function'&&gearHas('quiver')&&s&&s.M){const M=s.M,up=[M[4],M[5],M[6]],k=BOWD.qGrab;
   const g=heroLocal([M[12]+up[0]*k,M[13]+up[1]*k,M[14]+up[2]*k]),Mr=gearPR(PM),Ri=r3t(Mr),u=vnorm(r3v(Ri,up));return{g,u,pull:BOWD.qPull,q:1}}
  const S=SK.GP[HB.rightUpperArm];return{g:vadd(S,BOWD.backGrab),u:vnorm(BOWD.backUp),pull:BOWD.backPull,q:0}}
-function bowDraw(PM,dt){const act=!!(BOWD.on&&P.st==='shoot'&&P.alive);
+function bowDraw(PM,dt){const act=!!(BOWD.on&&P.st==='shoot'&&P.alive&&P.t>=(P.shOff||0));
  // after the shot (or when interrupted) the IK blend runs out linearly over tOut, with the last keyed targets held
- if(act){BOWD.t=P.t;BOWD.w=1}else if(BOWD.w>0){BOWD.w=Math.max(0,BOWD.w-dt/BOWD.tOut)}
+ if(act){BOWD.t=P.t-(P.shOff||0);BOWD.w=1}else if(BOWD.w>0){BOWD.w=Math.max(0,BOWD.w-dt/BOWD.tOut)}
  if(!BOWD.w){BOWD.last=null;BOWD.tip=null;BOWD.dirW=null;BOWD.st=null;return}
  const H=HB,t=BOWD.t,B=BOWD,fade=sst(0,1,B.w),wb=sst(0,.12,t)*fade;
  // 1) side-on torso, head back to the target
@@ -93,7 +93,7 @@ function drawBowDraw(){const B=BOWD,S=B.st,heroVis=!HERO.armor||HERO.armor.vis||
   B.s1=obj(sg,{shade:1,pos:[0,0,0],cull:40});B.s2=obj(sg,{shade:1,pos:[0,0,0],cull:40});B.arrow=obj(arrowGeo,{shade:.9,pos:[0,0,0],cull:50,out:.003,outCol:[.05,.04,.03]})}
  if(!B.ob)return;if(!show){B.ob.vis=B.s1.vis=B.s2.vis=B.arrow.vis=false;return}
  // the greatsword is skinned to the drawing hand: while the bow is out it is stowed in the back scabbard (49n-scabbard.js, run 66)
- if(B.hideSword)scabStow();
+ if(B.hideSword&&!(typeof sheaOn==='function'&&sheaOn()))scabStow();// with SHEA on (run 67) drawSheath places it
  B.ob.M=bdM(PM,S.bx,S.by,S.dir,S.O);B.ob.pos=[P.x,P.y,P.z];B.ob.vis=true;
  const top=vadd(S.O,vmul(S.by,.42)),bot=vadd(S.O,vmul(S.by,-.42));bdSeg(B.s1,PM,top,S.sm);bdSeg(B.s2,PM,S.sm,bot);
  if(S.held&&S.ad){const ad=S.ad,h=Math.abs(ad[1])<.9?[0,1,0]:[1,0,0],x=vnorm(vcross(h,ad)),y=vcross(ad,x);B.arrow.M=bdM(PM,x,y,ad,vadd(S.nock,vmul(ad,.38)));B.arrow.pos=[P.x,P.y,P.z];B.arrow.vis=true}

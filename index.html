@@ -1049,7 +1049,7 @@ function cbtUpdate(dt){if(P.cbt===undefined)P.cbt=0;if(!CBT.on){P.cbt=0;return}i
  P.cbt+=(want-P.cbt)*Math.min(1,dt*(want||P.crouch?CBT.up:CBT.dn));if(P.cbt<1e-3&&!want)P.cbt=0}
 // guard share of the arm pose in the move state (1 at rest, fading out with speed)
 const cbtArmW=()=>P.st==='move'&&!P.crouch?P.cbt*(1-sst(CBT.v0,CBT.v1,(SSTART.on&&CGAIT.vs!==undefined?CGAIT.vs:P.spd)-(P.sf?P.sf.w:0)*1.2)):0;
-function cbtArm(q){const g=cbtArmW();if(g<.005)return;for(const k in CBT_GUARD)q[k]=lp(q[k]||0,CBT_GUARD[k],g)}
+function cbtArm(q){const g=cbtArmW()*(typeof sheaGuardK==='function'?sheaGuardK():1);if(g<.005)return;for(const k in CBT_GUARD)q[k]=lp(q[k]||0,CBT_GUARD[k],g)}
 // ===================== lock-on strafe: guarded circling, side-steps and back-steps =====================
 // With a target locked (and not sprinting / crouching), Kael keeps facing the target and moves in the stick's direction:
 // circling, side-stepping and backing off with the guard up, as in a duel. The submitted clip packs have no strafe or
@@ -4030,9 +4030,9 @@ function bdGripPt(side){const H=HB,hp=SK.GP[H[side+'Hand']],mp=SK.GP[H[side+'Mid
 function bdSource(PM){const s=GEAR.s;if(typeof gearHas==='function'&&gearHas('quiver')&&s&&s.M){const M=s.M,up=[M[4],M[5],M[6]],k=BOWD.qGrab;
   const g=heroLocal([M[12]+up[0]*k,M[13]+up[1]*k,M[14]+up[2]*k]),Mr=gearPR(PM),Ri=r3t(Mr),u=vnorm(r3v(Ri,up));return{g,u,pull:BOWD.qPull,q:1}}
  const S=SK.GP[HB.rightUpperArm];return{g:vadd(S,BOWD.backGrab),u:vnorm(BOWD.backUp),pull:BOWD.backPull,q:0}}
-function bowDraw(PM,dt){const act=!!(BOWD.on&&P.st==='shoot'&&P.alive);
+function bowDraw(PM,dt){const act=!!(BOWD.on&&P.st==='shoot'&&P.alive&&P.t>=(P.shOff||0));
  // after the shot (or when interrupted) the IK blend runs out linearly over tOut, with the last keyed targets held
- if(act){BOWD.t=P.t;BOWD.w=1}else if(BOWD.w>0){BOWD.w=Math.max(0,BOWD.w-dt/BOWD.tOut)}
+ if(act){BOWD.t=P.t-(P.shOff||0);BOWD.w=1}else if(BOWD.w>0){BOWD.w=Math.max(0,BOWD.w-dt/BOWD.tOut)}
  if(!BOWD.w){BOWD.last=null;BOWD.tip=null;BOWD.dirW=null;BOWD.st=null;return}
  const H=HB,t=BOWD.t,B=BOWD,fade=sst(0,1,B.w),wb=sst(0,.12,t)*fade;
  // 1) side-on torso, head back to the target
@@ -4092,7 +4092,7 @@ function drawBowDraw(){const B=BOWD,S=B.st,heroVis=!HERO.armor||HERO.armor.vis||
   B.s1=obj(sg,{shade:1,pos:[0,0,0],cull:40});B.s2=obj(sg,{shade:1,pos:[0,0,0],cull:40});B.arrow=obj(arrowGeo,{shade:.9,pos:[0,0,0],cull:50,out:.003,outCol:[.05,.04,.03]})}
  if(!B.ob)return;if(!show){B.ob.vis=B.s1.vis=B.s2.vis=B.arrow.vis=false;return}
  // the greatsword is skinned to the drawing hand: while the bow is out it is stowed in the back scabbard (49n-scabbard.js, run 66)
- if(B.hideSword)scabStow();
+ if(B.hideSword&&!(typeof sheaOn==='function'&&sheaOn()))scabStow();// with SHEA on (run 67) drawSheath places it
  B.ob.M=bdM(PM,S.bx,S.by,S.dir,S.O);B.ob.pos=[P.x,P.y,P.z];B.ob.vis=true;
  const top=vadd(S.O,vmul(S.by,.42)),bot=vadd(S.O,vmul(S.by,-.42));bdSeg(B.s1,PM,top,S.sm);bdSeg(B.s2,PM,S.sm,bot);
  if(S.held&&S.ad){const ad=S.ad,h=Math.abs(ad[1])<.9?[0,1,0]:[1,0,0],x=vnorm(vcross(h,ad)),y=vcross(ad,x);B.arrow.M=bdM(PM,x,y,ad,vadd(S.nock,vmul(ad,.38)));B.arrow.pos=[P.x,P.y,P.z];B.arrow.vis=true}
@@ -4118,7 +4118,8 @@ const SCAB={on:1,always:0,
  thick:.026,pad:.016,       // scabbard half-thickness, width beyond the blade's half-width
  // the tip follows tipK of the way from the upper chest to tipBone: fully on the hips the leaning back plates and the cape
  // cut into it (s-scabbard: 46-57 vertices), fully rigid on the chest the tip stands ~45 cm off the legs in the draw pose
- tipBone:'hips',tipK:.3,ob:null,key:'',stowed:false,F:null,last:null};
+ tipBone:'hips',tipK:.3,roll:PI,// roll: the sword lies turned 180° about its blade in the scabbard (run 67: so the hand can reach the hilt over the head)
+ ob:null,key:'',stowed:false,F:null,last:null};
 // the bone it is strapped to: the upper chest (the back plate and the mantle are skinned to it)
 const scBone=()=>HB.upperChest!==undefined?HB.upperChest:HB.chest;
 // 3x4 row-major affine helpers ([R(9), t(3)])
@@ -4156,7 +4157,7 @@ function scGeo(){const{len,wid}=scLook(),F=scFrames(),Q=(x,y,z)=>vadd(SCAB.grip,
  const strap=(zz)=>tint(tube([Q(T*.9,0,zz),Q(T*2.4,0,zz+.01)],{r:()=>.03,flat:.25,seg:6,n:2,wide:F.w}),dark);
  return geo(merge([body,lock,chape,b1,b2,strap(z0+.32),strap(z0+(z1-z0)*.62+.02),g]))}
 // is the sword on the back this frame? (the same condition drawBowDraw uses to show the bow)
-function scStowed(){return!!(SCAB.on&&BOWD.on&&BOWD.hideSword&&BOWD.st&&BOWD.w>.02&&typeof swordSkin!=='undefined'&&swordSkin)}
+function scStowed(){if(!SCAB.on||typeof swordSkin==='undefined'||!swordSkin)return false;if(typeof sheaOn==='function'&&sheaOn())return sheaInSheath();return!!(BOWD.on&&BOWD.hideSword&&BOWD.st&&BOWD.w>.02)}
 // sample points along the sheathed blade (model space, current pose) for the cape's blade collision (33-cape.js)
 function scBladePts(out){const{a,gw}=scNow(),L=SK.bladeLen||1.4;out.length=0;
  for(let u=0;u<=1.001;u+=.1)out.push(vadd(gw,vmul(a,.16+(L-.16)*u)));return out}
@@ -4165,7 +4166,7 @@ function scabStow(){if(typeof swordSkin==='undefined'||!swordSkin)return false;
  if(!SCAB.on){swordSkin.o.vis=false;if(swordSkin.og)swordSkin.og.vis=false;return false}
  const{F,now}=scNow(),hand=scBoneA(HB.rightHand);
  // rest sword vertex v → hand-skinned h = A_hand·v; we want now · bind⁻¹ · v = X · h, X = now·bind⁻¹·A_hand⁻¹
- const X=scMul(scMul(now,scInv(F.bind)),scInv(hand)),M=mmul(PM,scM4(X));
+ const X=scMul(scMul(scMul(now,scA(rZ(SCAB.roll),[0,0,0])),scInv(F.bind)),scInv(hand)),M=mmul(PM,scM4(X));
  swordSkin.o.M=M;if(swordSkin.og)swordSkin.og.M=M;SCAB.stowed=true;
  // where the grip and the tip end up (model space) — read by the tests
  SCAB.last={grip:now.t.slice(),tip:vadd(now.t,r3v(now.R,[0,0,SK.bladeLen||1.4])),dir:r3v(now.R,[0,0,1])};return true}
@@ -4175,6 +4176,98 @@ function drawScabbard(){const heroVis=!HERO.armor||HERO.armor.vis||!!(HERO.lod&&
   if(SCAB.key!==key&&SCAB.ob){unobj(SCAB.ob);freeGeo(SCAB.geo);SCAB.ob=null}
   if(!SCAB.ob){SCAB.geo=scGeo();SCAB.ob=obj(SCAB.geo,{shade:.9,pos:[0,0,0],cull:50,out:.003,outCol:[.05,.035,.025]});SCAB.key=key}}
  if(!SCAB.ob)return;SCAB.ob.vis=want;if(want){const{F,now}=scNow();SCAB.ob.M=mmul(PM,scM4(scMul(now,scInv(F.back))));SCAB.ob.pos=[P.x,P.y,P.z]}}
+// ---- 49o-sheathe.js
+// ===================== sheathing and drawing the greatsword: the arm puts it on the back and takes it back (run 67; feature 2) =====================
+// Run 66 gave the greatsword a back scabbard, but the swap was instant: on the first frame of a shot the sword jumped from the
+// hand into the scabbard, and on the last frame back into the hand. Now Kael's right arm does it:
+//   sheathe (first shot with the sword in the hand; the shot waits SHEA.tSh for it, P.shOff):
+//     lift  0 → sLift : the hand carries the sword up over his head, blade turned up behind the back (R_up)
+//     turn    → sTurn : the blade swings down behind the back (through his left side, outside the body) onto the
+//                       scabbard's line, its lower part already in the scabbard (the grip SHEA.d above the throat)
+//     push    → sPush : the hand pushes it home along the scabbard; from here the sword sits in the scabbard (scabStow)
+//     let go  → tSh   : the arm returns to the shot's pose; the bow draw starts
+//   draw (after the last shot: SHEA.linger s of no shooting, at once when the combat stance wants the guard or a foe is
+//   locked on; the sword stays on the back between quick shots):
+//     reach 0 → dReach: the hand goes over his head to the hilt behind the left shoulder, hold → dGrab
+//     pull    → dPull : the sword slides SHEA.d out along the scabbard
+//     rise    → dRise : the blade swings up behind the back (the reverse of 'turn')
+//     swing   → tDr   : the arm brings it forward into the hand's pose, the IK fades out
+// The hand is placed by IK so that the sword - still skinned to the hand - lands exactly where it would be in the scabbard
+// (wrist target = grip − R·(grip − wrist) in rest space, hand bone rotation = R), so the hand-off to/from the scabbard is
+// seamless. The blade is turned 180° about its own axis in the scabbard (SCAB.roll): with that the hilt can be reached over
+// the head (wrist .51 m from the right shoulder; without it .66 m, beyond the .54 m arm). The head ducks forward-right
+// while the arm is over it. An attack, guard, parry, skill, execution or assassination with the sword on the back brings it to the
+// hand at once (snap; the motion needs ~.5 s). SHEA.on=0 = run 66 (instant swap at the start and end of every shot).
+// Model space of the hero: +x = his left, +y up, +z forward.
+const SHEA={on:1,mode:'hand',ph:null,t:0,idle:0,linger:1.4,d:.14,near:6,shrug:.09,shrugMax:.5,
+ tSh:.63,sLift:.12,sTurn:.37,sPush:.44,
+ tDr:.64,dGrab:.2,dRise:.51,
+ // keyframes [time, grip point, sword rotation, arm weight]: M0 = out beside the right shoulder, M = above/behind it (the
+ // way round the head), G0 = in the scabbard's throat, G1 = SHEA.d out of it; Rv = blade upright (raised beside the body,
+ // so it never sweeps across the neck), Ru = blade up behind the back, Rs = as in the scabbard
+ keysS:[[0,'M0','Rv',0],[.12,'M0','Rv',1],[.2,'M','Ru',1],[.28,'G1','Ru',1],[.37,'G1','Rs',1],[.44,'G0','Rs',1],[.46,'G0','Rs',1],[.52,'M','Ru',1],[.63,'M','Ru',0]],
+ keysD:[[0,'M','Ru',0],[.09,'M','Ru',1],[.17,'G0','Rs',1],[.2,'G0','Rs',1],[.27,'G1','Rs',1],[.36,'G1','Ru',1],[.44,'M','Ru',1],[.51,'M0','Rv',1],[.64,'M0','Rv',0]],
+ mOff:[-.16,.3,-.12],m0Off:[-.28,.1,.04],vUp:[-.35,1,-.12],
+ up:.8,           // R_up = the scabbard orientation turned this many half-turns about the back normal (blade up behind)
+ pole:[-.55,.45,-.7],duck:[.58,-.16],last:null,arm:null,snaps:0};
+// the motions need the scabbard and the bow draw's sword stowing (SCAB.on=0 / BOWD.on=0 / SHEA.on=0 = the older swaps)
+const sheaOn=()=>!!(SHEA.on&&SCAB.on&&BOWD.on&&BOWD.hideSword);
+// states in which the sword may stay on the back; any other state (attack, guard, skill...) brings it to the hand at once
+const SHEA_KEEP={move:1,shoot:1,dodge:1,jump:1,land:1,hurt:1,down:1,getup:1,dead:1,drink:1,use:1};
+// is the sword in the scabbard this frame (not in the hand)?
+function sheaInSheath(){const S=SHEA;if(!sheaOn())return false;if(S.ph==='draw')return S.t<S.dGrab;if(S.ph==='sheathe')return S.t>=S.sPush;return S.mode==='back'}
+// the shot waits for the sheathe: called from useBow, returns the delay before the bow draw starts
+function sheaShot(){const S=SHEA;if(!sheaOn()||typeof swordSkin==='undefined'||!swordSkin)return 0;S.idle=0;
+ if(S.ph==='draw'){// drawing it back while a new shot comes: put it straight back (the hand is near the hilt already)
+  if(S.t<S.dGrab){S.ph=null;S.mode='back';return 0}S.ph='sheathe';S.t=S.sTurn;return S.tSh-S.sTurn}
+ if(S.ph==='sheathe')return Math.max(0,S.tSh-S.t);
+ if(S.mode==='back')return 0;S.ph='sheathe';S.t=0;return S.tSh}
+// bring the sword to the hand at once (an attack/guard while it is on the back)
+function sheaSnap(){const S=SHEA;if(S.mode==='hand'&&!S.ph)return;S.mode='hand';S.ph=null;S.t=0;S.idle=0;S.snaps++}
+// orientations (model space) of the sword's skin rotation: in the scabbard, and turned up behind the back
+function sheaFrames(){const n=scNow(),F=n.F,Rs=r3m(r3m(n.now.R,rZ(SCAB.roll)),r3t(F.bind.R)),nb=[n.now.R[0],n.now.R[3],n.now.R[6]];
+ // turn about the back normal so the tip sweeps out through his LEFT side (+x), away from the drawing arm
+ const tryR=s=>r3v(axisAng(nb,s*PI*.5),n.a)[0],sg=tryR(1)>tryR(-1)?1:-1,Ru=r3m(axisAng(nb,sg*PI*S_UP()),Rs);
+ return{n,Rs,Ru,G0:n.gw,G1:vsub(n.gw,vmul(n.a,SHEA.d))}}
+const S_UP=()=>SHEA.up;
+const S_REACH=()=>{const B=PLD.bones,H=HB;return Math.hypot(...vsub(B[H.rightLowerArm].r,B[H.rightUpperArm].r))+Math.hypot(...vsub(B[H.rightHand].r,B[H.rightLowerArm].r))-.004};
+// the state machine (once per simulation step, from the pose pipeline) + the arm
+function sheaArm(PM,dt){const S=SHEA;if(!sheaOn()){if(S.mode!=='hand'||S.ph){S.mode='hand';S.ph=null}S.arm=null;return}
+ if(typeof swordSkin==='undefined'||!swordSkin){S.mode='hand';S.ph=null;S.arm=null;return}
+ if(!P.alive){S.arm=null;return}
+ if(!SHEA_KEEP[P.st])sheaSnap();
+ // sheathe runs only inside the shot's lead-in; if the shot was cut (hit, dodge) the sword ends where it is closest to
+ if(S.ph==='sheathe'){if(P.st!=='shoot'){S.mode=S.t>=S.sPush?'back':'hand';S.ph=null}else{S.t+=dt;if(S.t>=S.tSh){S.ph=null;S.mode='back'}}}
+ else if(S.ph==='draw'){S.t+=dt;if(S.t>=S.tDr){S.ph=null;S.mode='hand'}else if(P.st!=='move'&&S.t<S.dGrab){S.ph=null}}
+ else if(S.mode==='back'){if(P.st==='move'){S.idle+=dt;// an awake foe close by: draw at once (a locked target alone doesn't: the bow shoots at it)
+   const f=typeof cbtFoe==='function'&&cbtFoe(),near=!!(f&&foeDist(f)<S.near);
+   if(S.idle>=S.linger||near){S.ph='draw';S.t=0}}else if(P.st==='shoot')S.idle=0}
+ if(!S.ph){S.arm=null;return}
+ const H=HB,t=S.t,f=sheaFrames(),B=PLD.bones,off=vsub(SK.gripRest,B[H.rightHand].r);let G,R,w;
+ {const K=S.ph==='sheathe'?S.keysS:S.keysD,sh=SK.GP[H.rightUpperArm],Gp={M:vadd(sh,S.mOff),M0:vadd(sh,S.m0Off),G0:f.G0,G1:f.G1},
+  // Rv: the hand's own pose (the clip's, before this IK) with the blade swung up: from/to the clip's sword the blade turns
+  // in the plane of its forward/up, beside the body, with no roll (a roll there swung the blade across the shoulder)
+  Rc=SK.GR[H.rightHand],Rv=r3m(fromTo(vnorm(r3v(Rc,SK.gripAx)),vnorm(S.vUp)),Rc),Rp={Rs:f.Rs,Ru:f.Ru,Rv};let i=0;while(i<K.length-2&&t>=K[i+1][0])i++;
+  const a=K[i],b=K[i+1],k=sst(a[0],b[0],t);w=lp(a[3],b[3],k);
+  // a segment from/to an arm weight of 0 keeps the other end's target (only the weight ramps)
+  const ga=a[3]?Gp[a[1]]:Gp[b[1]],gb=b[3]?Gp[b[1]]:Gp[a[1]],ra=a[3]?Rp[a[2]]:Rp[b[2]],rb=b[3]?Rp[b[2]]:Rp[a[2]];
+  G=vadd(ga,vmul(vsub(gb,ga),k));R=slerp3(ra,rb,k)}
+ // the head ducks forward and away from the arm that goes over it
+ if(w>.001){const hk=H.neck!==undefined?H.neck:H.head;SK.R[hk]=r3m(SK.R[hk],r3m(rX(S.duck[0]*w),rZ(S.duck[1]*w)));skUpdate()}
+ const T=vsub(G,r3v(R,off));
+ // shrug: the right collarbone lifts the shoulder joint towards the target when it is beyond the arm's reach
+ {const C=H.rightShoulder!==undefined?H.rightShoulder:SK.par[H.rightUpperArm],Sh=SK.GP[H.rightUpperArm],v=vsub(Sh,SK.GP[C]),reach=S_REACH(),ex=Math.hypot(...vsub(T,Sh))-reach;
+  if(ex>0&&w>.001){const v2=vadd(v,vmul(vnorm(vsub(T,Sh)),Math.min(ex,S.shrug)*w)),Rq=fromTo(vnorm(v),vnorm(v2)),ang=Math.acos(cl(vdot(vnorm(v),vnorm(v2)),-1,1)),
+   Rl=ang>S.shrugMax?slerp3(R3I,Rq,S.shrugMax/ang):Rq,pc=SK.GR[SK.par[C]];SK.R[C]=r3m(r3t(pc),r3m(Rl,SK.GR[C]));skUpdate()}}
+ limbIK(H.rightUpperArm,H.rightLowerArm,T,S.pole,w);skUpdate();
+ const pg=SK.GR[SK.par[H.rightHand]];SK.R[H.rightHand]=r3m(r3t(pg),slerp3(SK.GR[H.rightHand],R,w));skUpdate();
+ S.arm={ph:S.ph,t:+t.toFixed(3),w,G,R,T,dS:Math.hypot(...vsub(T,SK.GP[H.rightUpperArm]))}}
+// share of the combat stance's guard arm pose allowed (none while the sword is on the back; it comes up as the sword comes forward)
+function sheaGuardK(){const S=SHEA;if(!sheaOn())return 1;if(S.ph==='draw')return sst(S.dRise,S.tDr,S.t);if(S.ph==='sheathe')return 1-sst(0,S.sLift,S.t);return S.mode==='back'?0:1}
+// sword placement (after drawBowDraw, before drawScabbard): in the scabbard whenever it is not in the hand
+function drawSheath(){const S=SHEA;if(!sheaOn()||typeof swordSkin==='undefined'||!swordSkin)return;
+ const heroVis=!HERO.armor||HERO.armor.vis||!!(HERO.lod&&HERO.lod.vis);if(!heroVis)return;
+ if(sheaInSheath())scabStow();else if(S.ph)SCAB.stowed=true}// mid-motion: the sword is in the hand, the scabbard stays shown
 // ---- 50-system.js
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
@@ -4793,7 +4886,8 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
  case'gbreak':{rate=12;const k=Math.sin(P.t*9)*(1-P.t/1.4);q.RaZ=.2;q.RaX=-1.6;q.Rel=.3;q.LaZ=.5;q.LaX=-1.2;q.spX=-.35+k*.1;q.chX=-.2;q.hdX=-.4;q.pel=-.2;q.LthX=.3;q.Lkn=.5;q.RthX=-.3;q.Rkn=.6;break}
  case'exec':{rate=26;const u=P.t,k=sst(.2,.45,u)-sst(.7,1,u)*.6;q.two=1;q.RaZ=.4;q.RaX=lp(-1.4,-.2,k);q.RaY=-.2;q.Rel=lp(1.3,.1,k);q.RwX=lp(-.9,-.2,k);q.spX=lp(-.1,.45,k);q.pel=.25*k;q.LthX=-.9*k;q.Lkn=1.0*k;q.RthX=.5*k;q.Rkn=.3;q.hipY=-.1*k;break}
  case'assn':{rate=40;const u=P.t/.5,sl=sst(.3,.62,u);q.RaZ=.45;q.RaX=-.3;q.RaY=lp(2.3,-.9,sl);q.Rel=lp(.35,.05,sl);q.chY=lp(.8,-.7,sl);q.spY=lp(.3,-.25,sl);q.RthX=-.5;q.Rkn=.55;q.LthX=.35;q.Lkn=.25;q.hdX=.1;break}
- case'shoot':{rate=18;q.LaZ=.3;q.LaX=-1.35;q.Lel=.05;q.RaZ=.55;q.RaX=-1.25;q.Rel=1.7;q.spY=-.3;break}
+ case'shoot':{rate=18;if(P.t<(P.shOff||0))break;// run 67: sheathing the sword first (49o-sheathe.js), no bow pose yet
+  q.LaZ=.3;q.LaX=-1.35;q.Lel=.05;q.RaZ=.55;q.RaX=-1.25;q.Rel=1.7;q.spY=-.3;break}
  case'drink':{rate=16;const k=sst(0,.25,P.t)-sst(.85,1.05,P.t);q.LaZ=lp(1.22,.3,k);q.LaX=lp(.05,-1.3,k);q.Lel=lp(.25,2.1,k);q.hdX=-.3*k;q.chX=-.1*k;break}
  case'skill':{rate=30;const k2=P.skill;if(k2==='spin'){q.two=1;q.RaZ=-.1;q.RaX=-.15;q.RaY=1.6;q.Rel=.1;q.spY=-.4;q.pel=.15;q.LthX=-.5;q.Lkn=.7;q.RthX=-.2;q.Rkn=.5}
   else if(k2==='roar'){const k=sst(0,.35,P.t)-sst(.75,1,P.t);q.chX=-.45*k;q.hdX=-.6*k;q.LaZ=lp(1.22,.5,k);q.LaX=-.4*k;q.Lel=.8;q.RaZ=lp(1.12,.6,k);q.spX=-.2*k;q.LthX=-.4*k;q.Lkn=.6*k;q.RthX=.3*k}
@@ -5220,13 +5314,14 @@ let heroBow=null;
 function useBow(){if(P.st!=='move'||!P.alive)return;if((P.bowCd||0)>GT.clock)return;if(P.sta<10){note('Dayanıklılık yetersiz');return}spend(hcBowSta());P.bowCd=GT.clock+hcBowCd();
  let t=P.lock&&!P.lock.dead?P.lock:null;if(!t){let bs=1e9;for(const f of foes()){const d=Math.hypot(f.x-P.x,f.z-P.z),a=Math.abs(angd(Math.atan2(f.x-P.x,f.z-P.z),CAM.yaw));if(d<34&&a<.7&&d*(1+a*3)<bs){bs=d*(1+a*3);t=f}}}
  if(!t&&typeof deerBowTarget!=='undefined')t=deerBowTarget();
- if(t)P.yaw=Math.atan2(t.x-P.x,t.z-P.z);else P.yaw=CAM.yaw;P.st='shoot';P.t=0;P.bowT=t;P.shot=0}
+ if(t)P.yaw=Math.atan2(t.x-P.x,t.z-P.z);else P.yaw=CAM.yaw;P.st='shoot';P.t=0;P.bowT=t;P.shot=0;P.shOff=typeof sheaShot==='function'?sheaShot():0}
 function updateShoot(dt){P.vx*=Math.exp(-dt*10);P.vz*=Math.exp(-dt*10);const t=P.bowT;if(t&&!t.dead)P.yaw+=angd(Math.atan2(t.x-P.x,t.z-P.z),P.yaw)*Math.min(1,dt*12);
- if(P.t>(BOWD.on?BOWD.rel:.32)&&!P.shot){P.shot=1;const dr=typeof isDeer!=='undefined'&&isDeer(t),to=heroBowTo(t);
+ const st=P.t-(P.shOff||0);// run 67: the shot waits for the sheathe (49o-sheathe.js)
+ if(st>(BOWD.on?BOWD.rel:.32)&&!P.shot){P.shot=1;const dr=typeof isDeer!=='undefined'&&isDeer(t),to=heroBowTo(t);
   // run 65: the arrow leaves from the drawn arrow's tip (BOWD, last frame) instead of a fixed point in front of the chest
   const bt=BOWD.on&&BOWD.tip&&BOWD.tip.every(isFinite)&&Math.hypot(BOWD.tip[0]-P.x,BOWD.tip[2]-P.z)<1.6?BOWD.tip:null;
   shootArrow(bt||[P.x+Math.sin(P.yaw)*.5,P.y+1.45,P.z+Math.cos(P.yaw)*.5],to,40,'hero',Math.round(weaponDmg()*.7*dmgMul()),dr?[Math.sin(t.yaw)*t.v,Math.cos(t.yaw)*t.v]:t&&t.kx!==undefined?[0,0]:null)}
- if(P.t>(BOWD.on?BOWD.end:.6)){P.st='move';P.t=0}}
+ if(st>(BOWD.on?BOWD.end:.6)){P.st='move';P.t=0;P.shOff=0}}
 function drawHeroBow(){if(!heroBow){arrowGeom();heroBow=obj(bowGeo,{shade:.9,pos:[0,0,0],cull:60,out:.004,outCol:[.05,.04,.03]})}heroBow.vis=P.st==='shoot'&&!BOWD.on;if(!heroBow.vis)return;
  const R=SK.GR[HB.leftHand],gp=SK.GP[HB.leftHand],w=mpt(PM,gp),M=new Float32Array(16),Ry=rY(P.yaw),RR=r3m(Ry,R);M[0]=RR[0];M[1]=RR[3];M[2]=RR[6];M[4]=RR[1];M[5]=RR[4];M[6]=RR[7];M[8]=RR[2];M[9]=RR[5];M[10]=RR[8];M[12]=w[0];M[13]=w[1];M[14]=w[2];M[15]=1;heroBow.M=M;heroBow.pos=[P.x,0,P.z]}
 // ---- 60-game.js
@@ -5330,7 +5425,7 @@ function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);
   updateLoot(dt);updateChests(dt);updatePosture(dt);updateRage(dt);updateLock(dt);updateBosses(dt);updateVeyra(dt);updateStory(dt);foeTicks(dt);updateBag(GT.time);updateSeals(GT.time);updateRings(dt);updateArrows(dt);checkStances();if(P.counterT>0)P.counterT-=dt;
   const lv=regionLevel(P.x,P.z);if(lv!==GT.lastLv){if(lv>SYS.lv+3)note('[!] Tehlikeli bölge: düşmanlar Sv.'+lv+' (sen Sv.'+SYS.lv+')','red');GT.lastLv=lv}
   const z=zoneAt(P.x,P.z);if(z!==lastZone){if(lastZone)note('Bölge: '+ZNAME[z]);lastZone=z}}
- poseTarget();applyPose(P.ps);PM=playerMatrix(dt);footIK(PM,dt);stepDodge(PM,dt);sideStep(PM,dt);bladeImpact(PM);airImpact(PM);bladeClear(PM,dt);offerArm(PM,dt);bowDraw(PM,dt);capeSim(dt);gearSim(PM,dt);
+ poseTarget();applyPose(P.ps);PM=playerMatrix(dt);footIK(PM,dt);stepDodge(PM,dt);sideStep(PM,dt);bladeImpact(PM);airImpact(PM);bladeClear(PM,dt);offerArm(PM,dt);bowDraw(PM,dt);sheaArm(PM,dt);capeSim(dt);gearSim(PM,dt);
  if(P.pinBy){const w=P.pinBy,b=mpt(PM,SK.GP[w.part.bone]),ty=Math.atan2(b[0]-w.x,b[2]-w.z);w.yaw+=angd(ty,w.yaw)*.25;const gx=b[0]-Math.sin(w.yaw)*.95*w.sc,gz=b[2]-Math.cos(w.yaw)*.95*w.sc;w.x=lp(w.x,gx,.25);w.z=lp(w.z,gz,.25);w.y=hAt(w.x,w.z)}
  queueTelegraphs()}
 // enemies' visible tells on the ground
@@ -5359,7 +5454,7 @@ function render(dtReal){const down=P.st==='down'||P.st==='dead';if(!window.__G||
  for(const w of WATERS)w.alpha=w.alpha;
  streamForest(P.x,P.z,(window.__G&&__G.fastStream)?99:1);for(const f of CAMPFIRES){const k=1+Math.sin(GT.time*13+f.x)*.12;f.o.M=mtrs([f.x,f.y+.1,f.z],[0,GT.time*.7,0]);f.o.M[5]*=k*(1+Math.sin(GT.time*9)*.15)}
  updateAltars(GT.time);if(HERO.glow){const g=P.berserk>0?1.6+.4*Math.sin(GT.time*12):(P.rage>=100?1.1+.3*Math.sin(GT.time*6):1);HERO.glow.col=[g,.25*g,.15*g]}if(HERO.armor){const a=eqItem('armor'),t=HERO.armor.pbr?[1,1,1]:(a&&a.look?a.look.tint:[1,1,1]),k=P.berserk>0?.25+.15*Math.sin(GT.time*10):0;HERO.armor.col=[t[0]*(1+k),t[1]*(1-k*.4),t[2]*(1-k*.4)]}
- skinAll();drawWolves(P,GT.time);drawVeyra(GT.time);drawGobs(GT.time);drawHeroBow();drawBowDraw();drawScabbard();drawOfferBerry();drawGear();drawNpcs(GT.time);drawCrocs(GT.time);drawDragon();drawFoxes();drawDeer(GT.time);drawTele();drawAll(VPm,eye,light,GT.time,env);updateMarks()}
+ skinAll();drawWolves(P,GT.time);drawVeyra(GT.time);drawGobs(GT.time);drawHeroBow();drawBowDraw();drawSheath();drawScabbard();drawOfferBerry();drawGear();drawNpcs(GT.time);drawCrocs(GT.time);drawDragon();drawFoxes();drawDeer(GT.time);drawTele();drawAll(VPm,eye,light,GT.time,env);updateMarks()}
 // ---------- HUD
 let hudT=0,chkT=0,saveT=0;
 function promptText(){if(P.st==='down'&&P.pinBy)return'KURTUL! Düğmelere art arda bas';if(P.st==='td'||P.st==='exec')return'';if(execTarget())return'SALDIR: İNFAZ';
@@ -5429,7 +5524,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={SCAB,scNow,scBone,scabStow,drawScabbard,scFrames,scBoneA,skinAll,get swordSkin(){return swordSkin},BOWD,bowDraw,drawBowDraw,heroBowTo,bdSource,GEAR,gearSim,drawGear,gearReset,gearThigh,gearHas,makeItem,HCRAFT,hcHas,hcNext,hcReady,hcReserve,hcTalk,hcQuestLine,berryCarry,hcWildMul,hcSeeMul,foxAlertR,canSee,storyInteract,roleNear,questFor,ROLES,useBow,carcassNear,DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxFloor,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={SHEA,sheaOn,sheaGuardK,SHEA_KEEP,sheaArm,drawSheath,sheaInSheath,sheaFrames,sheaSnap,sheaShot,SCAB,scNow,scBone,scabStow,drawScabbard,scFrames,scBoneA,skinAll,get swordSkin(){return swordSkin},BOWD,bowDraw,drawBowDraw,heroBowTo,bdSource,GEAR,gearSim,drawGear,gearReset,gearThigh,gearHas,makeItem,HCRAFT,hcHas,hcNext,hcReady,hcReserve,hcTalk,hcQuestLine,berryCarry,hcWildMul,hcSeeMul,foxAlertR,canSee,storyInteract,roleNear,questFor,ROLES,useBow,carcassNear,DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxFloor,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

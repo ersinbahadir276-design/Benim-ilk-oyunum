@@ -8,7 +8,9 @@ module.exports = async ({ G, log }) => {
     const step = () => { g.GT.time += DT; g.step(DT); };
     const sim = (s) => { for (let i = 0; i < Math.round(s / DT); i++) step(); };
     const D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-    const fresh = (craft) => { g.SYS.craft = craft; g.tp(30, 420); Object.assign(P, { st: 'move', t: 0, yaw: 0, alive: true, sta: 100, vx: 0, vz: 0, lock: null }); g.CAM.yaw = 0; g.IN.mx = 0; g.IN.mz = 0;
+    // run 67: the sword starts on the back (as for a follow-up shot), so the shot starts at once; the sheathe lead-in of a
+    // first shot has its own test (s-sheathe.js)
+    const fresh = (craft) => { if (g.SHEA) { g.SHEA.mode = 'back'; g.SHEA.ph = null; g.SHEA.idle = -1e9; } g.SYS.craft = craft; g.tp(30, 420); Object.assign(P, { st: 'move', t: 0, yaw: 0, alive: true, sta: 100, vx: 0, vz: 0, lock: null }); g.CAM.yaw = 0; g.IN.mx = 0; g.IN.mz = 0;
       for (const l of [g.wolves, g.GOBS, g.CROCS]) for (const a of l) if (!a.boss && Math.hypot(a.x - P.x, a.z - P.z) < 60) { a.x += 400; a.hx = a.x; } sim(1); };
     const cycle = (craft) => { fresh(craft); const c = { grabD: 9, arrowShown: 0, arrowAfter: 0, jump: 0, nan: false, src: null }; let prev = null, launched = null; const n0 = g.ARROWS ? g.ARROWS.filter((a) => a.on).length : 0;
       P.bowCd = 0; g.useBow(); const before = new Set((g.ARROWS || []).filter((a) => a.on));

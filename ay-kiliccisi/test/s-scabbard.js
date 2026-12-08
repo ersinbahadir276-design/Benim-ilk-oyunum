@@ -13,7 +13,7 @@ module.exports = async ({ G, log, shot }) => {
     const D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     const fresh = (craft) => { g.SYS.craft = craft; g.tp(30, 420); Object.assign(P, { st: 'move', t: 0, yaw: 0, alive: true, sta: 100, vx: 0, vz: 0, lock: null }); g.CAM.yaw = 0; g.IN.mx = 0; g.IN.mz = 0;
       for (const l of [g.wolves, g.GOBS, g.CROCS]) for (const a of l) if (!a.boss && Math.hypot(a.x - P.x, a.z - P.z) < 60) { a.x += 400; a.hx = a.x; } sim(1); };
-    const draw = () => { g.swordSkin.o.M = g.PM; g.swordSkin.o.vis = true; if (g.swordSkin.og) g.swordSkin.og.M = g.PM; g.skinAll(); g.drawBowDraw(); g.drawScabbard(); };
+    const draw = () => { g.swordSkin.o.M = g.PM; g.swordSkin.o.vis = true; if (g.swordSkin.og) g.swordSkin.og.M = g.PM; g.skinAll(); g.drawBowDraw(); g.drawSheath(); g.drawScabbard(); };
     const isPM = (M) => { const pm = g.PM; for (let i = 0; i < 16; i++) if (Math.abs(M[i] - pm[i]) > 1e-6) return false; return true; };
     const aff = (A, p) => [A.R[0] * p[0] + A.R[1] * p[1] + A.R[2] * p[2] + A.t[0], A.R[3] * p[0] + A.R[4] * p[1] + A.R[5] * p[2] + A.t[1], A.R[6] * p[0] + A.R[7] * p[1] + A.R[8] * p[2] + A.t[2]];
     // the sheath axis in model space (from the throat to the tip) + the hero mesh's distance to it
@@ -24,7 +24,9 @@ module.exports = async ({ G, log, shot }) => {
     fresh({ quiver: 1 }); draw(); o.idleScab = !!(SC.ob && SC.ob.vis); o.idleSwordPM = isPM(g.swordSkin.o.M) && g.swordSkin.o.vis !== false;
     const cycle = (craft) => { fresh(craft); const c = { vis: 1, scab: 1, gripErr: 0, tipErr: 0, clear: 9, inside: 0, handHilt: 9, grip: null, tipY: 9, nan: false };
       P.bowCd = 0; g.useBow(); let n = 0;
-      while (P.st === 'shoot') { step(); draw(); n++;
+      // run 67: the first shot starts by sheathing the sword (49o-sheathe.js, its own test s-sheathe): the checks below are for
+      // the frames with the sword in the scabbard; the bow-draw ones (hand vs hilt) for the frames after that lead-in
+      while (P.st === 'shoot') { step(); draw(); if (!g.sheaInSheath()) { if (!(SC.ob && SC.ob.vis)) c.scab = 0; continue; } n++;
         if (!(g.swordSkin.o.vis !== false)) c.vis = 0; if (!(SC.ob && SC.ob.vis)) c.scab = 0;
         if (!Array.from(g.swordSkin.o.M).every(isFinite)) c.nan = true;
         // where the sword's grip/tip are drawn (object matrix applied to the hand-skinned rest points) vs the scabbard's throat/tip
@@ -32,10 +34,10 @@ module.exports = async ({ G, log, shot }) => {
         const sg = g.mpt(g.PM, SC.last.grip), sd = SC.last.dir, st = g.mpt(g.PM, [SC.last.grip[0] + sd[0] * D(S.tipRest, S.gripRest), SC.last.grip[1] + sd[1] * D(S.tipRest, S.gripRest), SC.last.grip[2] + sd[2] * D(S.tipRest, S.gripRest)]);
         c.gripErr = Math.max(c.gripErr, D(gw, sg)); c.tipErr = Math.max(c.tipErr, D(tw, st));
         const [m, ins] = meshClear(); c.clear = Math.min(c.clear, m); c.inside = Math.max(c.inside, ins);
-        const [a0] = axis(), hilt0 = [a0[0] - SC.last.dir[0] * .5, a0[1] - SC.last.dir[1] * .5, a0[2] - SC.last.dir[2] * .5]; c.handHilt = Math.min(c.handHilt, segD(S.GP[H.rightHand], hilt0, a0));
-        c.tipY = Math.min(c.tipY, SC.last.tip[1]); if (P.t > B.tDraw && P.t < B.rel) { c.grip = SC.last.grip.map((v) => +v.toFixed(3)); c.tip = SC.last.tip.map((v) => +v.toFixed(3)); c.dir = SC.last.dir.map((v) => +v.toFixed(3)); }
+        const [a0] = axis(), hilt0 = [a0[0] - SC.last.dir[0] * .5, a0[1] - SC.last.dir[1] * .5, a0[2] - SC.last.dir[2] * .5]; if (P.t >= (P.shOff || 0) + .02) c.handHilt = Math.min(c.handHilt, segD(S.GP[H.rightHand], hilt0, a0));
+        c.tipY = Math.min(c.tipY, SC.last.tip[1]); if (P.t - (P.shOff || 0) > B.tDraw && P.t - (P.shOff || 0) < B.rel) { c.grip = SC.last.grip.map((v) => +v.toFixed(3)); c.tip = SC.last.tip.map((v) => +v.toFixed(3)); c.dir = SC.last.dir.map((v) => +v.toFixed(3)); }
       }
-      c.frames = n; sim(.3); draw(); c.afterScab = !!(SC.ob && SC.ob.vis); c.afterPM = isPM(g.swordSkin.o.M);
+      c.frames = n; sim(.3); draw(); c.backAfter = !!(SC.ob && SC.ob.vis) && g.sheaInSheath(); sim(g.SHEA.linger + g.SHEA.tDr); draw(); c.afterScab = !!(SC.ob && SC.ob.vis); c.afterPM = isPM(g.swordSkin.o.M);
       for (const k of ['gripErr', 'tipErr', 'clear', 'handHilt', 'tipY']) c[k] = +c[k].toFixed(4); return c; };
     o.q = cycle({ quiver: 1 });
     o.back = cycle({});
@@ -64,7 +66,7 @@ module.exports = async ({ G, log, shot }) => {
     log(`${n} atış: kahramanın gövdesi/pelerini kına girmiyor (eksene ≥ 2,6 cm)`, c.inside === 0 && c.clear >= .026, c.clear + ' m, ' + c.inside + ' köşe');
     log(`${n} atış: çeken el kabzanın içinden geçmiyor (≥ 8 cm)`, c.handHilt >= .08, c.handHilt);
     log(`${n} atış: kın ucu yere değmiyor (≥ 25 cm)`, c.tipY >= .25, c.tipY);
-    log(`${n} atış: NaN yok; atıştan sonra kılıç ele döner, kın gizlenir`, !c.nan && c.afterPM && !c.afterScab, JSON.stringify([c.nan, c.afterPM, c.afterScab]));
+    log(`${n} atış: NaN yok; atıştan sonra kılıç bir süre sırtta kalır, sonra ele döner, kın gizlenir`, !c.nan && c.backAfter && c.afterPM && !c.afterScab, JSON.stringify([c.nan, c.backAfter, c.afterPM, c.afterScab]));
   }
   log('SCAB.always=1: boş kın beklerken de görünür, kılıç elde', r.alwaysVis);
   { const p = r.place; log('ayakta: kabza sol omzun arkasında ve üstünde, uç sağ bacağın arkasında, diz hizasının üstünde', p.grip[0] > 0 && p.grip[0] < p.lsh[0] && p.grip[1] > p.lsh[1] + .1 && p.grip[2] < -.25 && p.tip[0] < -.12 && p.tip[2] < -.25 && p.tip[1] > .4 && p.tip[1] < .8, JSON.stringify(p)); }
