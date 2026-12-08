@@ -15,6 +15,7 @@ Testler (Playwright + yazılımsal WebGL): `NODE_PATH=$(npm root -g) node test/h
 - `s-gfx.js` → Ayar: grafik kalitesi, 30 FPS sınırı, FPS göstergesi, kayıttan geri yükleme (8 test)
 - `s-p2shots.js`, `s-p2portrait.js` → ekran görüntüleri (`test/out/`)
 - `s-undead.js` → iskelet savaşçılar (13 test + yakın çekim)
+- `s-spiders.js` → dev orman örümcekleri: yuva, yürüyüş (ayak kilidi, dörtlü adım), ısırık/savuşturma, sıçrama, ölüm, ipek (13 test)
 - `s-npclock.js` → insansı rig'lerde ayak kilidi: dönüş, kavis, yan adım, itilme (21 test)
 Hikâye ve karakterler: `SENARYO.md`. Yayın: claude.ai artifact XSyZ8dWNspYrNFxSMeMqp4 (aynı adrese güncellenir).
 
@@ -125,6 +126,7 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - [x] Oturum 14 (zamanlanmış 8, 2026-11-30): insansı rig'lerde adım yürüyüşü (45-rig.js `RGAIT`, `strideGait`, `rigStep`) — köylü, muhafız, tüccar, goblin, büyük goblin, iskelet, Veyra. Faz alınan yolla ilerler, ayak görev oranı kadar yerde kalır ve gövdenin aldığı yol kadar süpürülür, bacak analitik çözülür, kalça basan ayağın yere yetişeceği kadar iner. Düz yolda kayma ~0 m/m, basan ayak ±0 cm (s-npcstride.js 17/17). `RGAIT.on=0` eski sinüs yürüyüşü.
 - [x] Oturum 13 (zamanlanmış 9): insansı rig'lerde dünya uzayında ayak kilidi (RLOCK, 45-rig.js): basan ayak yerinde dönüşte, kavisli yürüyüşte, yan yan dolanmada ve itilmede yerinde kalır; sapma 0,2 m / 0,5 rad'ı geçince tek ayakla hızlı yeniden adım (0,22 sn, 8 cm kalkış). Bacak kalçada yana da açılıyor (hz), uzak ayak için kalça iner. Kayma: yerinde dönüş 0,13–0,21 m/rad → 0, goblin dolanma 1,42 m/m → 0. RLOCK.on=0 eski davranış. Test: s-npclock.js 21/21.
 - [x] Oturum 48 (zamanlanmış): kilitli tam yana koşuda burulma anatomik bölündü — kalça 37° → 53°, uyluk yuvada 56° → 40°, karşı burulma 3 omurga eklemine (en çok 37° → 26–27°); göğüs/kılıç aynı. STRAFE.thMax/spr; test s-sidetwist.js 12/12.
+- [x] Oturum 73 (zamanlanmış): **dev orman örümcekleri** (49r-spiders.js + models/spider.mjs heykeli, 9k üçgen, 18 kemik). Ormanda 4 yuva × 3; gece daha geniş avlanır, daha uzağı görür. Isırık (şaha kalkar, savuşturulabilir), sıçrama (kırmızı halka, engellenemez, yere düşürür, sonra 1,2 sn açık). Prosedürel 8 bacak: ayaklar dünyada sabit, dörtlü adım grupları sırayla, hıza göre adım boyu/süresi, iki kemikli IK. Ölünce sırtüstü döner, bacaklar kıvrılır; örümcek ipeği (tüccar 12 altına alır). Test: s-spiders.js 13/13.
 - [ ] Uzak mesafe LOD (ikinci, daha az üçgenli model) — köy kalabalığında gerekirse
 - [ ] Şeytan Kral'ın kolları ince; aşama 3 boss dövüşünde iyileştirilecek
 
