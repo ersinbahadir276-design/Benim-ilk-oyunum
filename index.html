@@ -525,7 +525,7 @@ function treeChunkGeo(list){const g=G(),trunkC=[.36,.25,.16];
   else if(t.k===2){cyl(x,y,z,.42*s,.26*s,4*s,6,[.22,.17,.12]);for(let i=0;i<4;i++)cone(x,y+(2+i*1.7)*s,z,(2.8-i*.5)*s,3.2*s,8,[lv[0]*(1+i*.08),lv[1]*(1+i*.08),lv[2]*(1+i*.08)],5+i*2,rot[i%3]+i)}
   else if(t.k===3){const dark=[.24,.21,.17],l=[Math.cos(rot[0]*6)*.6*s,Math.sin(rot[0]*6)*.6*s];cyl(x,y,z,.32*s,.12*s,4.4*s,5,dark,l);for(let i=0;i<3;i++){const a=rot[i%3]*6.28+i*2.1,bx=x+l[0]*.6,bz=z+l[1]*.6,by=y+(2.4+i*.7)*s;cyl(bx,by,bz,.1*s,.03*s,1.6*s,4,dark,[Math.cos(a)*1.4*s,Math.sin(a)*1.4*s])}}
   else if(t.k===6){for(let i=0;i<3;i++){const a=rot[i]*6.283,d=i?.55*s:0,bx=x+Math.cos(a)*d,bz=z+Math.sin(a)*d,by=hAt(bx,bz)-.1,f=1+i*.12;cone(bx,by,bz,(.75-i*.12)*s,(1.05-i*.15)*s,6,[lv[0]*f,lv[1]*f,lv[2]*f],3,rot[i]*3)}
-   if(t.berry)for(let i=0;i<4;i++){const a=rot[i%3]*9+i*1.7;cone(x+Math.cos(a)*.42*s,y+.5*s+(i%2)*.2,z+Math.sin(a)*.42*s,.07,.1,4,[.85,.12,.15],0,0)}}
+   if(t.berry&&!t.picked)for(let i=0;i<4;i++){const a=rot[i%3]*9+i*1.7;cone(x+Math.cos(a)*.42*s,y+.5*s+(i%2)*.2,z+Math.sin(a)*.42*s,.07,.1,4,[.85,.12,.15],0,0)}}
   else{cyl(x,y,z,.22*s,.14*s,1.8*s,5,trunkC);cone(x,y+1.2*s,z,1.5*s,2.6*s,6,lv,5,rot[0]);cone(x,y+2.8*s,z,1.0*s,2.2*s,6,lv,7,rot[1])}}
  return g}
 function streamForest(px,pz,budget){const R1=340,R2=440;let built=0;
@@ -3301,8 +3301,8 @@ function deerBark(d){if(typeof sfx==='undefined')return;const k=Math.hypot(d.x-P
 function deerFlee(d,delay=0){if(d.st==='flee'||d.dead)return;d.st='flee';d.t=-delay;d.fleeT=0;d.barked=delay>0;if(!delay)deerBark(d)}
 function deerAlarm(herd,src){herd.alarm=1;for(const m of herd.m)if(m!==src&&!m.dead){if(src&&src.thr&&m.st!=='flee')m.thr=src.thr;deerFlee(m,.1+Math.random()*.35)}}
 // sword swing: scares every deer in reach (no damage)
-function deerSwing(r,arc){let n=0;for(const d of DEERS){if(d.dead)continue;const dx=d.x-P.x,dz=d.z-P.z,k=Math.hypot(dx,dz);if(k>r+1.2)continue;
-  if(k>1&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>arc)continue;deerFlee(d);deerAlarm(d.herd,d);floatText(d.x,d.y+1.6,d.z,'!','red');n++}return n}
+function deerSwing(r,arc){let n=0;for(const d of DEERS){if(d.dead||d.tame)continue;const dx=d.x-P.x,dz=d.z-P.z,k=Math.hypot(dx,dz);if(k>r+1.2)continue;
+  if(k>1&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>arc)continue;d.trust=0;deerFlee(d);deerAlarm(d.herd,d);floatText(d.x,d.y+1.6,d.z,'!','red');n++}return n}
 // Wolves are never a 'calm' threat: a deer that keeps one in view for 1.5 s moves off (DEER.wolfT).
 // Kael (alert radius aR) or the wolf with the smallest distance/radius ratio. A deer keeps fleeing from the threat that
 // started its flight (d.thr) until it is safe; mates alarmed by the herd take the alarm-giver's threat.
@@ -3314,16 +3314,19 @@ function deerThreat(d,aR){const R0=DEER.R.walk,wR=w=>typeof wolfDeerR!=='undefin
  d.thr=best;return{x:best.x,z:best.z,R:bR}}
 function deerRevive(d){const h=d.herd,a=Math.random()*6.283,r=2+Math.random()*6;d.x=h.hx+Math.cos(a)*r;d.z=h.hz+Math.sin(a)*r;d.y=hAt(d.x,d.z);
  Object.assign(d,{dead:0,st:'graze',t:0,dur:4+Math.random()*6,v:0,pitch:0,sink:0,nk:DEER.graze,hp:DEER.gHead,hy:0,tail:0,meat:0,hide:0,life:undefined,wound:0,thr:null,legs:[{},{},{},{}],hr:null,lame:null})}
-function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.random;
+function updateDeer(dt){if(!DEERS.length)return;if(typeof deerTameTick!=='undefined')deerTameTick(dt);const aR=deerAlertR(),RN=Math.random;
  for(const herd of DHERDS){let cx=0,cz=0,hx=0,hz=0,n=0;for(const m of herd.m){if(m.dead)continue;n++;cx+=m.x;cz+=m.z;if(m.st==='flee'){hx+=Math.sin(m.yaw);hz+=Math.cos(m.yaw)}}herd.cx=n?cx/n:herd.hx;herd.cz=n?cz/n:herd.hz;herd.fh=Math.atan2(hx,hz);herd.fl=Math.hypot(hx,hz)>.01}
  for(const d of DEERS){const kd=Math.hypot(d.x-P.x,d.z-P.z),herd=d.herd;d.t+=dt;
   if(d.dead){d.dead+=dt;d.v=0;if(d.dead>DEER.respawn&&kd>120)deerRevive(d);continue}
   if(d.wound>0&&typeof deerBleed!=='undefined'){deerBleed(d,dt);if(d.dead)continue}
   if(typeof deerReactTick!=='undefined')deerReactTick(d,dt);
-  if(kd>260&&d.st!=='flee'){d.v=0;continue}
+  if(kd>260&&d.st!=='flee'&&!d.tame){d.v=0;continue}
   // the threat this deer watches: Kael or a wolf, whichever is nearest relative to its alert radius
   const was=d.st,T=deerThreat(d,aR),dx=d.x-T.x,dz=d.z-T.z,dp=Math.hypot(dx,dz),tR=T.R;
   let want=0,face=null;d.stamp=Math.max(0,d.stamp-dt*3);
+  // taming / companion states (49h-deertame.js) replace the wild-deer state machine below
+  const TS=typeof deerTameStep!=='undefined'?deerTameStep(d,dt,kd):null;
+  if(TS){want=TS.w;face=TS.f}else{
   const calmSt=d.st==='graze'||d.st==='look'||d.st==='walk';
   if(calmSt&&dp<tR){d.st='alert';d.t=0;d.appT=0;d.calmT=0;d.lastD=dp}
   if(d.st==='alert'){face=Math.atan2(-dx,-dz);
@@ -3341,9 +3344,9 @@ function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.ra
     if(dp>DEER.safe&&d.fleeT>4){d.st='look';d.t=0;d.dur=3+RN()*3;herd.alarm=0;herd.hx=herd.cx;herd.hz=herd.cz}}}
   else if(d.st==='graze'){if(d.t>d.dur){d.st='look';d.t=0;d.dur=1.5+RN()*3}}
   else if(d.st==='look'){if(d.t>d.dur){if(RN()<.45){d.st='walk';d.t=0;const a=RN()*6.283,r=RN()*9;d.tx=herd.hx+Math.cos(a)*r;d.tz=herd.hz+Math.sin(a)*r}else{d.st='graze';d.t=0;d.dur=4+RN()*8}}}
-  else if(d.st==='walk'){const kx=d.tx-d.x,kz=d.tz-d.z,k=Math.hypot(kx,kz);face=Math.atan2(kx,kz);want=DEER.walkV*cl(k/1.5,.3,1)*(k>14?DEER.trotV/DEER.walkV:1);if(k<.5||d.t>20){d.st='graze';d.t=0;d.dur=4+RN()*8}}
+  else if(d.st==='walk'){const kx=d.tx-d.x,kz=d.tz-d.z,k=Math.hypot(kx,kz);face=Math.atan2(kx,kz);want=DEER.walkV*cl(k/1.5,.3,1)*(k>14?DEER.trotV/DEER.walkV:1);if(k<.5||d.t>20){d.st='graze';d.t=0;d.dur=4+RN()*8}}}
   if(d.lame&&typeof deerLameWant!=='undefined')want=deerLameWant(d,want);
-  if(face!==null){const da=angd(face,d.yaw),tr=(d.st==='flee'?3.2:d.st==='alert'?2.5:1.6)*dt;d.yaw+=cl(da,-tr,tr);if(Math.abs(da)>1.2&&want>DEER.trotV)want*=.6}
+  if(face!==null){const da=angd(face,d.yaw),tr=(d.st==='flee'||d.st==='phide'?3.2:d.st==='alert'||d.tame?2.5:1.6)*dt;d.yaw+=cl(da,-tr,tr);if(Math.abs(da)>1.2&&want>DEER.trotV)want*=.6}
   d.v+=(want-d.v)*Math.min(1,dt*(want>d.v?DEER.acc*.5:DEER.acc));if(d.v<.02&&!want)d.v=0;
   const fx=Math.sin(d.yaw),fz=Math.cos(d.yaw),step=d.v*dt,nx=d.x+fx*step,nz=d.z+fz*step;
   if(depthAt(nx+fx*1.4,nz+fz*1.4)>.05||Math.abs(nx)>WS-40||Math.abs(nz)>WS-40){d.yaw+=(d.id%2?1:-1)*PI*.5*Math.min(1,dt*4+.1);d.v*=.9;if(d.st==='walk'){d.st='look';d.t=0;d.dur=1}}
@@ -3358,7 +3361,8 @@ function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.ra
   if(d.st==='alert'||(d.st==='flee'&&d.t<0)){hyT=cl(angd(Math.atan2(-dx,-dz),d.yaw),-.9,.9);tlT=-.9;nkT=-.15}
   if(d.st==='flee'&&d.t>=0)tlT=-1.1;
   if(d.st==='graze')hyT=Math.sin(d.t*.7+d.id)*.12;
-  const k=Math.min(1,dt*(d.st==='alert'||d.st==='flee'?7:2.5));d.nk+=(nkT-d.nk)*k;d.hp+=(hpT-d.hp)*k;d.hy+=(hyT-d.hy)*k;d.tail+=(tlT-d.tail)*Math.min(1,dt*6);d.gd=(d.gd||0)+((d.st==='graze'?DEER.gDip:0)-(d.gd||0))*Math.min(1,dt*2.5)}}
+  if(TS){if(TS.nk!==undefined)nkT=TS.nk;if(TS.hp!==undefined)hpT=TS.hp;hyT=TS.hy||0;tlT=TS.tail||0}
+  const k=Math.min(1,dt*(d.st==='alert'||d.st==='flee'||d.st==='eatH'?7:d.st==='offer'?4.5:2.5));d.nk+=(nkT-d.nk)*k;d.hp+=(hpT-d.hp)*k;d.hy+=(hyT-d.hy)*k;d.tail+=(tlT-d.tail)*Math.min(1,dt*6);d.gd=(d.gd||0)+((d.st==='graze'||(d.st==='pgraze'&&TS&&TS.nk===DEER.graze)?DEER.gDip:0)-(d.gd||0))*Math.min(1,dt*2.5)}}
 // hoof offset along the body (local units) and lift for gait g at cycle fraction u
 function deerHoof(g,u,sc){const G=DEER.gaits[g],A=G.d*G.S/2;u=(u%1+1)%1;if(u<G.d)return{sw:A*(1-2*u/G.d),lift:0,st:1};const v=(u-G.d)/(1-G.d);return{sw:-A+2*A*sst(0,1,v),lift:Math.sqrt(Math.sin(PI*v))*G.lift,st:0}}
 function deerPose(d,time,dt=1/60){if(d.dead){d.lk=null;return deerDeadPose(d,time)}const{H,HIP,UP,LO,NK,HD,TL}=DEER,sc=d.sc,L=UP+LO,moving=d.v>.05,G=DEER.gaits[d.gait],u0=d.ph/(2*PI);
@@ -3432,7 +3436,7 @@ const HUNTLOG=[];
 function wolfDeerR(w){if(w.dead||w.tame||w.st==='mounted'||w.st==='pin')return 0;const S=WHUNT.seeR;
  return w.st==='stalk'?S.stalk:w.st==='hchase'?S.hchase:w.st==='feed'?S.feed:hostileSt(w)?S.hchase*.5:S.other}
 function huntDrop(w){w.prey=null;w.hv=0}
-function huntPick(w){let best=null,bd=WHUNT.R;for(const d of DEERS){if(d.dead||d.st==='flee')continue;const k=Math.hypot(d.x-w.x,d.z-w.z);
+function huntPick(w){let best=null,bd=WHUNT.R;for(const d of DEERS){if(d.dead||d.tame||d.st==='flee')continue;const k=Math.hypot(d.x-w.x,d.z-w.z);
   if(k<bd&&los(w.x,w.z,d.x,d.z,1.0)){bd=k;best=d}}return best}
 function huntStart(w,d){const pack=[w];
  for(const o of wolves)if(o!==w&&!o.dead&&!o.tame&&!(o.fed>0)&&o.aware<.3&&(o.st==='idle'||o.st==='wander')&&Math.hypot(o.x-w.x,o.z-w.z)<WHUNT.join)pack.push(o);
@@ -3512,7 +3516,7 @@ function deerCaps(d){const s=d.sc,fx=Math.sin(d.yaw),fz=Math.cos(d.yaw),y=d.y,P3
 function segDist(p,a,b){const ab=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],ap=[p[0]-a[0],p[1]-a[1],p[2]-a[2]],L=ab[0]*ab[0]+ab[1]*ab[1]+ab[2]*ab[2]||1;
  const t=cl((ap[0]*ab[0]+ap[1]*ab[1]+ap[2]*ab[2])/L,0,1);return Math.hypot(ap[0]-ab[0]*t,ap[1]-ab[1]*t,ap[2]-ab[2]*t)}
 // hit test for one point; returns the capsule hit (or null). The head is tested first: it overlaps the front of the body.
-function deerHitAt(d,p){if(d.dead)return null;if(Math.abs(p[0]-d.x)>2.2||Math.abs(p[2]-d.z)>2.2)return null;const C=deerCaps(d);for(let i=C.length-1;i>=0;i--)if(segDist(p,C[i].a,C[i].b)<C[i].r)return C[i];return null}
+function deerHitAt(d,p){if(d.dead||d.tame)return null;if(Math.abs(p[0]-d.x)>2.2||Math.abs(p[2]-d.z)>2.2)return null;const C=deerCaps(d);for(let i=C.length-1;i>=0;i--)if(segDist(p,C[i].a,C[i].b)<C[i].r)return C[i];return null}
 // damage a deer. src: 'arrow' | 'sword'. dir: unit [x,z] of the blow. Returns true when it died.
 function deerHurt(d,dmg,src,head,dir){if(!DHUNT.on||d.dead)return false;if(d.life===undefined)d.life=deerMaxHp(d);
  const sneak=deerUnaware(d);dmg=Math.round(dmg*(sneak?DHUNT.sneak:1)*(head?DHUNT.head:1));d.life-=dmg;
@@ -3532,7 +3536,7 @@ const BLOOD=[];
 function deerKilledByKael(d){const k=d.stag?'stag':'doe';d.meat=DHUNT.meat[k];d.hide=1;d.wound=0;SYS.dkills=(SYS.dkills||0)+1;addXP(DHUNT.xp[k],P);
  DHLOG.push({t:GT.clock,ev:'kill',deer:d.id});note('[Sistem] '+(d.stag?'Erkek geyik':'Geyik')+' avlandı · +'+DHUNT.xp[k]+' XP · leşten et ve post alabilirsin','gold');save(P)}
 // bow target: nearest deer in front of the camera (used only when no foe qualifies)
-function deerBowTarget(){if(!DHUNT.on)return null;let t=null,bs=1e9;for(const d of DEERS){if(d.dead)continue;const k=Math.hypot(d.x-P.x,d.z-P.z),a=Math.abs(angd(Math.atan2(d.x-P.x,d.z-P.z),CAM.yaw));
+function deerBowTarget(){if(!DHUNT.on)return null;let t=null,bs=1e9;for(const d of DEERS){if(d.dead||d.tame)continue;const k=Math.hypot(d.x-P.x,d.z-P.z),a=Math.abs(angd(Math.atan2(d.x-P.x,d.z-P.z),CAM.yaw));
   if(k<DHUNT.bowR&&a<DHUNT.bowArc&&k*(1+a*3)<bs&&los(P.x,P.z,d.x,d.z,1.0)){bs=k*(1+a*3);t=d}}return t}
 function isDeer(t){return!!t&&t.herd!==undefined&&t.gait!==undefined}
 function deerAim(d){const c=deerCaps(d)[0];return[(c.a[0]+c.b[0])/2,(c.a[1]+c.b[1])/2,(c.a[2]+c.b[2])/2]}
@@ -3540,7 +3544,7 @@ function deerAim(d){const c=deerCaps(d)[0];return[(c.a[0]+c.b[0])/2,(c.a[1]+c.b[
 function deerArrow(a,dt){if(!DHUNT.on)return false;for(let s=0;s<=3;s++){const f=s/3,p=[a.x-a.vx*dt*f,a.y-a.vy*dt*f,a.z-a.vz*dt*f];
   for(const d of DEERS){const c=deerHitAt(d,p);if(!c)continue;const k=Math.hypot(a.vx,a.vz)||1;deerHurt(d,a.dmg,'arrow',c.head,[a.vx/k,a.vz/k]);a.on=false;return true}}return false}
 // sword: deer inside the swing's reach and arc are hit; returns how many
-function deerSlash(r,arc){if(!DHUNT.on)return 0;let n=0;const dmg0=weaponDmg()*dmgMul();for(const d of DEERS){if(d.dead)continue;const dx=d.x-P.x,dz=d.z-P.z,k=Math.hypot(dx,dz);
+function deerSlash(r,arc){if(!DHUNT.on)return 0;let n=0;const dmg0=weaponDmg()*dmgMul();for(const d of DEERS){if(d.dead||d.tame)continue;const dx=d.x-P.x,dz=d.z-P.z,k=Math.hypot(dx,dz);
   if(k>r+.45*d.sc)continue;if(k>.8&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>arc)continue;deerHurt(d,Math.round(dmg0*(.9+Math.random()*.2)),'sword',0,[dx/(k||1),dz/(k||1)]);n++}return n}
 function sellHides(){const n=SYS.hides||0;if(!n)return false;SYS.hides=0;SYS.gold=(SYS.gold||0)+n*DHUNT.hidePrice;note('[Ticaret] '+n+' geyik postu → +'+n*DHUNT.hidePrice+' altın (altın: '+SYS.gold+')','gold');save(P);return true}
 // blood drops of wounded deer: small dark flat splats, the 40 nearest within 45 m, fading over 2 minutes
@@ -3640,10 +3644,113 @@ function deerLock(d,l,nx,nz,lift,hw,moving){const k=d.lk[l],sc=d.sc,dt=d.lkdt,pl
  return[k.pin[0],k.pin[1],lift]}
 // standing still: one hoof, or the diagonal pair (0+3, 1+2), steps at a time
 function deerCanStep(d,l,moving){if(moving)return true;for(let j=0;j<4;j++){if(j===l||j===3-l)continue;const k=d.lk[j];if(k.off&&k.re)return false}return true}
+// ---- 49h-deertame.js
+// ===================== berries + deer taming + deer companion (features 4 + 5) =====================
+// BERRIES: about 12 % of the scenery bushes carry red berries (21-scenery.js, t.berry). ETKİLEŞ next to one: Kael kneels and
+//   picks DTAME.pick berries (SYS.berries, saved, at most DTAME.carry). The bush's berries disappear (its forest chunk is
+//   rebuilt without them) and grow back after DTAME.regrow s.
+// TAMING (the old game's deer method, yaban.html: crouch + 3 berries): crouched, within DTAME.offerR m of a wild deer that
+//   isn't fleeing, ETKİLEŞ holds out a berry. While Kael stays crouched and still, that deer stops treating him as a threat:
+//   it hesitates, then comes in a few steps at a time (stop, head up, ears, step again) and eats from his hand (neck down,
+//   nibbling). Each berry = DTAME.gain trust; 3 berries -> tamed. Between berries the deer lingers near a crouched Kael,
+//   curious ('tlook'). Standing up, moving, or a swing ends it: the normal deer AI takes over (it usually bolts) and a
+//   sword swing also resets its trust. A herd mate's alarm still sends it running with the herd.
+// COMPANION (max DTAME.max): the tamed deer leaves its herd, follows Kael (walk / trot / gallop to catch up, matched to his
+//   speed), grazes beside him when he stands still, and keeps well away from fights (runs to the far side of Kael, bolts
+//   from awake foes within DTAME.bolt m). Wolves don't hunt it and Kael's bow/sword skip it. Saved as SYS.deer (deer ids);
+//   it rejoins Kael on load. DTAME.on=0 turns taming off.
+const DTAME={on:1,pick:3,carry:20,regrow:240,offerR:12,still:.35,gain:34,eatT:2.6,stopD:2.15,stepT:1.4,pauseT:.7,stepV:.95,offerT:45,lingerT:25,
+ max:1,follow:3.6,clear:2.6,grazeIdle:4,bolt:9,hideD:12,calm:3,far:80,offer:null,picked:[],rT:0};
+// ---------- berries
+function berryNear(r=1.9){let best=null,bd=r;const k0=tchKey(P.x,P.z);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=TCH.get(k0+i*100+j);if(!a)continue;
+  for(const t of a){if(!t.berry||t.picked)continue;const d=Math.hypot(t.x-P.x,t.z-P.z);if(d<bd){bd=d;best=t}}}return best}
+// rebuild the streamed forest chunk that holds bush t (new geometry first, then swap, so nothing blinks)
+function forestRebuild(t){const k=tchKey(t.x,t.z),o=TREEGEO.get(k);if(!o)return;const cx=Math.floor(k/100)*TCS-WS+TCS/2,cz=(k%100)*TCS-WS+TCS/2,g=treeChunkGeo(TCH.get(k));
+ TREEGEO.set(k,obj(geo(g),{shade:.75,pos:[cx,0,cz],cull:310}));unobj(o);freeGeo(o.geo)}
+function berryPick(t){if(!t||t.picked)return 0;const n=Math.min(DTAME.pick,DTAME.carry-(SYS.berries||0));if(n<=0)return 0;SYS.berries=(SYS.berries||0)+n;t.picked=GT.clock;DTAME.picked.push(t);forestRebuild(t);return n}
+function berryInteract(){const t=berryNear();if(!t)return false;if((SYS.berries||0)>=DTAME.carry){note('Kesen dolu: en çok '+DTAME.carry+' böğürtlen taşıyabilirsin');return true}
+ startUse('kneel',[t.x,t.z],.8,()=>{const n=berryPick(t);if(n){note('+'+n+' böğürtlen (toplam '+SYS.berries+')','gold');save(P)}});return true}
+function berryRegrow(){for(let i=DTAME.picked.length-1;i>=0;i--){const t=DTAME.picked[i];if(GT.clock-t.picked<DTAME.regrow)continue;t.picked=0;DTAME.picked.splice(i,1);forestRebuild(t)}}
+// ---------- taming
+const deerTameN=()=>DEERS.filter(d=>d.tame).length;
+const kaelStill=()=>P.alive&&P.crouch&&P.st==='move'&&(P.spd||0)<DTAME.still&&!P.atk&&!P.heavy;
+// the nearest wild deer Kael could hold a berry out to
+function deerOfferTarget(){let n=null,nd=DTAME.offerR;for(const d of DEERS){if(d.dead||d.tame||(d.st==='flee'&&d.t>=0))continue;const k=Math.hypot(d.x-P.x,d.z-P.z);if(k<nd){nd=k;n=d}}return n}
+function deerInteract(){if(!DTAME.on||!DEERS.length)return false;const d=deerOfferTarget();if(!d)return false;
+ if(deerTameN()>=DTAME.max){note('Zaten bir geyik yoldaşın var');return true}
+ if(!P.crouch){note('Geyik ürkek: EĞİL, sonra böğürtlen uzat');return true}
+ if((SYS.berries||0)<1){note('Böğürtlen yok (kırmızı meyveli çalılardan topla)');return true}
+ if(DTAME.offer&&DTAME.offer.d===d){note('Kıpırdama… geyik geliyor');return true}
+ startUse('kneel',[d.x,d.z],.6,()=>{P.crouch=true;deerOffer(d)});return true}
+function deerOffer(d){if(d.dead||d.tame||d.st==='flee')return false;DTAME.offer={d,t:0};d.st='offer';d.t=0;d.hes=.8+Math.random()*.8;d.step=0;d.stepT=0;
+ note('Elinde böğürtlen. Eğik kal ve kıpırdama…');return true}
+function deerTamed(d){d.tame=1;d.trust=100;d.st='pet';d.t=0;d.thr=null;const h=d.herd;if(h&&h.m){const i=h.m.indexOf(d);if(i>=0)h.m.splice(i,1)}
+ d.herd={m:[d],hx:d.x,hz:d.z,cx:d.x,cz:d.z,fh:0,fl:false,alarm:0,id:-1};SYS.deer=(SYS.deer||[]).filter(i=>i!==d.id).concat([d.id])}
+function deerAte(d){DTAME.offer=null;SYS.berries=Math.max(0,(SYS.berries||0)-1);d.trust=Math.min(100,(d.trust||0)+DTAME.gain);floatText(d.x,d.y+1.7*d.sc,d.z,'♥','gold');
+ if(d.trust>=100&&deerTameN()<DTAME.max){deerTamed(d);SYS.tamed++;addXP(60,P);note('[Sistem] '+(d.stag?'Erkek geyik':'Dişi geyik')+' evcilleşti! Peşinden gelir, durunca yanında otlar.','gold');questEvent('tame',d)}
+ else{d.st='tlook';d.t=0;note('Geyik böğürtleni elinden yedi. Güven %'+Math.min(100,d.trust)+(d.trust<100?' — bir tane daha uzat':''))}save(P)}
+function deerNear(d){const a=P.yaw+PI;d.x=P.x+Math.sin(a)*DTAME.follow;d.z=P.z+Math.cos(a)*DTAME.follow;d.y=hAt(d.x,d.z);d.st='pet';d.t=0;d.v=0;d.legs=[{},{},{},{}];d.lk=null}
+function deerTameRestore(){if(DTAME.restored)return;DTAME.restored=1;for(const id of SYS.deer||[]){const d=DEERS[id];if(!d||d.tame)continue;deerTamed(d);deerNear(d)}}
+// once per frame, before the deer AI
+function deerTameTick(dt){if(!DEERS.length)return;deerTameRestore();DTAME.rT-=dt;if(DTAME.rT<=0){DTAME.rT=2;berryRegrow()}
+ const o=DTAME.offer;if(o){o.t+=dt;if(o.d.st!=='offer'&&o.d.st!=='eatH')DTAME.offer=null}}
+// End a taming moment: the normal AI decides from here (close and standing = it bolts)
+function deerSpook(d,msg){if(DTAME.offer&&DTAME.offer.d===d)DTAME.offer=null;d.st='alert';d.t=0;d.appT=0;d.calmT=0;d.lastD=Math.hypot(d.x-P.x,d.z-P.z);if(msg)note(msg)}
+// Per-deer step for the taming/companion states. Returns null (normal deer AI) or {w: wanted speed, f: facing or null,
+// nk/hp/hy: neck pitch, head pitch, head yaw targets}.
+function deerTameStep(d,dt,kd){if(!DTAME.on)return null;if(d.tame)return deerPetStep(d,dt,kd);const S=d.st,toK=Math.atan2(P.x-d.x,P.z-d.z);
+ if(S==='offer'){const o=DTAME.offer;
+  if(!o||o.d!==d){d.st='tlook';d.t=0;return null}
+  if(!kaelStill()&&P.st!=='use'){deerSpook(d,'Geyik ürktü: eğik ve hareketsiz kalmalıydın');return null}
+  if(kd>DTAME.offerR+4||o.t>DTAME.offerT){DTAME.offer=null;d.st='look';d.t=0;d.dur=2;return null}
+  if((SYS.berries||0)<1){DTAME.offer=null;d.st='tlook';d.t=0;return null}
+  // hesitate, then come in a few steps at a time
+  if(d.t<d.hes)return{w:0,f:toK,nk:-.12,hp:.12,hy:Math.sin(d.t*2.2+d.id)*.25};
+  if(kd<DTAME.stopD){d.st='eatH';d.t=0;return{w:0,f:toK}}
+  d.stepT+=dt;const cyc=DTAME.stepT+DTAME.pauseT,u=d.stepT%cyc;
+  if(u<DTAME.stepT)return{w:DTAME.stepV*cl((kd-DTAME.stopD)/.6+.25,.25,1),f:toK,nk:.18,hp:.02};
+  return{w:0,f:toK,nk:-.1,hp:.12,hy:Math.sin(d.t*3+d.id)*.18}}
+ if(S==='eatH'){if(!kaelStill()&&P.st!=='use'){deerSpook(d,'Geyik ürktü');return null}
+  // muzzle down to the berry in Kael's hand, nibbling
+  const nib=Math.sin(d.t*11)*.05;if(d.t>DTAME.eatT){deerAte(d);return{w:0,f:toK}}
+  if(typeof sfx!=='undefined'&&Math.floor(d.t*3)!==Math.floor((d.t-dt)*3))sfx.tone(.04,260,180,.05,'triangle');
+  return{w:0,f:toK,nk:DEER.graze*.68+nib,hp:DEER.gHead*.6,hy:0}}
+ if(S==='tlook'){
+  if(!P.crouch&&kd<DEER.R.walk*DEER.flee+2){deerSpook(d);return null}
+  if(d.t>DTAME.lingerT||kd>30){d.st='look';d.t=0;d.dur=2;return null}
+  return{w:0,f:kd<14?toK:null,nk:0,hp:.08,hy:Math.sin(d.t*.9+d.id)*.35}}
+ return null}
+// companion behaviour
+function deerPetStep(d,dt,kd){const toK=Math.atan2(P.x-d.x,P.z-d.z);if(!P.alive)return{w:0,f:null};if(kd>DTAME.far){deerNear(d);return{w:0,f:null}}
+ if(d.st!=='pet'&&d.st!=='pgraze'&&d.st!=='phide'){d.st='pet';d.t=0}
+ // fights: keep well away (the fox's threat test: an awake foe near Kael or near the deer)
+ d.thrT=(d.thrT||0)-dt;if(d.thrT<=0){d.thrT=.25;d.foe=typeof foxThreat!=='undefined'&&FWARN.on?foxThreat(d):null}
+ const th=d.foe&&!d.foe.dead?d.foe:null;
+ if(th&&d.st!=='phide'){d.st='phide';d.t=0;d.calmT=0;if(!DTAME.hidNote||GT.clock-DTAME.hidNote>20){DTAME.hidNote=GT.clock;note('[Geyik] Kavgadan uzaklaşıyor.','gold')}}
+ if(d.st==='phide'){if(!th){d.calmT=(d.calmT||0)+dt;if(d.calmT>DTAME.calm){d.st='pet';d.t=0}}else{d.calmT=0;d.lastThr=th}
+  let bx=0,bz=0;for(const o of foes()){if(o.buried||(typeof fwCalm!=='undefined'&&fwCalm(o)))continue;const dx=d.x-o.x,dz=d.z-o.z,k=Math.hypot(dx,dz);if(k<DTAME.bolt&&k>1e-3){const w=(DTAME.bolt-k)/k;bx+=dx*w;bz+=dz*w}}
+  if(bx||bz)return{w:DEER.runV*.8,f:Math.atan2(bx,bz),nk:.42,hp:.05,tail:-1.1};
+  const src=th||d.lastThr;let ax=0,az=-1;if(src){ax=P.x-src.x;az=P.z-src.z;const l=Math.hypot(ax,az)||1;ax/=l;az/=l}
+  const gx=P.x+ax*DTAME.hideD,gz=P.z+az*DTAME.hideD,dx=gx-d.x,dz=gz-d.z,k=Math.hypot(dx,dz);
+  if(k<1.2)return{w:0,f:src?Math.atan2(src.x-d.x,src.z-d.z):null,nk:-.12,hp:.1,tail:-.9};
+  return{w:k>4?DEER.trotV*1.6:cl(k*.9,.4,DEER.walkV*1.4),f:Math.atan2(dx,dz),nk:.3,hp:.05}}
+ const still=(P.spd||0)<.3&&P.st==='move';d.stillT=still?(d.stillT||0)+dt:0;
+ if(d.st==='pgraze'){if(kd>5.5||!still){d.st='pet';d.t=0}else{const c=(d.t+d.id*1.7)%9;return c<6.5?{w:0,f:null,nk:DEER.graze,hp:DEER.gHead,hy:Math.sin(d.t*.7)*.12}:{w:0,f:null,nk:0,hp:.06,hy:Math.sin(d.t*1.3+d.id)*.6}}}
+ if(d.stillT>DTAME.grazeIdle&&kd<5){d.st='pgraze';d.t=0;return{w:0,f:null}}
+ // follow slot: behind Kael (on the side opposite a fox companion's first slot)
+ const a=P.yaw+PI-.35,gx=P.x+Math.sin(a)*DTAME.follow,gz=P.z+Math.cos(a)*DTAME.follow,dx=gx-d.x,dz=gz-d.z,k=Math.hypot(dx,dz),pv=Math.max(P.spd||0,0);
+ if(k<.6)return{w:0,f:kd>1.2?toK:null,nk:0,hp:.05,hy:Math.sin(d.t*.8+d.id)*.4};
+ const w=k>6?Math.min(DEER.runV,pv+3+k*.15):cl(k*1.1,.3,Math.max(k>1.5?DEER.walkV*1.6:DEER.walkV,pv*1.05));
+ // steer round Kael instead of walking through him on the way to the slot
+ let ux=dx/k,uz=dz/k;if(kd<DTAME.clear&&kd>1e-3){const rx=(d.x-P.x)/kd,rz=(d.z-P.z)/kd,q=(DTAME.clear-kd)/DTAME.clear*2.5;ux+=rx*q;uz+=rz*q}
+ return{w,f:Math.atan2(ux,uz),nk:w>DEER.trotV*1.35?.42:.3,hp:.05}}
+// ETKİLEŞ prompt line (60-game.js promptText)
+function deerTamePrompt(){if(!DTAME.on)return'';if(berryNear())return'ETKİLEŞ: böğürtlen topla';const d=deerOfferTarget();if(!d||deerTameN()>=DTAME.max||d.st==='offer'||d.st==='eatH')return'';
+ return P.crouch&&(SYS.berries||0)>0?'ETKİLEŞ: geyiğe böğürtlen uzat':''}
 // ---- 50-system.js
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
-const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,gfx:0,fps30:0,showFps:0,lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,foxes:[],walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,hides:0,dkills:0,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
+const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,gfx:0,fps30:0,showFps:0,lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,foxes:[],walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,hides:0,berries:0,deer:[],dkills:0,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
 const maxHP=()=>Math.round(110+(stat('vit')-5)*12+gear('hp')),dmgMul=()=>(1+(stat('str')-5)*.06+gear('dmg')/100)*(SYS.title==='Kurt Avcısı'?1.05:1),spdMul=()=>1+(stat('agi')-5)*.01,iframes=()=>.36+(stat('agi')-5)*.006+(SYS.dodgeLv-1)*.06,radarR=()=>30+(stat('per')-5)*4,xpNeed=()=>60*SYS.lv*SYS.lv+40;
 const QUESTS=[
  {id:'wake',name:'Uyanış',desc:'Çimenlerin arasında 40 m yürü',goal:40,get:()=>SYS.walked,xp:20},
@@ -3673,7 +3780,7 @@ function drawMap(c){const g=c.getContext('2d'),S=c.width,k=S/(WS*2),T=(x,z)=>[(x
  ALTARS.forEach((a,i)=>{const q=T(a.x,a.z);g.fillStyle=SYS.altars&&SYS.altars[i]?'#ff5040':'#6a4a50';g.fillText('▲',q[0],q[1]+4)});const tg=questTarget();if(tg){const q=T(tg[0],tg[1]);g.fillStyle='#ffd76a';g.font='bold 16px system-ui';g.fillText('◆',q[0],q[1]+5)}if(SYS.bag){const q=T(SYS.bag.x,SYS.bag.z);g.fillStyle='#ffc040';g.fillText('$',q[0],q[1]+4)}
  const p=T(P.x,P.z);g.fillStyle='#8fd0ff';g.beginPath();g.arc(p[0],p[1],4,0,7);g.fill();g.strokeStyle='#fff';g.stroke()}
 function hud(P){$('hpf').style.width=cl(P.hp/maxHP()*100,0,100)+'%';$('hpt').textContent=Math.ceil(P.hp)+' / '+maxHP();$('stf').style.width=cl(P.sta,0,100)+'%';$('stf').style.opacity=P.exhausted?.45:1;$('gdf').style.width=cl(P.guard,0,100)+'%';$('gdf').style.background=P.st==='gbreak'||P.guard<25?'linear-gradient(90deg,#844,#a66)':'';
- $('xpf').style.width=cl(SYS.xp/xpNeed()*100,0,100)+'%';$('lvt').textContent='Sv. '+SYS.lv+(SYS.pts?' · +'+SYS.pts+' puan':'');$('meat').textContent='Et '+SYS.meat+(SYS.hides?' · Post '+SYS.hides:'')+' · Altın '+(SYS.gold||0);
+ $('xpf').style.width=cl(SYS.xp/xpNeed()*100,0,100)+'%';$('lvt').textContent='Sv. '+SYS.lv+(SYS.pts?' · +'+SYS.pts+' puan':'');$('meat').textContent='Et '+SYS.meat+(SYS.hides?' · Post '+SYS.hides:'')+(SYS.berries?' · Böğürtlen '+SYS.berries:'')+' · Altın '+(SYS.gold||0);
  const q=curMain(),tg=questTarget();$('quest').innerHTML='<b>GÖREV · '+q.t+'</b><br>'+(typeof q.d==='function'?q.d():q.d)+(tg?' <span>'+Math.round(Math.hypot(tg[0]-P.x,tg[1]-P.z))+' m</span>':'')}
 let winOpen=false;
 let winTab='durum',winSel=null;
@@ -4770,6 +4877,8 @@ function interact(){if(useBusy())return;const v=tdTarget(1.9);if(v&&!isWolf(v)){
  let n=null,nd=2.8;for(const o of NPCS){const d=Math.hypot(o.x-P.x,o.z-P.z);if(d<nd){nd=d;n=o}}if(n){startUse('inter',[n.x,n.z]);npcTalk(n);return}
  if(carcassInteract())return;
  let b=null,bd=3.2;for(const w of wolves){if(w.dead||w.tame)continue;const d=Math.hypot(w.x-P.x,w.z-P.z);if(d<bd){bd=d;b=w}}
+ if(!b&&typeof berryInteract!=='undefined'&&berryInteract())return;
+ if(!b&&typeof deerInteract!=='undefined'&&deerInteract())return;
  if(!b&&foxInteract())return;
  if(!b){if(Math.hypot(P.x-10,P.z-50)<5)note('«Unutulmuş Şövalye» — güller bile onu terk etmedi.');else{const g=GOBS.find(g=>!g.dead&&Math.hypot(g.x-P.x,g.z-P.z)<2.5);note(g?(g.hostile()||g.aware>=.5?'Goblin seni fark etti: boyun kilidi olmaz':'Arkasına geç: önünden yaklaşırsan görür'):'Yakında etkileşilecek bir şey yok')}return}
  if(hostileSt(b)){note('Kurt saldırgan: önce sakinleşmesi ya da seni fark etmemesi gerek');return}if(!P.crouch){note('Yavaş ol: EĞİL ve öyle yaklaş');return}if(SYS.meat<1){note('Çiğ et yok (kurtlardan düşer, tüccardan alınır)');return}
@@ -4822,7 +4931,7 @@ let hudT=0,chkT=0,saveT=0;
 function promptText(){if(P.st==='down'&&P.pinBy)return'KURTUL! Düğmelere art arda bas';if(P.st==='td'||P.st==='exec')return'';if(execTarget())return'SALDIR: İNFAZ';
  if(nearAltar()>=0)return'ETKİLEŞ: sunakta dinlen'+(SYS.altars&&SYS.altars[nearAltar()]?'':' (yak)');if(nearChest()>=0)return'ETKİLEŞ: sandığı aç';const sp=storyPrompt();if(sp)return sp;
  const v=tdTarget(4.8);if(v){const d=Math.hypot(v.x-P.x,v.z-P.z);if(!isWolf(v)&&v.big)return d<2.4?'△ SUİKAST (ağır yara)':'Büyük goblin tutulamaz';if(d<2.4)return'△ SUİKAST'+(!isWolf(v)&&d<1.9?'  ·  R1: boyun kilidi':'')+'  ·  ✕✕: üstüne atla';return isWolf(v)?'✕✕: kurdun sırtına atla  ·  yaklaş: △ suikast':'✕✕: goblinin üstüne atla  ·  yaklaş: △ suikast'}
- for(const n of NPCS)if(Math.hypot(n.x-P.x,n.z-P.z)<2.8)return'ETKİLEŞ: konuş';return''}
+ for(const n of NPCS)if(Math.hypot(n.x-P.x,n.z-P.z)<2.8)return'ETKİLEŞ: konuş';return typeof deerTamePrompt!=='undefined'?deerTamePrompt():''}
 function uiTick(dt){hudT=Math.min(hudT,.1)-dt;if(hudT<=0){hudT=.1;hud(P);drawRadar();
   const all=[...wolves.filter(w=>!w.tame&&!w.dead&&Math.hypot(w.x-P.x,w.z-P.z)<60).map(w=>[hostileSt(w),w.aware]),...GOBS.filter(g=>!g.dead&&Math.hypot(g.x-P.x,g.z-P.z)<60).map(g=>[g.hostile(),g.aware]),...CROCS.filter(c=>!c.dead&&Math.hypot(c.x-P.x,c.z-P.z)<60).map(c=>[c.hostile(),c.aware])];
   const hostile=all.some(a=>a[0])||(DRAGON&&DRAGON.hostile()&&Math.hypot(DRAGON.x-P.x,DRAGON.z-P.z)<120),sus=all.some(a=>!a[0]&&a[1]>.25),e=$('stealth');
@@ -4886,7 +4995,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

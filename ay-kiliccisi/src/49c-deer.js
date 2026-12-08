@@ -46,8 +46,8 @@ function deerBark(d){if(typeof sfx==='undefined')return;const k=Math.hypot(d.x-P
 function deerFlee(d,delay=0){if(d.st==='flee'||d.dead)return;d.st='flee';d.t=-delay;d.fleeT=0;d.barked=delay>0;if(!delay)deerBark(d)}
 function deerAlarm(herd,src){herd.alarm=1;for(const m of herd.m)if(m!==src&&!m.dead){if(src&&src.thr&&m.st!=='flee')m.thr=src.thr;deerFlee(m,.1+Math.random()*.35)}}
 // sword swing: scares every deer in reach (no damage)
-function deerSwing(r,arc){let n=0;for(const d of DEERS){if(d.dead)continue;const dx=d.x-P.x,dz=d.z-P.z,k=Math.hypot(dx,dz);if(k>r+1.2)continue;
-  if(k>1&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>arc)continue;deerFlee(d);deerAlarm(d.herd,d);floatText(d.x,d.y+1.6,d.z,'!','red');n++}return n}
+function deerSwing(r,arc){let n=0;for(const d of DEERS){if(d.dead||d.tame)continue;const dx=d.x-P.x,dz=d.z-P.z,k=Math.hypot(dx,dz);if(k>r+1.2)continue;
+  if(k>1&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>arc)continue;d.trust=0;deerFlee(d);deerAlarm(d.herd,d);floatText(d.x,d.y+1.6,d.z,'!','red');n++}return n}
 // Wolves are never a 'calm' threat: a deer that keeps one in view for 1.5 s moves off (DEER.wolfT).
 // Kael (alert radius aR) or the wolf with the smallest distance/radius ratio. A deer keeps fleeing from the threat that
 // started its flight (d.thr) until it is safe; mates alarmed by the herd take the alarm-giver's threat.
@@ -59,16 +59,19 @@ function deerThreat(d,aR){const R0=DEER.R.walk,wR=w=>typeof wolfDeerR!=='undefin
  d.thr=best;return{x:best.x,z:best.z,R:bR}}
 function deerRevive(d){const h=d.herd,a=Math.random()*6.283,r=2+Math.random()*6;d.x=h.hx+Math.cos(a)*r;d.z=h.hz+Math.sin(a)*r;d.y=hAt(d.x,d.z);
  Object.assign(d,{dead:0,st:'graze',t:0,dur:4+Math.random()*6,v:0,pitch:0,sink:0,nk:DEER.graze,hp:DEER.gHead,hy:0,tail:0,meat:0,hide:0,life:undefined,wound:0,thr:null,legs:[{},{},{},{}],hr:null,lame:null})}
-function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.random;
+function updateDeer(dt){if(!DEERS.length)return;if(typeof deerTameTick!=='undefined')deerTameTick(dt);const aR=deerAlertR(),RN=Math.random;
  for(const herd of DHERDS){let cx=0,cz=0,hx=0,hz=0,n=0;for(const m of herd.m){if(m.dead)continue;n++;cx+=m.x;cz+=m.z;if(m.st==='flee'){hx+=Math.sin(m.yaw);hz+=Math.cos(m.yaw)}}herd.cx=n?cx/n:herd.hx;herd.cz=n?cz/n:herd.hz;herd.fh=Math.atan2(hx,hz);herd.fl=Math.hypot(hx,hz)>.01}
  for(const d of DEERS){const kd=Math.hypot(d.x-P.x,d.z-P.z),herd=d.herd;d.t+=dt;
   if(d.dead){d.dead+=dt;d.v=0;if(d.dead>DEER.respawn&&kd>120)deerRevive(d);continue}
   if(d.wound>0&&typeof deerBleed!=='undefined'){deerBleed(d,dt);if(d.dead)continue}
   if(typeof deerReactTick!=='undefined')deerReactTick(d,dt);
-  if(kd>260&&d.st!=='flee'){d.v=0;continue}
+  if(kd>260&&d.st!=='flee'&&!d.tame){d.v=0;continue}
   // the threat this deer watches: Kael or a wolf, whichever is nearest relative to its alert radius
   const was=d.st,T=deerThreat(d,aR),dx=d.x-T.x,dz=d.z-T.z,dp=Math.hypot(dx,dz),tR=T.R;
   let want=0,face=null;d.stamp=Math.max(0,d.stamp-dt*3);
+  // taming / companion states (49h-deertame.js) replace the wild-deer state machine below
+  const TS=typeof deerTameStep!=='undefined'?deerTameStep(d,dt,kd):null;
+  if(TS){want=TS.w;face=TS.f}else{
   const calmSt=d.st==='graze'||d.st==='look'||d.st==='walk';
   if(calmSt&&dp<tR){d.st='alert';d.t=0;d.appT=0;d.calmT=0;d.lastD=dp}
   if(d.st==='alert'){face=Math.atan2(-dx,-dz);
@@ -86,9 +89,9 @@ function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.ra
     if(dp>DEER.safe&&d.fleeT>4){d.st='look';d.t=0;d.dur=3+RN()*3;herd.alarm=0;herd.hx=herd.cx;herd.hz=herd.cz}}}
   else if(d.st==='graze'){if(d.t>d.dur){d.st='look';d.t=0;d.dur=1.5+RN()*3}}
   else if(d.st==='look'){if(d.t>d.dur){if(RN()<.45){d.st='walk';d.t=0;const a=RN()*6.283,r=RN()*9;d.tx=herd.hx+Math.cos(a)*r;d.tz=herd.hz+Math.sin(a)*r}else{d.st='graze';d.t=0;d.dur=4+RN()*8}}}
-  else if(d.st==='walk'){const kx=d.tx-d.x,kz=d.tz-d.z,k=Math.hypot(kx,kz);face=Math.atan2(kx,kz);want=DEER.walkV*cl(k/1.5,.3,1)*(k>14?DEER.trotV/DEER.walkV:1);if(k<.5||d.t>20){d.st='graze';d.t=0;d.dur=4+RN()*8}}
+  else if(d.st==='walk'){const kx=d.tx-d.x,kz=d.tz-d.z,k=Math.hypot(kx,kz);face=Math.atan2(kx,kz);want=DEER.walkV*cl(k/1.5,.3,1)*(k>14?DEER.trotV/DEER.walkV:1);if(k<.5||d.t>20){d.st='graze';d.t=0;d.dur=4+RN()*8}}}
   if(d.lame&&typeof deerLameWant!=='undefined')want=deerLameWant(d,want);
-  if(face!==null){const da=angd(face,d.yaw),tr=(d.st==='flee'?3.2:d.st==='alert'?2.5:1.6)*dt;d.yaw+=cl(da,-tr,tr);if(Math.abs(da)>1.2&&want>DEER.trotV)want*=.6}
+  if(face!==null){const da=angd(face,d.yaw),tr=(d.st==='flee'||d.st==='phide'?3.2:d.st==='alert'||d.tame?2.5:1.6)*dt;d.yaw+=cl(da,-tr,tr);if(Math.abs(da)>1.2&&want>DEER.trotV)want*=.6}
   d.v+=(want-d.v)*Math.min(1,dt*(want>d.v?DEER.acc*.5:DEER.acc));if(d.v<.02&&!want)d.v=0;
   const fx=Math.sin(d.yaw),fz=Math.cos(d.yaw),step=d.v*dt,nx=d.x+fx*step,nz=d.z+fz*step;
   if(depthAt(nx+fx*1.4,nz+fz*1.4)>.05||Math.abs(nx)>WS-40||Math.abs(nz)>WS-40){d.yaw+=(d.id%2?1:-1)*PI*.5*Math.min(1,dt*4+.1);d.v*=.9;if(d.st==='walk'){d.st='look';d.t=0;d.dur=1}}
@@ -103,7 +106,8 @@ function updateDeer(dt){if(!DEERS.length)return;const aR=deerAlertR(),RN=Math.ra
   if(d.st==='alert'||(d.st==='flee'&&d.t<0)){hyT=cl(angd(Math.atan2(-dx,-dz),d.yaw),-.9,.9);tlT=-.9;nkT=-.15}
   if(d.st==='flee'&&d.t>=0)tlT=-1.1;
   if(d.st==='graze')hyT=Math.sin(d.t*.7+d.id)*.12;
-  const k=Math.min(1,dt*(d.st==='alert'||d.st==='flee'?7:2.5));d.nk+=(nkT-d.nk)*k;d.hp+=(hpT-d.hp)*k;d.hy+=(hyT-d.hy)*k;d.tail+=(tlT-d.tail)*Math.min(1,dt*6);d.gd=(d.gd||0)+((d.st==='graze'?DEER.gDip:0)-(d.gd||0))*Math.min(1,dt*2.5)}}
+  if(TS){if(TS.nk!==undefined)nkT=TS.nk;if(TS.hp!==undefined)hpT=TS.hp;hyT=TS.hy||0;tlT=TS.tail||0}
+  const k=Math.min(1,dt*(d.st==='alert'||d.st==='flee'||d.st==='eatH'?7:d.st==='offer'?4.5:2.5));d.nk+=(nkT-d.nk)*k;d.hp+=(hpT-d.hp)*k;d.hy+=(hyT-d.hy)*k;d.tail+=(tlT-d.tail)*Math.min(1,dt*6);d.gd=(d.gd||0)+((d.st==='graze'||(d.st==='pgraze'&&TS&&TS.nk===DEER.graze)?DEER.gDip:0)-(d.gd||0))*Math.min(1,dt*2.5)}}
 // hoof offset along the body (local units) and lift for gait g at cycle fraction u
 function deerHoof(g,u,sc){const G=DEER.gaits[g],A=G.d*G.S/2;u=(u%1+1)%1;if(u<G.d)return{sw:A*(1-2*u/G.d),lift:0,st:1};const v=(u-G.d)/(1-G.d);return{sw:-A+2*A*sst(0,1,v),lift:Math.sqrt(Math.sin(PI*v))*G.lift,st:0}}
 function deerPose(d,time,dt=1/60){if(d.dead){d.lk=null;return deerDeadPose(d,time)}const{H,HIP,UP,LO,NK,HD,TL}=DEER,sc=d.sc,L=UP+LO,moving=d.v>.05,G=DEER.gaits[d.gait],u0=d.ph/(2*PI);

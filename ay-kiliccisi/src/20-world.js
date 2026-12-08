@@ -232,7 +232,7 @@ function treeChunkGeo(list){const g=G(),trunkC=[.36,.25,.16];
   else if(t.k===2){cyl(x,y,z,.42*s,.26*s,4*s,6,[.22,.17,.12]);for(let i=0;i<4;i++)cone(x,y+(2+i*1.7)*s,z,(2.8-i*.5)*s,3.2*s,8,[lv[0]*(1+i*.08),lv[1]*(1+i*.08),lv[2]*(1+i*.08)],5+i*2,rot[i%3]+i)}
   else if(t.k===3){const dark=[.24,.21,.17],l=[Math.cos(rot[0]*6)*.6*s,Math.sin(rot[0]*6)*.6*s];cyl(x,y,z,.32*s,.12*s,4.4*s,5,dark,l);for(let i=0;i<3;i++){const a=rot[i%3]*6.28+i*2.1,bx=x+l[0]*.6,bz=z+l[1]*.6,by=y+(2.4+i*.7)*s;cyl(bx,by,bz,.1*s,.03*s,1.6*s,4,dark,[Math.cos(a)*1.4*s,Math.sin(a)*1.4*s])}}
   else if(t.k===6){for(let i=0;i<3;i++){const a=rot[i]*6.283,d=i?.55*s:0,bx=x+Math.cos(a)*d,bz=z+Math.sin(a)*d,by=hAt(bx,bz)-.1,f=1+i*.12;cone(bx,by,bz,(.75-i*.12)*s,(1.05-i*.15)*s,6,[lv[0]*f,lv[1]*f,lv[2]*f],3,rot[i]*3)}
-   if(t.berry)for(let i=0;i<4;i++){const a=rot[i%3]*9+i*1.7;cone(x+Math.cos(a)*.42*s,y+.5*s+(i%2)*.2,z+Math.sin(a)*.42*s,.07,.1,4,[.85,.12,.15],0,0)}}
+   if(t.berry&&!t.picked)for(let i=0;i<4;i++){const a=rot[i%3]*9+i*1.7;cone(x+Math.cos(a)*.42*s,y+.5*s+(i%2)*.2,z+Math.sin(a)*.42*s,.07,.1,4,[.85,.12,.15],0,0)}}
   else{cyl(x,y,z,.22*s,.14*s,1.8*s,5,trunkC);cone(x,y+1.2*s,z,1.5*s,2.6*s,6,lv,5,rot[0]);cone(x,y+2.8*s,z,1.0*s,2.2*s,6,lv,7,rot[1])}}
  return g}
 function streamForest(px,pz,budget){const R1=340,R2=440;let built=0;

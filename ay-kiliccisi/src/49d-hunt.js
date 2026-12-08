@@ -19,7 +19,7 @@ const HUNTLOG=[];
 function wolfDeerR(w){if(w.dead||w.tame||w.st==='mounted'||w.st==='pin')return 0;const S=WHUNT.seeR;
  return w.st==='stalk'?S.stalk:w.st==='hchase'?S.hchase:w.st==='feed'?S.feed:hostileSt(w)?S.hchase*.5:S.other}
 function huntDrop(w){w.prey=null;w.hv=0}
-function huntPick(w){let best=null,bd=WHUNT.R;for(const d of DEERS){if(d.dead||d.st==='flee')continue;const k=Math.hypot(d.x-w.x,d.z-w.z);
+function huntPick(w){let best=null,bd=WHUNT.R;for(const d of DEERS){if(d.dead||d.tame||d.st==='flee')continue;const k=Math.hypot(d.x-w.x,d.z-w.z);
   if(k<bd&&los(w.x,w.z,d.x,d.z,1.0)){bd=k;best=d}}return best}
 function huntStart(w,d){const pack=[w];
  for(const o of wolves)if(o!==w&&!o.dead&&!o.tame&&!(o.fed>0)&&o.aware<.3&&(o.st==='idle'||o.st==='wander')&&Math.hypot(o.x-w.x,o.z-w.z)<WHUNT.join)pack.push(o);
