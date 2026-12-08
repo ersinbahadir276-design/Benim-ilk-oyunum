@@ -155,6 +155,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 
 - [x] Tur 62: kayıt hatası düzeltildi (load() yalnızca varsayılan anahtarları geri yüklüyordu: envanter, görevler, iksirler her yeniden yüklemede siliniyordu; s-savefull 6/6). Avcı Lena geyik postundan av takımı diker: Av Torbası (2), Avcı Pelerini (3), Geyik Derisi Sadak (4) — 49k-hidecraft.js, s-hidecraft 12/12.
 
+- [x] Oturum 65 (zamanlanmış): yay çekişi (49m-bowdraw.js) — oktan sadaktan (ya da omuz üstünden) alınır, kirişe takılır, yüze çekilir, gövde yana döner, kiriş hareketli, ok çekili ucundan fırlar; s-bowdraw 13/13. Ayrıntı: kök PROGRESS.md.
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.

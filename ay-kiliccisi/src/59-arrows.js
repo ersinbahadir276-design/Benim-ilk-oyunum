@@ -42,8 +42,10 @@ function useBow(){if(P.st!=='move'||!P.alive)return;if((P.bowCd||0)>GT.clock)ret
  if(!t&&typeof deerBowTarget!=='undefined')t=deerBowTarget();
  if(t)P.yaw=Math.atan2(t.x-P.x,t.z-P.z);else P.yaw=CAM.yaw;P.st='shoot';P.t=0;P.bowT=t;P.shot=0}
 function updateShoot(dt){P.vx*=Math.exp(-dt*10);P.vz*=Math.exp(-dt*10);const t=P.bowT;if(t&&!t.dead)P.yaw+=angd(Math.atan2(t.x-P.x,t.z-P.z),P.yaw)*Math.min(1,dt*12);
- if(P.t>.32&&!P.shot){P.shot=1;const dr=typeof isDeer!=='undefined'&&isDeer(t),fy=dr?deerAim(t)[1]:t?(t===DRAGON?t.y+2:(t.y||hAt(t.x,t.z))+(t.big?1.4:isWolf(t)?.6:.8)):P.y+1.3,to=dr?deerAim(t):t?[t.x,fy,t.z]:[P.x+Math.sin(P.yaw)*30,P.y+1.4,P.z+Math.cos(P.yaw)*30];
-  shootArrow([P.x+Math.sin(P.yaw)*.5,P.y+1.45,P.z+Math.cos(P.yaw)*.5],to,40,'hero',Math.round(weaponDmg()*.7*dmgMul()),dr?[Math.sin(t.yaw)*t.v,Math.cos(t.yaw)*t.v]:t&&t.kx!==undefined?[0,0]:null)}
- if(P.t>.6){P.st='move';P.t=0}}
-function drawHeroBow(){if(!heroBow){arrowGeom();heroBow=obj(bowGeo,{shade:.9,pos:[0,0,0],cull:60,out:.004,outCol:[.05,.04,.03]})}heroBow.vis=P.st==='shoot';if(!heroBow.vis)return;
+ if(P.t>(BOWD.on?BOWD.rel:.32)&&!P.shot){P.shot=1;const dr=typeof isDeer!=='undefined'&&isDeer(t),to=heroBowTo(t);
+  // run 65: the arrow leaves from the drawn arrow's tip (BOWD, last frame) instead of a fixed point in front of the chest
+  const bt=BOWD.on&&BOWD.tip&&BOWD.tip.every(isFinite)&&Math.hypot(BOWD.tip[0]-P.x,BOWD.tip[2]-P.z)<1.6?BOWD.tip:null;
+  shootArrow(bt||[P.x+Math.sin(P.yaw)*.5,P.y+1.45,P.z+Math.cos(P.yaw)*.5],to,40,'hero',Math.round(weaponDmg()*.7*dmgMul()),dr?[Math.sin(t.yaw)*t.v,Math.cos(t.yaw)*t.v]:t&&t.kx!==undefined?[0,0]:null)}
+ if(P.t>(BOWD.on?BOWD.end:.6)){P.st='move';P.t=0}}
+function drawHeroBow(){if(!heroBow){arrowGeom();heroBow=obj(bowGeo,{shade:.9,pos:[0,0,0],cull:60,out:.004,outCol:[.05,.04,.03]})}heroBow.vis=P.st==='shoot'&&!BOWD.on;if(!heroBow.vis)return;
  const R=SK.GR[HB.leftHand],gp=SK.GP[HB.leftHand],w=mpt(PM,gp),M=new Float32Array(16),Ry=rY(P.yaw),RR=r3m(Ry,R);M[0]=RR[0];M[1]=RR[3];M[2]=RR[6];M[4]=RR[1];M[5]=RR[4];M[6]=RR[7];M[8]=RR[2];M[9]=RR[5];M[10]=RR[8];M[12]=w[0];M[13]=w[1];M[14]=w[2];M[15]=1;heroBow.M=M;heroBow.pos=[P.x,0,P.z]}
