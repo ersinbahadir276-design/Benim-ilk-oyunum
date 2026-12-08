@@ -117,5 +117,41 @@ window.runGameplayTests = async function () {
   P.crouching = true; const w2 = G.animals.find((x) => x.kind === 'wolf' && !x.dead && !x.tamed); freeze(w2); P.x = w2.x + Math.sin(w2.yaw) * (w2.radius + 1.0); P.z = w2.z + Math.cos(w2.yaw) * (w2.radius + 1.0);
   ok('dövüş: önünden suikast olmaz', P.assassinTarget() !== w2); P.crouching = false;
   }
+  // prosedürel animasyon katmanı: ayak IK'sı, baş takibi, yay kemikleri (hero-anim.js)
+  {
+    const PR = P.proc, T = window.THREE_REF;
+    const nan = () => P.hero.root.getObjectByName('J_Bip_C_Hips').matrixWorld.elements.some((v) => !Number.isFinite(v));
+    G.animals.forEach((x) => { if (!x.tamed) { x.target = null; x.calmT = 999; } });
+    const clearAround = (r) => G.animals.forEach((x) => { if (!x.tamed && Math.hypot(x.x - P.x, x.z - P.z) < r) { x.x += 40; x.z += 40; x.home = { x: x.x, z: x.z }; } });
+    const footErr = () => ['L', 'R'].map((S) => { const f = P.hero.root.getObjectByName(`J_Bip_${S}_Foot`); f.updateMatrixWorld(true); const p = f.getWorldPosition(new T.Vector3()); return p.y - G.floorY(p.x, p.z); });
+    P.state = 'move'; P.alive = true; P.crouching = false; P.blocking = false; G.keys = {}; G.edge = {};
+    P.x = 0; P.z = 3; P.y = G.floorY(0, 3); P.yaw = 0; clearAround(12); sim(1.2);
+    const flat = footErr(), ankle = (flat[0] + flat[1]) / 2;
+    ok('animasyon: düz zeminde ayak bileği yüksekliği makul', ankle > 0.02 && ankle < 0.2, ankle.toFixed(3));
+    ok('animasyon: yay kemikleri (saç + palto eteği) yüklendi', PR.springs.joints.length >= 10, PR.springs.joints.length);
+    // en dik yürünebilir yamacı bul (göl ve dağ zirvesi dışı)
+    let best = null, bg = 0;
+    for (let x = -150; x <= 150; x += 3) for (let z = -100; z <= 150; z += 3) {
+      if (Math.hypot(x - 100, z - 10) < 60 || Math.hypot(x, z) < 50) continue;
+      const g2 = Math.abs(G.floorY(x + 0.3, z) - G.floorY(x - 0.3, z)) / 0.6;
+      if (g2 > bg && g2 < 0.45) { bg = g2; best = [x, z]; }
+    }
+    P.x = best[0]; P.z = best[1]; P.y = G.floorY(P.x, P.z); P.yaw = 0; P.state = 'move'; clearAround(12); sim(1.5);
+    const sl = footErr(), worst = Math.max(Math.abs(sl[0] - ankle), Math.abs(sl[1] - ankle));
+    PR.enabled.feet = false; sim(0.4); const off = footErr(); PR.enabled.feet = true; const worstOff = Math.max(Math.abs(off[0] - ankle), Math.abs(off[1] - ankle)); sim(0.6);
+    ok('animasyon: yamaçta her ayak kendi zeminine basar (IK)', worst < 0.06 && worst < worstOff, `IK ${worst.toFixed(3)} m / IK'sız ${worstOff.toFixed(3)} m, eğim ${bg.toFixed(2)}`);
+    ok('animasyon: IK sonrası iskelet sayısal olarak sağlam', !nan());
+    // baş takibi: sağ yanda duran kurda döner
+    P.x = 0; P.z = 3; P.y = G.floorY(0, 3); P.yaw = 0; clearAround(12);
+    const wl = G.animals.find((x) => x.kind === 'wolf' && !x.dead && !x.tamed); freeze(wl); wl.x = P.x + 4; wl.z = P.z + 2.5; wl.y = G.floorY(wl.x, wl.z); sim(1.2);
+    ok('animasyon: baş yakındaki hayvana döner', PR.look.yaw > 0.5, PR.look.yaw.toFixed(2));
+    wl.x += 40; wl.home = { x: wl.x, z: wl.z }; sim(1.5);
+    ok('animasyon: hedef gidince baş öne döner', Math.abs(PR.look.yaw) < 0.15, PR.look.yaw.toFixed(2));
+    // yay kemikleri: koşup durunca saç/etek ataletle sallanır, sonra durulur
+    const sj = PR.springs.joints, dev = () => Math.max(...sj.map((j) => 2 * Math.acos(Math.min(1, Math.abs(j.bone.quaternion.dot(j.rest))))));
+    G.keys.w = true; G.keys.run = true; sim(1.2); G.keys.w = G.keys.run = false; let peak = 0; sim(0.5, () => { peak = Math.max(peak, dev()); }); sim(2.5);
+    ok('animasyon: koşup durunca saç/etek sallanır', peak > 0.08, peak.toFixed(3) + ' rad');
+    ok('animasyon: yay kemikleri sayısal olarak sağlam', sj.every((j) => Number.isFinite(j.tail.x) && Number.isFinite(j.bone.quaternion.w)) && !nan());
+  }
   G.running = real; return out;
 };

@@ -114,5 +114,7 @@ export async function loadHero(base = 'assets/models/') {
   sword.position.set(-0.07, -0.02, 0.02); sword.rotation.set(Math.PI / 2, 0, 0);
   hand.add(sword);
   const mixer = new THREE.AnimationMixer(root);
-  return { root, model, clips, mixer, sword, head: root.getObjectByName('J_Bip_C_Head') };
+  // VRM0 yay kemiği verisi (saç, palto eteği) — hero-anim.js SpringBones okur
+  const json = vrm.parser.json, vrmExt = json.extensions?.VRM ? { ...json.extensions.VRM, _nodeNames: json.nodes.map((n) => n.name) } : null;
+  return { root, model, clips, mixer, sword, vrm: vrmExt, head: root.getObjectByName('J_Bip_C_Head') };
 }

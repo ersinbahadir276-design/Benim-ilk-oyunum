@@ -5,6 +5,7 @@
 // fark edilmeden arkadan yaklaşınca suikast yapılır.
 import * as THREE from 'three';
 import { floorY, waterDepth } from './world.js';
+import { HeroProcedural } from './hero-anim.js';
 
 const COMBO = ['Sword_Regular_A', 'Sword_Regular_B', 'Sword_Regular_C'];
 export const PARRY_WINDOW = 0.22;   // blok tuşuna bu kadar erken basılırsa savuşturma sayılır (sn)
@@ -20,6 +21,14 @@ export class Player {
     this.lean = { x: 0, z: 0 }; this.victim = null; this.staDelay = 0;
     hero.root.rotation.order = 'YXZ';
     game.scene.add(hero.root); this.play('Idle_Loop');
+    this.proc = new HeroProcedural(hero, (x, z) => floorY(x, z, 0.95)); this.lookPt = new THREE.Vector3();
+  }
+  // baş takibi hedefi: önce tehdit, sonra önündeki en yakın hayvan (8 m)
+  lookTarget() {
+    let f = this.threat();
+    if (!f) { let bd = 8; for (const a of this.g.animals) { if (a.dead) continue; const d = a.dist(this); if (d < bd && Math.abs(angDiff(Math.atan2(a.x - this.x, a.z - this.z), this.yaw)) < 1.9) { bd = d; f = a; } } }
+    if (!f) return null;
+    return this.lookPt.set(f.x, f.y + (f.alt || 0) + Math.min(1.6, 0.4 + (f.radius || 0.5)), f.z);
   }
   play(name, { fade = 0.18, once = false, ts = 1 } = {}) {
     const clip = this.hero.clips[name]; if (!clip) return 0;
@@ -69,7 +78,7 @@ export class Player {
     this.hp = 0; this.alive = false; this.state = 'dead'; this.stT = 4.5; this.crouching = false; this.blocking = false; this.cur = null;
     this.hero.mixer.stopAllAction(); this.play('Death01', { once: true, fade: 0 }); this.g.msg('Yenildin... Kampta yeniden doğacaksın.');
   }
-  respawn() { this.alive = true; this.hp = this.hpMax; this.stamina = 100; this.x = 0; this.z = 4; this.vy = 0; this.state = 'move'; this.cur = null; this.hero.mixer.stopAllAction(); this.play('Idle_Loop', { fade: 0 }); for (const a of this.g.animals) if (a.target === this) a.target = null; }
+  respawn() { this.proc.reset(); this.alive = true; this.hp = this.hpMax; this.stamina = 100; this.x = 0; this.z = 4; this.vy = 0; this.state = 'move'; this.cur = null; this.hero.mixer.stopAllAction(); this.play('Idle_Loop', { fade: 0 }); for (const a of this.g.animals) if (a.target === this) a.target = null; }
   busy(name, time) { this.state = name; this.stT = time; }
   interactAnim(kneel) { if (this.state !== 'move') return; this.crouching && !kneel ? 0 : this.busy('interact', this.play(kneel ? 'PickUp_Kneeling' : 'Interact', { once: true, ts: 1.6 }) * 0.9); }
 
@@ -185,6 +194,9 @@ export class Player {
     if (this.state === 'dodge') { const k = Math.sin(Math.min(1, this.dodgeEl / 0.36) * Math.PI); const fwd = Math.sin(this.yaw) * this.dodgeDir.x + Math.cos(this.yaw) * this.dodgeDir.z, side = Math.cos(this.yaw) * this.dodgeDir.x - Math.sin(this.yaw) * this.dodgeDir.z; lx = fwd * 0.35 * k; lz = -side * 0.42 * k; }
     this.lean.x += (lx - this.lean.x) * Math.min(1, dt * 20); this.lean.z += (lz - this.lean.z) * Math.min(1, dt * 20);
     const r = this.hero.root; r.position.set(this.x, this.y - Math.abs(this.lean.z) * 0.25, this.z); r.rotation.set(this.lean.x, this.yaw, this.lean.z);
+    // prosedürel katman: ayak IK'sı, baş takibi, saç/etek yay kemikleri
+    const grounded = this.alive && this.y <= gr + 0.02 && this.state !== 'dodge' && this.state !== 'jump' && this.state !== 'assassin';
+    this.proc.update(dt, { baseY: gr, grounded, lookAt: this.alive && this.state !== 'assassin' ? this.lookTarget() : null, lookOn: this.alive && this.state !== 'dodge' });
   }
   // blok yaparken yüzü dönülecek en yakın tehdit
   threat() { let best = null, bd = 9; for (const a of this.g.animals) { if (a.dead || a.tamed || a.target !== this) continue; const d = a.dist(this); if (d < bd) { bd = d; best = a; } } return best; }

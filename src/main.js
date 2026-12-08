@@ -47,7 +47,7 @@ class Game {
     $('start').onclick = () => this.start(); $('lowshake').onchange = (e) => { this.lowShake = e.target.checked; }; $('helpbtn').onclick = () => this.pause();
     if (Q.has('test')) this.start();
     this.last = performance.now(); r.setAnimationLoop(() => this.frame());
-    window.GAME = this;
+    window.GAME = this; this.floorY = (x, z) => floorY(x, z, 0.95); window.THREE_REF = THREE;
   }
   start() { $('overlay').style.display = 'none'; $('hud').hidden = false; this.running = true; if ('ontouchstart' in window || Q.has('touch')) { $('touch').hidden = false; $('log').style.bottom = '240px'; } this.msg('Kamptasın. Çevredeki hayvanlara yaklaş; üstte evcilleştirme ipucunu göreceksin.'); }
   pause() { this.running = false; const o = $('overlay'); o.style.display = 'flex'; o.classList.add('pause'); $('loadtxt').textContent = 'Duraklatıldı'; $('start').textContent = 'Devam Et'; }
