@@ -1,4 +1,4 @@
-// node tools/sculpt/build.mjs [name ...]  -> data/models.js (gzip + base64 per model; decoded in the game at boot)
+// [PREVIEW=0.009] node tools/sculpt/build.mjs [name ...]  -> data/models.js (gzip + base64 per model; decoded in the game at boot)
 import fs from 'fs'; import path from 'path'; import zlib from 'zlib'; import { fileURLToPath } from 'url';
 import { sculpt, pack } from './mesh.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '../..');
@@ -9,6 +9,7 @@ const list = fs.readdirSync(path.join(here, 'models')).filter((f) => f.endsWith(
 for (const name of list) {
   if (only.length && !only.includes(name)) continue;
   const t0 = Date.now(); const def = (await import(path.join(here, 'models', name + '.mjs'))).default(SK);
+  if (process.env.PREVIEW) def.voxel = +process.env.PREVIEW; // PREVIEW=0.009: coarse, fast look while sculpting
   const m = await sculpt(def); const bin = pack(m);
   fs.writeFileSync(path.join(cacheDir, name + '.bin'), bin);
   console.log(name, JSON.stringify(m.info), ((Date.now() - t0) / 1000).toFixed(1) + 's', (bin.length / 1024).toFixed(0) + 'KB');
