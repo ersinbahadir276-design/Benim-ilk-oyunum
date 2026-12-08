@@ -42,10 +42,11 @@ module.exports = async ({ page, shot, G, log }) => {
   // (compared per clip frame with the same frame on flat ground: worst paw-height error over the cycle)
   let worst = 0, wOld = 0, nan = false;
   for (const clip of ['walk', 'run']) for (let t = 0; t < 1; t += .1) {
-    const fl = await meas(flat.x, flat.z, 0, 0, clip, t);
+    // reference: the same frame on flat ground — raw clip for the fit-off run, fitted (paw contact floor, run 63) for the fit-on run
+    const fl0 = await meas(flat.x, flat.z, 0, 0, clip, t), fl = await meas(flat.x, flat.z, 0, 1, clip, t);
     for (const off of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) {
       const r = await meas(spot.x, spot.z, spot.up + off, 1, clip, t), o = await meas(spot.x, spot.z, spot.up + off, 0, clip, t);
-      worst = Math.max(worst, ...r.paws.map((v, i) => Math.abs(v - fl.paws[i]))); wOld = Math.max(wOld, ...o.paws.map((v, i) => Math.abs(v - fl.paws[i]))); nan = nan || r.nan; } }
+      worst = Math.max(worst, ...r.paws.map((v, i) => Math.abs(v - fl.paws[i]))); wOld = Math.max(wOld, ...o.paws.map((v, i) => Math.abs(v - fl0.paws[i]))); nan = nan || r.nan; } }
   log('eğimde yürüyüş/koşu döngüsünde patiler düzdeki yükseklikte (±1,5 cm)', worst < .015 && worst < wOld && !nan, `kapalı ${wOld.toFixed(3)} → açık ${worst.toFixed(3)}`);
   // head-down dip (eating): hind paws stay, front paws stay on the ground (forelegs fold), the head goes down
   const e0 = await meas(flat.x, flat.z, 0, 1, 'survey', 0, 0), eOn = await meas(flat.x, flat.z, 0, 1, 'survey', 0, .3), eOff = await meas(flat.x, flat.z, 0, 0, 'survey', 0, .3);

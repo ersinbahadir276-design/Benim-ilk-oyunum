@@ -6,8 +6,9 @@
 // Clip playback is matched to ground speed: each locomotion clip's own stride speed is measured once from the planted
 // paw (FOXA.nat) and the clip rate is speed / natural speed, so the paws do not skate. Body pitches with the slope.
 // The submitted run clip is authored slowly (~1 m/s stride speed), so a fleeing fox plays it at up to 4.5x (a ~0.26 s gallop
-// cycle, close to a real fox). The walk clip's front and back paws disagree on stride speed (0.5 vs 1.0 m/s), so some walk slide
-// (~0.18 m per m) is in the asset itself.
+// cycle, close to a real fox). Measured per paw over its stance phase (run 63): the walk clip's four paws agree (0.74–0.79 m/s),
+// the gallop's do not (0.76–2.7 m/s); the stride lock (FXLOCK) holds the planted paws, and the contact floor (FFIK.floor)
+// keeps the gallop's paws out of the ground.
 const FOXA={on:1,n:9,sc:.0068,dist:75,nat:{walk:1,run:4},walkV:.95,runV:4.6,rateMax:6.5,fade:.25};const FOXES=[];
 function foxDecode(){const D=FOX,nb=D.par.length;if(D.cd)return D;
  D.cd={};for(const c of D.clips){const u=b64u8(c.D);D.cd[c.name]={nf:c.nf,len:c.len,a:new Int16Array(u.buffer)}}
@@ -50,7 +51,14 @@ function foxSkin(f){const D=FOX,S=f.S,p=D.restP,q=D.restN,J=D.Jb,W=D.Wf,P2=f.P,N
 // animated height above the ground under it. The head-down dip (eating, growling) now pivots on the hind paws and the
 // forelegs fold, instead of the whole fox tipping about its belly with the front paws in the ground.
 // Off beyond FFIK.dist (old slope pitch). FFIK.on=0 = old behaviour.
-const FFIK={on:1,dist:40,maxP:.5,maxR:.4,maxSink:.12,k:10,last:null};
+const FFIK={on:1,dist:40,maxP:.5,maxR:.4,maxSink:.12,k:10,floor:1,last:null};
+// ---- paw contact floor (run 63) ----
+// The submitted gallop clip pushes its paws lower than they ever are when the fox stands or walks: the hind paws to
+// 2.4 cm and the right fore paw to 2.4 cm below their resting contact height, so on any ground they sank into it.
+// foxFloor(i) = each paw's lowest height in the survey and walk clips (its real contact height: the fore paw's end bone
+// sits ~4 cm above the sole); the terrain fit keeps every paw at least that high above its own ground, and only lifts
+// paws that would go lower, so the stand and walk poses are unchanged. FFIK.floor=0 = old behaviour.
+function foxFloor(i){const g=foxGaitCal();if(!g.floor){const Ls=foxLimbs();g.floor=Ls.map((l,k)=>Math.min(...['survey','walk'].filter(n=>g[n]).map(n=>g[n].minY[k])))}return g.floor[i]}
 function foxLimbs(){const D=FOX;if(D.limbs)return D.limbs;const nb=D.par.length,f=n=>D.names.findIndex(x=>x.startsWith(n+'_'));
  const sub=r=>{const o=[];for(let i=0;i<nb;i++){let j=i;while(j>=0&&j!==r)j=D.par[j];if(j===r)o.push(i)}return o};
  const mk=(a,b,c,end,front)=>{const L={h:f(a),k:f(b),e:f(c),end:f(end),front};L.subH=sub(L.h);L.subK=sub(L.k);L.subE=sub(L.e);return L};
@@ -73,7 +81,7 @@ function foxFit(f,dt){const G=f.G,Ls=foxLimbs(),sc=FOXA.sc,k=dt>0?1-Math.exp(-dt
  if(f.gp===undefined){f.gp=tp;f.gr=tr;f.gs=0;f.lk=null}f.gp+=(tp-f.gp)*k;f.gr+=(tr-f.gr)*k;
  // residual: paw height above its own ground minus its animated height above flat ground (+ = paw must come up)
  const res=M=>mp.map((q,i)=>{const L=Ls[i],w=[G[L.end*16+12]*sc,G[L.end*16+13]*sc,G[L.end*16+14]*sc],y=M[1]*w[0]+M[5]*w[1]+M[9]*w[2]+M[13],
-  x=M[0]*w[0]+M[4]*w[1]+M[8]*w[2]+M[12],z=M[2]*w[0]+M[6]*w[1]+M[10]*w[2]+M[14];return hAt(x,z)+w[1]-y});
+  x=M[0]*w[0]+M[4]*w[1]+M[8]*w[2]+M[12],z=M[2]*w[0]+M[6]*w[1]+M[10]*w[2]+M[14];return hAt(x,z)+(FFIK.floor?Math.max(w[1],foxFloor(i)):w[1])-y});
  const c0=[0,0,0],r0=res(foxFitM(f,foxR(f.gp,f.gr),c0,0)),ts=cl(Math.min(0,...r0),-FFIK.maxSink,0);f.gs+=(ts-f.gs)*k;
  // head-down dip pivots on the hind paws (model point under their midpoint): body point q -> R·(piv + Rd·(q-piv))
  const dip=f.dip||0,R=foxR(f.gp,f.gr);let Rb=R,Md=foxFitM(f,R,c0,f.gs);
@@ -98,7 +106,7 @@ const FXLOCK={on:1,thr:.02,vFwd:.15,maxD:.16,slip:.015,maxReach:.985,T:.16,lift:
 function foxGaitCal(){const D=FOX;if(D.gait)return D.gait;const nb=D.par.length,L=new Float32Array(nb*7),G=new Float32Array(nb*16),Ls=foxLimbs(),N=64,sc=FOXA.sc;D.gait={};
  for(const name of['survey','walk','run']){const c=D.cd[name];if(!c)continue;const Y=Ls.map(()=>[]),Z=Ls.map(()=>[]);
   for(let k=0;k<N;k++){foxLocal(name,c.len*k/N,L);foxGlobals(L,G);Ls.forEach((l,i)=>{Y[i].push(G[l.end*16+13]*sc);Z[i].push(G[l.end*16+14]*sc)})}
-  const dtc=c.len/N;D.gait[name]={N,len:c.len,st:Ls.map((l,i)=>{const mn=Math.min(...Y[i]);
+  const dtc=c.len/N;D.gait[name]={N,len:c.len,minY:Y.map(y=>Math.min(...y)),st:Ls.map((l,i)=>{const mn=Math.min(...Y[i]);
    return Y[i].map((y,k)=>{const v=(Z[i][(k+1)%N]-Z[i][(k+N-1)%N])/(2*dtc);return y<mn+FXLOCK.thr&&v<FXLOCK.vFwd?1:0})})}}
  return D.gait}
 function foxStance(f,i){const g=foxGaitCal()[f.clip];if(!g)return 0;const u=((f.ct%g.len)+g.len)%g.len/g.len;return g.st[i][Math.floor(u*g.N)%g.N]}
