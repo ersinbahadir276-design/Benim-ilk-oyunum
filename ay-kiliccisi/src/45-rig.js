@@ -186,3 +186,35 @@ function rigFootIK(def,rot,x,y,z,yaw,sc,gy,extra){if(!RFIK.on)return 0;
   const lift=cl((L.F[1]-gy-.12*sc)/(.1*sc),0,1),tilt=-cl(Math.atan(slope),-RFIK.maxTilt,RFIK.maxTilt)*(1-lift);
   rot[L.f]=rX(fx0+(hx0+kx0)-(hx+kx)+tilt);dbg.push({d:L.d,tilt})}
  RFIK.last={drop,dbg};return drop}
+// ---------- speed-matched stride gait for humanoid rigs (villagers, guards, merchants, goblins, skeletons, Veyra)
+// The old sine gait swung the legs at a phase rate unrelated to the stride, so planted feet skated over the ground.
+// Here the phase advances with distance (strideRate) and each leg is placed by an analytic two-bone solve:
+// during stance (duty fraction beta) the ankle sweeps back in a straight line by exactly the distance the body
+// covers, so the planted foot stays still on the ground; during swing it returns forward on a smoothstep with a lift.
+// The pelvis bobs to whatever height keeps the stance leg within reach. RGAIT.on=0 restores the old sine gait.
+const RGAIT={on:1,swW:.34,swR:.44,dW:.62,dR:.36,clrW:.08,clrR:.15,reach:.985,hop:.025};
+function rigLegs(def){return def.LL||(def.LL=[Math.hypot(...def[10].o),Math.hypot(...def[11].o)])}
+// distance (unscaled) covered in one full gait cycle; the phase advances 2*PI per cycle
+function strideLen(def,run){const[a,b]=rigLegs(def),L=a+b;return 2*lp(RGAIT.swW,RGAIT.swR,run)*L/lp(RGAIT.dW,RGAIT.dR,run)}
+function strideRate(def,sc,run,old){return RGAIT.on?2*PI/(strideLen(def,run)*(sc||1)):old}
+// where each foot is in the cycle: x = ankle position along the facing direction relative to the hip (unscaled)
+function strideFeet(ph,def,run){const[a,b]=rigLegs(def),L=a+b,h=lp(RGAIT.swW,RGAIT.swR,run)*L,beta=lp(RGAIT.dW,RGAIT.dR,run),clr=lp(RGAIT.clrW,RGAIT.clrR,run)*L,T=2*PI;
+ return[0,PI].map(o=>{const u=(((ph+o)%T)+T)%T/T;if(u<beta){const s=u/beta;return{st:1,x:h*(1-2*s),lift:0,s,h}}
+  const s=(u-beta)/(1-beta),e=s*s*(3-2*s);return{st:0,x:-h+2*h*e,lift:Math.sin(PI*s)*clr*(1-.35*s),s,h}})}
+function strideGait(q,ph,amp,run,def,sc){if(!RGAIT.on)return gaitPose(q,ph,amp,run);
+ const[a,b]=rigLegs(def),L=a+b,legs=strideFeet(ph,def,run),r=lp(.999,RGAIT.reach,amp)*L,beta=lp(RGAIT.dW,RGAIT.dR,run),hs=x=>Math.sqrt(Math.max(r*r-x*x,1e-4));
+ let hy=1e9;for(const l of legs)if(l.st)hy=Math.min(hy,hs(l.x*amp));
+ if(hy>1e8){// running flight phase: both feet off the ground, a short hop between the touchdown heights
+  const u=((((ph%PI)+PI)%PI)/PI*.5-beta)/Math.max(.5-beta,1e-3);hy=hs(legs[0].h*amp)+Math.sin(PI*cl(u,0,1))*RGAIT.hop*L*amp}
+ q.bob=(hy-L)*(sc||1);
+ const side=[['L',legs[0]],['R',legs[1]]];
+ for(const[S,l]of side){const tz=l.x*amp,ty=-hy+l.lift*amp,Lr=cl(Math.hypot(ty,tz),Math.abs(a-b)+.01,L*.999);
+  const kx=Math.max(0,PI-Math.acos(cl((a*a+b*b-Lr*Lr)/(2*a*b),-1,1))),fy=-a-b*Math.cos(kx),fz=-b*Math.sin(kx),hx=angd(Math.atan2(tz,ty)-Math.atan2(fz,fy),0);
+  // sole level in stance; toes trail just after lift-off and come up before touchdown
+  const toe=l.st?0:(.45*Math.sin(PI*cl(l.s*1.6,0,1))-.18*sst(.6,1,l.s))*amp;
+  q[S+'hX']=(q[S+'hX']||0)+hx;q[S+'kX']=(q[S+'kX']||0)+kx;q[S+'fX']=(q[S+'fX']||0)-(hx+kx)+toe;
+  // arms counter-swing with the opposite leg
+  q[S+'sX']=(q[S+'sX']||0)+(l.x/l.h)*amp*(.42+run*.3);q[S+'eX']=(q[S+'eX']||0)-.25-run*.9*amp}
+ q.spY=(q.spY||0)-(legs[0].x/legs[0].h)*.1*amp;q.spP=(q.spP||0)+run*.18*amp;return q}
+// advance the gait phase by the distance actually walked this frame along the facing direction (not a smoothed speed)
+function strideStep(a,ox,oz,dt,rate){const dx=a.x-ox,dz=a.z-oz;if(Math.hypot(dx,dz)>12*Math.max(dt,1/120))return;a.ph+=Math.max(0,dx*Math.sin(a.yaw)+dz*Math.cos(a.yaw))*rate}

@@ -119,6 +119,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 
 - [x] Zamanlanmış çalıştırma (2026-11-17): iskelet okçular (harabe başına 2, ruh oku), kemik takırtısı sesi. Ayrıntı: kök PROGRESS.md.
 
+- [x] Oturum (zamanlanmış, run 8): insansı rig'ler için hıza eşli adım (45-rig.js `strideGait`/`strideRate`/`strideStep`, `RGAIT`): faz yürünen mesafeyle ilerler, basan ayak düz çizgide gövde hızıyla geri süpürülür, kalça boyu bacak erimine göre iner; köylü/muhafız/goblin/iskelet/büyük goblin/Veyra basan ayak kayması ~0. Test: s-rigstride.js 19/19.
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.

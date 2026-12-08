@@ -13,7 +13,7 @@ function spawnNpcs(){for(const k of['villager','villager2','merchant','guard'])N
  mkNpc('guard',0,60,{patrol:[[0,60],[60,0],[0,-60],[-60,0]]});mkNpc('guard',0,-60,{patrol:[[0,-60],[-60,0],[0,60],[60,0]]});
  for(const n of NPCS){n.R=rigObj(NPCM[n.kind],{out:.012,cull:130,outCol:[.12,.1,.1]});rigHide(n.R)}}
 function npcGoal(n){const R=Math.random;if(R()<.3){n.tx=-10+(R()-.5)*6;n.tz=52+(R()-.5)*6}else if(R()<.5&&STALLS.length){const s=STALLS[Math.floor(R()*STALLS.length)];n.tx=s[0]*1.12;n.tz=s[1]*1.12}else{const h=HOUSES[Math.floor(R()*HOUSES.length)];n.tx=h.dx;n.tz=h.dz}}
-function updateNpc(n,dt){n.t+=dt;const d=Math.hypot(P.x-n.x,P.z-n.z);if(d>170)return;
+function updateNpc(n,dt){n.t+=dt;const ox=n.x,oz=n.z;const d=Math.hypot(P.x-n.x,P.z-n.z);if(d>170)return;
  const sees=senseTick(n,P,dt,16),was=n.aware;fillAware(n,P,sees,dt,16);
  // noticed while sneaking: the NPC calls out and everyone close turns to look at the player
  if(sees&&P.crouch&&was<.5&&n.aware>=.5){n.st='watch';n.t=0;sfx.hey();note('[Köy] '+(n.kind==='guard'?'Muhafız':n.kind==='merchant'?'Tüccar':'Köylü')+': "Hey! Orada kim var?"');for(const o of NPCS)if(o!==n&&Math.hypot(o.x-n.x,o.z-n.z)<20){o.st='watch';o.t=0;o.ls=[P.x,P.z]}}
@@ -30,12 +30,12 @@ function updateNpc(n,dt){n.t+=dt;const d=Math.hypot(P.x-n.x,P.z-n.z);if(d>170)re
  const want=sees&&d<9?cl(angd(Math.atan2(P.x-n.x,P.z-n.z),n.yaw),-.9,.9):0;n.hyaw=lp(n.hyaw,want,Math.min(1,dt*4));
  for(const o of NPCS){if(o===n)continue;const ex=n.x-o.x,ez=n.z-o.z,q=ex*ex+ez*ez;if(q<.5&&q>1e-6){const k=Math.sqrt(q);n.x+=ex/k*(.7-k)*.5;n.z+=ez/k*(.7-k)*.5}}
  const pd=Math.hypot(P.x-n.x,P.z-n.z);if(pd<.7&&pd>1e-4){n.x+=(n.x-P.x)/pd*(.7-pd);n.z+=(n.z-P.z)/pd*(.7-pd)}
- n.y=hAt(n.x,n.z);if(n.spd>.2)n.ph+=n.spd*dt*4.4}
+ n.y=hAt(n.x,n.z);if(RGAIT.on)strideStep(n,ox,oz,dt,strideRate(n.R.def,n.sc,0));else if(n.spd>.2)n.ph+=n.spd*dt*4.4}
 function npcTalk(n){const L=NPC_LINES[n.kind==='villager2'?'villager':n.kind],line=L[Math.floor(Math.random()*L.length)];n.st='watch';n.t=0;n.ls=[P.x,P.z];
  const who=n.kind==='guard'?'Muhafız':n.kind==='merchant'?'Tüccar':'Köylü';note(who+': "'+line+'"');
  if(n.kind==='merchant'){if((SYS.gold||0)>=5){SYS.gold-=5;SYS.meat++;note('[Ticaret] 5 altın → 1 çiğ et (kalan altın: '+SYS.gold+')','gold');save(P)}else note('[Ticaret] Et 5 altın. Altının: '+(SYS.gold||0))}}
 function drawNpcs(time){for(const n of NPCS){const d=Math.hypot(n.x-P.x,n.z-P.z);if(d>120){rigHide(n.R);continue}
-  const q={};const A=cl(n.spd/1.4,0,1);gaitPose(q,n.ph,A,0);q.hdY=n.hyaw;q.hdP=-.05;
+  const q={};if(RGAIT.on)strideGait(q,n.ph,cl(n.spd/.5,0,1),0,n.R.def,n.sc);else gaitPose(q,n.ph,cl(n.spd/1.4,0,1),0);q.hdY=n.hyaw;q.hdP=-.05;
   if(n.kind==='guard'){q.ReX=-1.5;q.RsX=-.1;q.RwX=0;if(n.st==='watch'){q.hdP=.05}}
   if(n.kind==='merchant'&&n.st!=='walk'){q.LsX=-.6+Math.sin(time*1.7+n.ph)*.25;q.LeX=-1.1;q.RsX=-.3;q.ReX=-.9}
   if(n.st==='idle'&&!n.post)q.spP=Math.sin(time*1.3+n.ph)*.03;
