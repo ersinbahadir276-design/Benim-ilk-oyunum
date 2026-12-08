@@ -4,7 +4,7 @@
 // Awareness fills faster up close and slower when the player crouches; when an agent spots the player it
 // calls out and every agent of the same group nearby turns towards the player.
 const SENSE={fov:.92,crouchMul:.5,nightMul:.75};
-function canSee(a,P,range,fov){if(!P.alive)return false;const dx=P.x-a.x,dz=P.z-a.z,d=Math.hypot(dx,dz);let R=range*(P.crouch&&P.spd<2.6?SENSE.crouchMul:1)*(GT.night?SENSE.nightMul:1);
+function canSee(a,P,range,fov){if(!P.alive)return false;const dx=P.x-a.x,dz=P.z-a.z,d=Math.hypot(dx,dz);let R=range*(P.crouch&&P.spd<2.6?SENSE.crouchMul:1)*(GT.night?SENSE.nightMul:1)*(typeof hcSeeMul!=='undefined'?hcSeeMul():1);
  if(d>R)return false;if(Math.abs(angd(Math.atan2(dx,dz),a.yaw+(a.hyaw||0)))>(fov||SENSE.fov))return false;
  return los(a.x,a.z,P.x,P.z,a.eye||1.2)}
 function senseTick(a,P,dt,range,fov){a.seeT=(a.seeT||Math.random()*.12)-dt;if(a.seeT<=0){a.seeT=.12;a.sees=canSee(a,P,range,fov)}return a.sees}

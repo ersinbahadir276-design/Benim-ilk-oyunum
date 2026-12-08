@@ -603,7 +603,7 @@ function updateScenery(time,dt,env,cam){if(MTN){MTN.M=mtrs([cam[0],-6,cam[2]],[0
 // Awareness fills faster up close and slower when the player crouches; when an agent spots the player it
 // calls out and every agent of the same group nearby turns towards the player.
 const SENSE={fov:.92,crouchMul:.5,nightMul:.75};
-function canSee(a,P,range,fov){if(!P.alive)return false;const dx=P.x-a.x,dz=P.z-a.z,d=Math.hypot(dx,dz);let R=range*(P.crouch&&P.spd<2.6?SENSE.crouchMul:1)*(GT.night?SENSE.nightMul:1);
+function canSee(a,P,range,fov){if(!P.alive)return false;const dx=P.x-a.x,dz=P.z-a.z,d=Math.hypot(dx,dz);let R=range*(P.crouch&&P.spd<2.6?SENSE.crouchMul:1)*(GT.night?SENSE.nightMul:1)*(typeof hcSeeMul!=='undefined'?hcSeeMul():1);
  if(d>R)return false;if(Math.abs(angd(Math.atan2(dx,dz),a.yaw+(a.hyaw||0)))>(fov||SENSE.fov))return false;
  return los(a.x,a.z,P.x,P.z,a.eye||1.2)}
 function senseTick(a,P,dt,range,fov){a.seeT=(a.seeT||Math.random()*.12)-dt;if(a.seeT<=0){a.seeT=.12;a.sees=canSee(a,P,range,fov)}return a.sees}
@@ -3132,7 +3132,7 @@ function foxInit(TX){if(typeof FOX==='undefined'||!FOXA.on)return;const D=foxDec
   f.geo=geo({P:new Float32Array(D.restP),N:new Float32Array(D.restN),U:D.U,C:new Float32Array(D.nv*3).fill(1),W:new Float32Array(D.nv),I:D.I},true);
   f.o=obj(f.geo,{tex:TX.fox,out:.012,shade:.9,pos:[f.x,f.y,f.z],cull:FOXA.dist+10});foxSample(f,0);foxSkin(f);f.o.M=foxM(f);FOXES.push(f)}}
 // how far away a fox notices Kael
-function foxAlertR(){if(P.dead)return 0;const atk=P.atk||P.heavy||P.rage>0;return P.crouch||(P.st==='use'&&P.useK==='kneel')?4.5:P.spd>4.2?17:atk?15:11}
+function foxAlertR(){if(P.dead)return 0;const atk=P.atk||P.heavy||P.rage>0;return(P.crouch||(P.st==='use'&&P.useK==='kneel')?4.5:P.spd>4.2?17:atk?15:11)*(typeof hcWildMul!=='undefined'?hcWildMul():1)}
 function updateFoxes(dt){if(!FOXES.length)return;const R=Math.random,aR0=foxAlertR();foxRestore();updateBaits(dt);if(FWARN.on&&FOXES.some(f=>f.tame))foxMarks(dt);
  for(const f of FOXES){const dpx=f.x-P.x,dpz=f.z-P.z,dp=Math.hypot(dpx,dpz);if(dp>220&&f.st!=='flee'&&!f.tame){f.t+=dt;continue}
   f.t+=dt;let want=0;f.dipT=0;const aR=aR0*(1-.45*f.trust/100);
@@ -3297,7 +3297,7 @@ function deerInit(){if(!DEER.on||!MODEL.deer||!MODEL.doe)return;const R=mkRng(42
 function deerGrazeAng(){const{H,NK,HD}=DEER,tip=[0,-.05,.3];let lo=0,hi=2.2;
  for(let k=0;k<30;k++){const a=(lo+hi)/2,N=mmul(mtrs([0,0,0],[DEER.gDip,0,0]),mtrs(NK,[a,0,0])),Hm=mmul(N,mtrs([HD[0]-NK[0],HD[1]-NK[1],HD[2]-NK[2]],[DEER.gHead,0,0])),p=mpt(Hm,tip);if(p[1]>-H+.06)lo=a;else hi=a}return(lo+hi)/2}
 // alert radius for Kael's current state
-function deerAlertR(){if(!P.alive)return 0;const R=DEER.R;if(P.crouch||(P.st==='use'&&P.useK==='kneel'))return R.crouch;if((P.spd||0)>4.2)return R.sprint;if(P.atk||P.heavy||P.rage>0)return R.atk;return R.walk}
+function deerAlertR(){if(!P.alive)return 0;const R=DEER.R,m=typeof hcWildMul!=='undefined'?hcWildMul():1;if(P.crouch||(P.st==='use'&&P.useK==='kneel'))return R.crouch*m;if((P.spd||0)>4.2)return R.sprint*m;if(P.atk||P.heavy||P.rage>0)return R.atk*m;return R.walk*m}
 function deerBark(d){if(typeof sfx==='undefined')return;const k=Math.hypot(d.x-P.x,d.z-P.z);if(k>60)return;sfx.tone(.16,d.stag?330:470,d.stag?210:300,.18*(1-k/66),'sawtooth')}
 function deerFlee(d,delay=0){if(d.st==='flee'||d.dead)return;d.st='flee';d.t=-delay;d.fleeT=0;d.barked=delay>0;if(!delay)deerBark(d)}
 function deerAlarm(herd,src){herd.alarm=1;for(const m of herd.m)if(m!==src&&!m.dead){if(src&&src.thr&&m.st!=='flee')m.thr=src.thr;deerFlee(m,.1+Math.random()*.35)}}
@@ -3492,7 +3492,7 @@ function carcassNear(){let n=null,nd=WHUNT.harvestR;for(const d of DEERS){if(!d.
 function carcassInteract(){const d=carcassNear();if(!d)return false;
  if(wolves.some(w=>!w.dead&&!w.tame&&w.st==='feed'&&Math.hypot(w.x-d.x,w.z-d.z)<WHUNT.guardR)){note('Kurtlar leşin başında: önce onlar gitmeli');return true}
  if(!(d.meat>0)){note('Leşte alınacak bir şey kalmadı');return true}
- startUse('kneel',[d.x,d.z],1.1,()=>{if(!d.dead||!(d.meat>0))return;const n=d.meat,h=d.hide||0;SYS.meat+=n;d.meat=0;d.hide=0;if(h)SYS.hides=(SYS.hides||0)+h;note('[Sistem] Geyik leşinden +'+n+' çiğ et'+(h?' · +'+h+' geyik postu':''),'gold');save(P)});return true}
+ startUse('kneel',[d.x,d.z],1.1,()=>{if(!d.dead||!(d.meat>0))return;const n=d.meat+(typeof hcHas!=='undefined'&&hcHas('bag')?HCRAFT.meat:0),h=d.hide||0;SYS.meat+=n;d.meat=0;d.hide=0;if(h)SYS.hides=(SYS.hides||0)+h;note('[Sistem] Geyik leşinden +'+n+' çiğ et'+(h?' · +'+h+' geyik postu':''),'gold');save(P)});return true}
 // ---- 49e-deerhunt.js
 // ===================== Kael hunts deer (features 4 + 5 + 6): bow and sword on wild game =====================
 // Deer were untouchable until now (a sword swing only scared them). Now:
@@ -3549,7 +3549,7 @@ function deerArrow(a,dt){if(!DHUNT.on)return false;for(let s=0;s<=3;s++){const f
 // sword: deer inside the swing's reach and arc are hit; returns how many
 function deerSlash(r,arc){if(!DHUNT.on)return 0;let n=0;const dmg0=weaponDmg()*dmgMul();for(const d of DEERS){if(d.dead||d.tame)continue;const dx=d.x-P.x,dz=d.z-P.z,k=Math.hypot(dx,dz);
   if(k>r+.45*d.sc)continue;if(k>.8&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>arc)continue;deerHurt(d,Math.round(dmg0*(.9+Math.random()*.2)),'sword',0,[dx/(k||1),dz/(k||1)]);n++}return n}
-function sellHides(){const n=SYS.hides||0;if(!n)return false;SYS.hides=0;SYS.gold=(SYS.gold||0)+n*DHUNT.hidePrice;note('[Ticaret] '+n+' geyik postu → +'+n*DHUNT.hidePrice+' altın (altın: '+SYS.gold+')','gold');save(P);return true}
+function sellHides(){const keep=Math.min(SYS.hides||0,typeof hcReserve!=='undefined'?hcReserve():0),n=(SYS.hides||0)-keep;if(!n)return false;SYS.hides=keep;SYS.gold=(SYS.gold||0)+n*DHUNT.hidePrice;note('[Ticaret] '+n+' geyik postu → +'+n*DHUNT.hidePrice+' altın (altın: '+SYS.gold+')'+(keep?' · Lena için '+keep+' post ayrıldı':''),'gold');save(P);return true}
 // blood drops of wounded deer: small dark flat splats, the 40 nearest within 45 m, fading over 2 minutes
 const bslots=[];let bloodGeo=null;
 function drawBlood(){if(!BLOOD.length&&!bslots.length)return;if(!bloodGeo){const g=G();box(g,-.07,0,-.05,.07,.012,.05,[.32,.03,.03],[.42,.04,.04]);box(g,.05,0,.03,.1,.01,.08,[.32,.03,.03],[.4,.04,.04]);bloodGeo=geo(g)}
@@ -3670,8 +3670,8 @@ function berryNear(r=1.9){let best=null,bd=r;const k0=tchKey(P.x,P.z);for(let i=
 // rebuild the streamed forest chunk that holds bush t (new geometry first, then swap, so nothing blinks)
 function forestRebuild(t){const k=tchKey(t.x,t.z),o=TREEGEO.get(k);if(!o)return;const cx=Math.floor(k/100)*TCS-WS+TCS/2,cz=(k%100)*TCS-WS+TCS/2,g=treeChunkGeo(TCH.get(k));
  TREEGEO.set(k,obj(geo(g),{shade:.75,pos:[cx,0,cz],cull:310}));unobj(o);freeGeo(o.geo)}
-function berryPick(t){if(!t||t.picked)return 0;const n=Math.min(DTAME.pick,DTAME.carry-(SYS.berries||0));if(n<=0)return 0;SYS.berries=(SYS.berries||0)+n;t.picked=GT.clock;DTAME.picked.push(t);forestRebuild(t);return n}
-function berryInteract(){const t=berryNear();if(!t)return false;if((SYS.berries||0)>=DTAME.carry){note('Kesen dolu: en çok '+DTAME.carry+' böğürtlen taşıyabilirsin');return true}
+function berryPick(t){if(!t||t.picked)return 0;const n=Math.min(DTAME.pick,berryCarry()-(SYS.berries||0));if(n<=0)return 0;SYS.berries=(SYS.berries||0)+n;t.picked=GT.clock;DTAME.picked.push(t);forestRebuild(t);return n}
+function berryInteract(){const t=berryNear();if(!t)return false;if((SYS.berries||0)>=berryCarry()){note('Kesen dolu: en çok '+berryCarry()+' böğürtlen taşıyabilirsin');return true}
  startUse('kneel',[t.x,t.z],.8,()=>{const n=berryPick(t);if(n){note('+'+n+' böğürtlen (toplam '+SYS.berries+')','gold');save(P)}});return true}
 function berryRegrow(){for(let i=DTAME.picked.length-1;i>=0;i--){const t=DTAME.picked[i];if(GT.clock-t.picked<DTAME.regrow)continue;t.picked=0;DTAME.picked.splice(i,1);forestRebuild(t)}}
 // ---------- taming
@@ -3868,6 +3868,44 @@ function deerSense(d,dt){if(!DSENSE.on)return null;
 // pale "!" over foes the deer scented, for DSENSE.mark s
 function deerMarks(dt){DSENSE.mT=(DSENSE.mT||0)-dt;if(DSENSE.mT>0)return;DSENSE.mT=1.2;for(const o of foes()){if(!o.deerMark)continue;
   if(GT.clock>o.deerMark||o.dead){o.deerMark=0;continue}if(Math.hypot(o.x-P.x,o.z-P.z)<90)floatText(o.x,(o.y||hAt(o.x,o.z))+(o.big?3:o===DRAGON?5:1.9),o.z,'!','scent')}}
+// ---- 49k-hidecraft.js
+// ===================== Lena's hide craft: deer hides become hunting gear (run 62) =====================
+// Until run 61 deer hides could only be sold (8 gold each). Now Avcı Lena sews three pieces of hunting gear from them,
+// one per visit, in a fixed order (cheapest first). Each is a permanent upgrade kept in SYS.craft (saved):
+//   bag    — Av Torbası (2 hides): +1 raw meat from every carcass Kael butchers, berry pouch 20 → 30.
+//   cloak  — Avcı Pelerini (3 hides): deer and foxes notice Kael from 30 % less far; while crouched, foes see 15 % less far.
+//   quiver — Geyik Derisi Sadak (4 hides): bow draw 0.75 → 0.5 s between shots, stamina per shot 12 → 7.
+// Talking to Lena with enough hides crafts the next piece; without enough she says what the next piece needs.
+// The merchant keeps back the hides Lena's next piece needs once Lena has told Kael about it (SYS.craftMet).
+// HCRAFT.on=0 turns every effect off (run 61 behaviour) for comparison.
+const HCRAFT={on:1,order:['bag','cloak','quiver'],
+ R:{bag:{n:'Av Torbası',hides:2,d:'leşten +1 et, kese 30 böğürtlen'},
+    cloak:{n:'Avcı Pelerini',hides:3,d:'geyik ve tilkiler seni %30 daha yakından fark eder, çömelirken düşmanlar %15 daha az uzağı görür'},
+    quiver:{n:'Geyik Derisi Sadak',hides:4,d:'yay 0,5 sn\'de bir atar, atış 7 dayanıklılık'}},
+ meat:1,carry:30,wild:.7,crouchSee:.85,bowCd:.5,bowSta:7};
+function hcHas(k){return!!(HCRAFT.on&&SYS.craft&&SYS.craft[k])}
+function hcNext(){for(const k of HCRAFT.order)if(!(SYS.craft&&SYS.craft[k]))return k;return null}
+// hides the merchant must leave alone (Lena's next piece), once Lena has offered the craft
+function hcReserve(){if(!HCRAFT.on||!SYS.craftMet)return 0;const k=hcNext();return k?HCRAFT.R[k].hides:0}
+function hcReady(){const k=hcNext();return!!(HCRAFT.on&&k&&(SYS.hides||0)>=HCRAFT.R[k].hides)}
+// effects, read by the systems they change
+function berryCarry(){return hcHas('bag')?HCRAFT.carry:DTAME.carry}
+function hcWildMul(){return hcHas('cloak')?HCRAFT.wild:1}
+function hcSeeMul(){return hcHas('cloak')&&P.crouch?HCRAFT.crouchSee:1}
+function hcBowCd(){return hcHas('quiver')?HCRAFT.bowCd:.75}
+function hcBowSta(){return hcHas('quiver')?HCRAFT.bowSta:12}
+// Lena: returns true when the talk was about the hide craft
+function hcTalk(n){if(!HCRAFT.on)return false;const k=hcNext();
+ if(!k)return false;
+ const R=HCRAFT.R[k],h=SYS.hides||0;
+ if(h>=R.hides){SYS.hides=h-R.hides;SYS.craft=SYS.craft||{};SYS.craft[k]=1;SYS.craftMet=1;addXP(60,P);
+  say(n.name,R.n+' hazır. ('+R.d+')');note('[Zanaat] '+R.n+' — '+R.d,'gold');if(typeof sfx!=='undefined'&&sfx.rare)sfx.rare();save(P);return true}
+ if(!SYS.craftMet&&!(SYS.dkills>0)&&!h)return false; // nothing to say about deer yet
+ SYS.craftMet=1;say(n.name,(h?'Geyik postun var. ':'Geyik avlarsan postunu bana getir. ')+R.n+' için '+R.hides+' post gerek ('+h+'/'+R.hides+'): '+R.d+'.');return true}
+// quest tab line (Görev sekmesi): next piece and hide count, or every piece done
+function hcQuestLine(){if(!HCRAFT.on||!(SYS.craftMet||SYS.craft))return'';const k=hcNext(),got=HCRAFT.order.filter(q=>SYS.craft&&SYS.craft[q]).map(q=>HCRAFT.R[q].n);
+ if(!k)return'<div class="qs dn">✔ Avcı Lena: geyik postu zanaatı ('+got.join(', ')+')</div>';
+ return'<div class="qs">◆ Avcı Lena: '+HCRAFT.R[k].n+' — geyik postu '+Math.min(SYS.hides||0,HCRAFT.R[k].hides)+'/'+HCRAFT.R[k].hides+(got.length?' (yapıldı: '+got.join(', ')+')':'')+'</div>'}
 // ---- 50-system.js
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
@@ -3893,7 +3931,9 @@ function checkQuests(P){for(const q of QUESTS){if(SYS.done[q.id]||q.get()<q.goal
   if(q.title){SYS.titles.push(q.title);SYS.title=q.title;note('[Sistem] Unvan kazanıldı: «'+q.title+'»','gold')}if(q.pts){SYS.pts+=q.pts;note('[Sistem] +'+q.pts+' stat puanı')}
   if(q.skill){SYS.dodgeLv=2;note('[Sistem] Yetenek gelişti: [Kaçınma Lv.2]')}addXP(q.xp,P);save(P)}}
 function save(P){try{if(P)SYS.cp=P.cp;localStorage.setItem('kf2_save',JSON.stringify(SYS))}catch(e){}}
-function load(){try{const s=JSON.parse(localStorage.getItem('kf2_save')||'null');if(s&&typeof s==='object'){for(const k in SYS)if(k in s)SYS[k]=s[k];if((s.v||1)<2){SYS.lowShake=0}SYS.v=SAVE_V}}catch(e){}}
+// load restores EVERY saved key: inventory, equipment, quest steps, flasks, crafts etc. are set lazily and are not in the
+// defaults above (before run 62 only the default keys came back, so a reload wiped the inventory and all quest progress).
+function load(){try{const s=JSON.parse(localStorage.getItem('kf2_save')||'null');if(s&&typeof s==='object'){for(const k in s)if(k!=='v'&&!/^__/.test(k))SYS[k]=s[k];if((s.v||1)<2){SYS.lowShake=0}SYS.v=SAVE_V}}catch(e){}}
 function drawMap(c){const g=c.getContext('2d'),S=c.width,k=S/(WS*2),T=(x,z)=>[(x+WS)*k,(z+WS)*k];g.fillStyle='#24402a';g.fillRect(0,0,S,S);
  const step=28;for(let x=-WS;x<WS;x+=step)for(let z=-WS;z<WS;z+=step){const zn=zoneAt(x+step/2,z+step/2),col={kingdom:'#a08a64',lair:'#4a3434',lake:'#3d6f9a',river:'#3d6f9a',swamp:'#4b5a36',camp:'#8a6a3e',ruins:'#7c7c74',mountain:'#7a7a78',dense:'#1c3a20',forest:'#2f5a30'}[zn];g.fillStyle=col;const p=T(x,z);g.fillRect(p[0],p[1],step*k+1,step*k+1)}
  g.font='bold 10px system-ui';g.fillStyle='#fff';g.textAlign='center';for(const[n,x,z]of[['Krallık',0,0],['Ejderha Yuvası',LAIR[0],LAIR[1]],['Gümüş Göl',LAKE[0],LAKE[1]],['Bataklık',SWAMP[0],SWAMP[1]],['Kara Orman',-1050,700]]){const p=T(x,z);g.fillText(n,p[0],p[1])}
@@ -3926,6 +3966,7 @@ function renderWin(P){const tabs=[['durum','DURUM'],['envanter','ENVANTER'],['ye
   '<div class="wt2">TEMEL HAREKETLER</div><div class="sk">[Hafif kombo] · [Ağır: SALDIR basılı] · [Koşarak] · [Zıplayarak] · [Blok + Savuşturma] · [Denge kırıp İNFAZ] · [Sessiz alt etme] · [Öfke]</div>'}
  if(winTab==='gorev'){const q=curMain();h+='<div class="wt">ANA GÖREV</div><div class="qs"><b>◆ '+q.t+'</b> — '+(typeof q.d==='function'?q.d():q.d)+'</div>'+MAIN.slice(0,SYS.main).map(m=>'<div class="qs dn">✔ '+m.t+'</div>').join('')+
   '<div class="wt2">YAN GÖREVLER</div><div class="qs'+(SYS.q_pelts===2?' dn':'')+'">'+(SYS.q_pelts===2?'✔':'◆')+' Avcı Lena: kurt postları '+(SYS.q_pelts?(SYS.pelts||0)+'/3':'(köyde Lena ile konuş)')+'</div>'+
+  (typeof hcQuestLine!=='undefined'?hcQuestLine():'')+
   (SYS.q_legacy?'<div class="qs'+(SYS.q_legacy===2?' dn':'')+'">'+(SYS.q_legacy===2?'✔':'◆')+' Ustanın Mirası: mühürler '+Object.keys(SYS.seals||{}).length+'/3 (harabeler)</div>':'<div class="qs">◆ Rahibe Mira bir sır biliyor</div>')+
   '<div class="wt2">BAŞARIMLAR</div>'+QUESTS.map(x=>'<div class="qs'+(SYS.done[x.id]?' dn':'')+'">'+(SYS.done[x.id]?'✔ ':'◆ ')+x.name+' — '+x.desc+' ('+Math.min(x.goal,Math.floor(x.get()))+'/'+x.goal+')</div>').join('')}
  if(winTab==='harita'){h+='<div class="wt">HARİTA</div><canvas id="wmap" width="300" height="300" style="width:100%;max-width:340px;display:block;margin:0 auto;border:1px solid var(--line);border-radius:6px"></canvas><div class="sk">Kırmızı alev: yakılmış sunak (dinlen ve hızlı yolculuk) · sarı: görev · altın: düşürdüğün kese</div>'}
@@ -4782,7 +4823,7 @@ function storyInit(){SYS.main=SYS.main||0;
  if(!SYS.prologue)setTimeout(()=>{if(!SYS.intro)return;},0)}
 // ---------- quest givers and interactions
 function roleNear(r=2.8){let best=null,bd=r;for(const k in ROLES){const n=ROLES[k],d=Math.hypot(n.x-P.x,n.z-P.z);if(d<bd){bd=d;best=n}}return best}
-function questFor(n){if(n.role==='elder')return SYS.main===1||SYS.main===4;if(n.role==='hunter')return!SYS.q_pelts||(SYS.q_pelts===1&&(SYS.pelts||0)>=3);if(n.role==='priest')return!SYS.q_legacy||(SYS.q_legacy===1&&Object.keys(SYS.seals||{}).length>=3);if(n.role==='smith')return!SYS.metSmith;return false}
+function questFor(n){if(n.role==='elder')return SYS.main===1||SYS.main===4;if(n.role==='hunter')return!SYS.q_pelts||(SYS.q_pelts===1&&(SYS.pelts||0)>=3)||(typeof hcReady!=='undefined'&&hcReady());if(n.role==='priest')return!SYS.q_legacy||(SYS.q_legacy===1&&Object.keys(SYS.seals||{}).length>=3);if(n.role==='smith')return!SYS.metSmith;return false}
 function storyPrompt(){const n=roleNear();if(n)return'ETKİLEŞ: '+n.name+' ile konuş';const c=CAGES.find(c=>Math.hypot(c.x-P.x,c.z-P.z)<2.4);if(c&&SYS.chief&&!SYS.cagesOpen)return'ETKİLEŞ: kafesi aç';
  if(SYS.q_legacy===1&&Object.keys(SYS.seals||{}).length>=3&&Math.hypot(P.x-10,P.z-50)<5)return'ETKİLEŞ: heykele mühürleri yerleştir';if(VEYRA&&VEYRA.down&&Math.hypot(VEYRA.x-P.x,VEYRA.z-P.z)<2.2)return'ETKİLEŞ: Veyra\'yı kaldır';return''}
 function say(who,txt){note(who+': "'+txt+'"')}
@@ -4791,6 +4832,7 @@ function storyInteract(){const n=roleNear();if(n){n.st='watch';n.t=0;n.ls=[P.x,P
    if(SYS.main===4){SYS.main=5;showManhwa(PANELS.ch2(),()=>note('[Görev] Kırık Diş: doğu kampına git.','gold'));return true}say(n.name,'«'+curMain().t+'» — '+(typeof curMain().d==='function'?curMain().d():curMain().d));return true}
   if(n.role==='hunter'){if(!SYS.q_pelts){SYS.q_pelts=1;say(n.name,'Bana 3 kurt postu getir, sana kurt postundan bir zırh dikerim. Kurtlardan düşer.');return true}
    if(SYS.q_pelts===1&&(SYS.pelts||0)>=3){SYS.q_pelts=2;SYS.pelts-=3;const it=makeItem('wolfhide',Math.max(3,SYS.lv),2);giveItem(it);addXP(120,P);say(n.name,'İşte. Kurt kokusu seni saklar.');return true}
+   if(typeof hcTalk!=='undefined'&&(hcReady()||SYS.q_pelts===2)&&hcTalk(n))return true;
    say(n.name,SYS.q_pelts===2?'Kül Yele\'nin ini kuzeybatıda, yaşlı ağaçların arasında.':'Postlar: '+(SYS.pelts||0)+'/3');return true}
   if(n.role==='priest'){if(!SYS.q_legacy){SYS.q_legacy=1;SYS.quests=SYS.quests||{};SYS.quests.legacy=1;say(n.name,'Meydandaki şövalye... Usta Aldren. Üç harabede onun mührü saklı. Mühürleri getir, heykel sana mirasını verir.');note('[Gizli Görev] Ustanın Mirası: üç harabede mavi ışıklı mühürleri bul.','gold');return true}
    const cost=100*(SYS.flaskMax-2);if(SYS.flaskMax<6&&(SYS.gold||0)>=cost){SYS.gold-=cost;SYS.flaskMax++;SYS.flasks=SYS.flaskMax;say(n.name,'Ay ışığı şişene dolsun. (İksir: '+SYS.flaskMax+')');return true}
@@ -4906,7 +4948,7 @@ function spawnPatrols(){const spots=[[0,260,0],[255,0,1.57],[-250,40,-1.57]];spo
  for(const c of CAMPSITES){const g=GOBS.find(x=>!x.big&&x.camp===c&&!x.archer&&!x.patrol);if(g)g.archer=true}}
 // ---------- the hero's bow: tap YAY — shoots at the locked target or the nearest foe in front
 let heroBow=null;
-function useBow(){if(P.st!=='move'||!P.alive)return;if((P.bowCd||0)>GT.clock)return;if(P.sta<10){note('Dayanıklılık yetersiz');return}spend(12);P.bowCd=GT.clock+.75;
+function useBow(){if(P.st!=='move'||!P.alive)return;if((P.bowCd||0)>GT.clock)return;if(P.sta<10){note('Dayanıklılık yetersiz');return}spend(hcBowSta());P.bowCd=GT.clock+hcBowCd();
  let t=P.lock&&!P.lock.dead?P.lock:null;if(!t){let bs=1e9;for(const f of foes()){const d=Math.hypot(f.x-P.x,f.z-P.z),a=Math.abs(angd(Math.atan2(f.x-P.x,f.z-P.z),CAM.yaw));if(d<34&&a<.7&&d*(1+a*3)<bs){bs=d*(1+a*3);t=f}}}
  if(!t&&typeof deerBowTarget!=='undefined')t=deerBowTarget();
  if(t)P.yaw=Math.atan2(t.x-P.x,t.z-P.z);else P.yaw=CAM.yaw;P.st='shoot';P.t=0;P.bowT=t;P.shot=0}
@@ -5116,7 +5158,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={makeItem,HCRAFT,hcHas,hcNext,hcReady,hcReserve,hcTalk,hcQuestLine,berryCarry,hcWildMul,hcSeeMul,foxAlertR,canSee,storyInteract,roleNear,questFor,ROLES,useBow,carcassNear,DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

@@ -53,7 +53,7 @@ function deerArrow(a,dt){if(!DHUNT.on)return false;for(let s=0;s<=3;s++){const f
 // sword: deer inside the swing's reach and arc are hit; returns how many
 function deerSlash(r,arc){if(!DHUNT.on)return 0;let n=0;const dmg0=weaponDmg()*dmgMul();for(const d of DEERS){if(d.dead||d.tame)continue;const dx=d.x-P.x,dz=d.z-P.z,k=Math.hypot(dx,dz);
   if(k>r+.45*d.sc)continue;if(k>.8&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>arc)continue;deerHurt(d,Math.round(dmg0*(.9+Math.random()*.2)),'sword',0,[dx/(k||1),dz/(k||1)]);n++}return n}
-function sellHides(){const n=SYS.hides||0;if(!n)return false;SYS.hides=0;SYS.gold=(SYS.gold||0)+n*DHUNT.hidePrice;note('[Ticaret] '+n+' geyik postu → +'+n*DHUNT.hidePrice+' altın (altın: '+SYS.gold+')','gold');save(P);return true}
+function sellHides(){const keep=Math.min(SYS.hides||0,typeof hcReserve!=='undefined'?hcReserve():0),n=(SYS.hides||0)-keep;if(!n)return false;SYS.hides=keep;SYS.gold=(SYS.gold||0)+n*DHUNT.hidePrice;note('[Ticaret] '+n+' geyik postu → +'+n*DHUNT.hidePrice+' altın (altın: '+SYS.gold+')'+(keep?' · Lena için '+keep+' post ayrıldı':''),'gold');save(P);return true}
 // blood drops of wounded deer: small dark flat splats, the 40 nearest within 45 m, fading over 2 minutes
 const bslots=[];let bloodGeo=null;
 function drawBlood(){if(!BLOOD.length&&!bslots.length)return;if(!bloodGeo){const g=G();box(g,-.07,0,-.05,.07,.012,.05,[.32,.03,.03],[.42,.04,.04]);box(g,.05,0,.03,.1,.01,.08,[.32,.03,.03],[.4,.04,.04]);bloodGeo=geo(g)}

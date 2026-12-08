@@ -41,7 +41,7 @@ function deerInit(){if(!DEER.on||!MODEL.deer||!MODEL.doe)return;const R=mkRng(42
 function deerGrazeAng(){const{H,NK,HD}=DEER,tip=[0,-.05,.3];let lo=0,hi=2.2;
  for(let k=0;k<30;k++){const a=(lo+hi)/2,N=mmul(mtrs([0,0,0],[DEER.gDip,0,0]),mtrs(NK,[a,0,0])),Hm=mmul(N,mtrs([HD[0]-NK[0],HD[1]-NK[1],HD[2]-NK[2]],[DEER.gHead,0,0])),p=mpt(Hm,tip);if(p[1]>-H+.06)lo=a;else hi=a}return(lo+hi)/2}
 // alert radius for Kael's current state
-function deerAlertR(){if(!P.alive)return 0;const R=DEER.R;if(P.crouch||(P.st==='use'&&P.useK==='kneel'))return R.crouch;if((P.spd||0)>4.2)return R.sprint;if(P.atk||P.heavy||P.rage>0)return R.atk;return R.walk}
+function deerAlertR(){if(!P.alive)return 0;const R=DEER.R,m=typeof hcWildMul!=='undefined'?hcWildMul():1;if(P.crouch||(P.st==='use'&&P.useK==='kneel'))return R.crouch*m;if((P.spd||0)>4.2)return R.sprint*m;if(P.atk||P.heavy||P.rage>0)return R.atk*m;return R.walk*m}
 function deerBark(d){if(typeof sfx==='undefined')return;const k=Math.hypot(d.x-P.x,d.z-P.z);if(k>60)return;sfx.tone(.16,d.stag?330:470,d.stag?210:300,.18*(1-k/66),'sawtooth')}
 function deerFlee(d,delay=0){if(d.st==='flee'||d.dead)return;d.st='flee';d.t=-delay;d.fleeT=0;d.barked=delay>0;if(!delay)deerBark(d)}
 function deerAlarm(herd,src){herd.alarm=1;for(const m of herd.m)if(m!==src&&!m.dead){if(src&&src.thr&&m.st!=='flee')m.thr=src.thr;deerFlee(m,.1+Math.random()*.35)}}

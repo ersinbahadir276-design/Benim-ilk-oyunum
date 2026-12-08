@@ -139,7 +139,7 @@ function foxInit(TX){if(typeof FOX==='undefined'||!FOXA.on)return;const D=foxDec
   f.geo=geo({P:new Float32Array(D.restP),N:new Float32Array(D.restN),U:D.U,C:new Float32Array(D.nv*3).fill(1),W:new Float32Array(D.nv),I:D.I},true);
   f.o=obj(f.geo,{tex:TX.fox,out:.012,shade:.9,pos:[f.x,f.y,f.z],cull:FOXA.dist+10});foxSample(f,0);foxSkin(f);f.o.M=foxM(f);FOXES.push(f)}}
 // how far away a fox notices Kael
-function foxAlertR(){if(P.dead)return 0;const atk=P.atk||P.heavy||P.rage>0;return P.crouch||(P.st==='use'&&P.useK==='kneel')?4.5:P.spd>4.2?17:atk?15:11}
+function foxAlertR(){if(P.dead)return 0;const atk=P.atk||P.heavy||P.rage>0;return(P.crouch||(P.st==='use'&&P.useK==='kneel')?4.5:P.spd>4.2?17:atk?15:11)*(typeof hcWildMul!=='undefined'?hcWildMul():1)}
 function updateFoxes(dt){if(!FOXES.length)return;const R=Math.random,aR0=foxAlertR();foxRestore();updateBaits(dt);if(FWARN.on&&FOXES.some(f=>f.tame))foxMarks(dt);
  for(const f of FOXES){const dpx=f.x-P.x,dpz=f.z-P.z,dp=Math.hypot(dpx,dpz);if(dp>220&&f.st!=='flee'&&!f.tame){f.t+=dt;continue}
   f.t+=dt;let want=0;f.dipT=0;const aR=aR0*(1-.45*f.trust/100);

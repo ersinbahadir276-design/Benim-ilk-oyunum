@@ -20,8 +20,8 @@ function berryNear(r=1.9){let best=null,bd=r;const k0=tchKey(P.x,P.z);for(let i=
 // rebuild the streamed forest chunk that holds bush t (new geometry first, then swap, so nothing blinks)
 function forestRebuild(t){const k=tchKey(t.x,t.z),o=TREEGEO.get(k);if(!o)return;const cx=Math.floor(k/100)*TCS-WS+TCS/2,cz=(k%100)*TCS-WS+TCS/2,g=treeChunkGeo(TCH.get(k));
  TREEGEO.set(k,obj(geo(g),{shade:.75,pos:[cx,0,cz],cull:310}));unobj(o);freeGeo(o.geo)}
-function berryPick(t){if(!t||t.picked)return 0;const n=Math.min(DTAME.pick,DTAME.carry-(SYS.berries||0));if(n<=0)return 0;SYS.berries=(SYS.berries||0)+n;t.picked=GT.clock;DTAME.picked.push(t);forestRebuild(t);return n}
-function berryInteract(){const t=berryNear();if(!t)return false;if((SYS.berries||0)>=DTAME.carry){note('Kesen dolu: en çok '+DTAME.carry+' böğürtlen taşıyabilirsin');return true}
+function berryPick(t){if(!t||t.picked)return 0;const n=Math.min(DTAME.pick,berryCarry()-(SYS.berries||0));if(n<=0)return 0;SYS.berries=(SYS.berries||0)+n;t.picked=GT.clock;DTAME.picked.push(t);forestRebuild(t);return n}
+function berryInteract(){const t=berryNear();if(!t)return false;if((SYS.berries||0)>=berryCarry()){note('Kesen dolu: en çok '+berryCarry()+' böğürtlen taşıyabilirsin');return true}
  startUse('kneel',[t.x,t.z],.8,()=>{const n=berryPick(t);if(n){note('+'+n+' böğürtlen (toplam '+SYS.berries+')','gold');save(P)}});return true}
 function berryRegrow(){for(let i=DTAME.picked.length-1;i>=0;i--){const t=DTAME.picked[i];if(GT.clock-t.picked<DTAME.regrow)continue;t.picked=0;DTAME.picked.splice(i,1);forestRebuild(t)}}
 // ---------- taming

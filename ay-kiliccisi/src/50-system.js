@@ -22,7 +22,9 @@ function checkQuests(P){for(const q of QUESTS){if(SYS.done[q.id]||q.get()<q.goal
   if(q.title){SYS.titles.push(q.title);SYS.title=q.title;note('[Sistem] Unvan kazanıldı: «'+q.title+'»','gold')}if(q.pts){SYS.pts+=q.pts;note('[Sistem] +'+q.pts+' stat puanı')}
   if(q.skill){SYS.dodgeLv=2;note('[Sistem] Yetenek gelişti: [Kaçınma Lv.2]')}addXP(q.xp,P);save(P)}}
 function save(P){try{if(P)SYS.cp=P.cp;localStorage.setItem('kf2_save',JSON.stringify(SYS))}catch(e){}}
-function load(){try{const s=JSON.parse(localStorage.getItem('kf2_save')||'null');if(s&&typeof s==='object'){for(const k in SYS)if(k in s)SYS[k]=s[k];if((s.v||1)<2){SYS.lowShake=0}SYS.v=SAVE_V}}catch(e){}}
+// load restores EVERY saved key: inventory, equipment, quest steps, flasks, crafts etc. are set lazily and are not in the
+// defaults above (before run 62 only the default keys came back, so a reload wiped the inventory and all quest progress).
+function load(){try{const s=JSON.parse(localStorage.getItem('kf2_save')||'null');if(s&&typeof s==='object'){for(const k in s)if(k!=='v'&&!/^__/.test(k))SYS[k]=s[k];if((s.v||1)<2){SYS.lowShake=0}SYS.v=SAVE_V}}catch(e){}}
 function drawMap(c){const g=c.getContext('2d'),S=c.width,k=S/(WS*2),T=(x,z)=>[(x+WS)*k,(z+WS)*k];g.fillStyle='#24402a';g.fillRect(0,0,S,S);
  const step=28;for(let x=-WS;x<WS;x+=step)for(let z=-WS;z<WS;z+=step){const zn=zoneAt(x+step/2,z+step/2),col={kingdom:'#a08a64',lair:'#4a3434',lake:'#3d6f9a',river:'#3d6f9a',swamp:'#4b5a36',camp:'#8a6a3e',ruins:'#7c7c74',mountain:'#7a7a78',dense:'#1c3a20',forest:'#2f5a30'}[zn];g.fillStyle=col;const p=T(x,z);g.fillRect(p[0],p[1],step*k+1,step*k+1)}
  g.font='bold 10px system-ui';g.fillStyle='#fff';g.textAlign='center';for(const[n,x,z]of[['Krallık',0,0],['Ejderha Yuvası',LAIR[0],LAIR[1]],['Gümüş Göl',LAKE[0],LAKE[1]],['Bataklık',SWAMP[0],SWAMP[1]],['Kara Orman',-1050,700]]){const p=T(x,z);g.fillText(n,p[0],p[1])}
@@ -55,6 +57,7 @@ function renderWin(P){const tabs=[['durum','DURUM'],['envanter','ENVANTER'],['ye
   '<div class="wt2">TEMEL HAREKETLER</div><div class="sk">[Hafif kombo] · [Ağır: SALDIR basılı] · [Koşarak] · [Zıplayarak] · [Blok + Savuşturma] · [Denge kırıp İNFAZ] · [Sessiz alt etme] · [Öfke]</div>'}
  if(winTab==='gorev'){const q=curMain();h+='<div class="wt">ANA GÖREV</div><div class="qs"><b>◆ '+q.t+'</b> — '+(typeof q.d==='function'?q.d():q.d)+'</div>'+MAIN.slice(0,SYS.main).map(m=>'<div class="qs dn">✔ '+m.t+'</div>').join('')+
   '<div class="wt2">YAN GÖREVLER</div><div class="qs'+(SYS.q_pelts===2?' dn':'')+'">'+(SYS.q_pelts===2?'✔':'◆')+' Avcı Lena: kurt postları '+(SYS.q_pelts?(SYS.pelts||0)+'/3':'(köyde Lena ile konuş)')+'</div>'+
+  (typeof hcQuestLine!=='undefined'?hcQuestLine():'')+
   (SYS.q_legacy?'<div class="qs'+(SYS.q_legacy===2?' dn':'')+'">'+(SYS.q_legacy===2?'✔':'◆')+' Ustanın Mirası: mühürler '+Object.keys(SYS.seals||{}).length+'/3 (harabeler)</div>':'<div class="qs">◆ Rahibe Mira bir sır biliyor</div>')+
   '<div class="wt2">BAŞARIMLAR</div>'+QUESTS.map(x=>'<div class="qs'+(SYS.done[x.id]?' dn':'')+'">'+(SYS.done[x.id]?'✔ ':'◆ ')+x.name+' — '+x.desc+' ('+Math.min(x.goal,Math.floor(x.get()))+'/'+x.goal+')</div>').join('')}
  if(winTab==='harita'){h+='<div class="wt">HARİTA</div><canvas id="wmap" width="300" height="300" style="width:100%;max-width:340px;display:block;margin:0 auto;border:1px solid var(--line);border-radius:6px"></canvas><div class="sk">Kırmızı alev: yakılmış sunak (dinlen ve hızlı yolculuk) · sarı: görev · altın: düşürdüğün kese</div>'}

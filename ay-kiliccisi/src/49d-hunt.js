@@ -72,4 +72,4 @@ function carcassNear(){let n=null,nd=WHUNT.harvestR;for(const d of DEERS){if(!d.
 function carcassInteract(){const d=carcassNear();if(!d)return false;
  if(wolves.some(w=>!w.dead&&!w.tame&&w.st==='feed'&&Math.hypot(w.x-d.x,w.z-d.z)<WHUNT.guardR)){note('Kurtlar leşin başında: önce onlar gitmeli');return true}
  if(!(d.meat>0)){note('Leşte alınacak bir şey kalmadı');return true}
- startUse('kneel',[d.x,d.z],1.1,()=>{if(!d.dead||!(d.meat>0))return;const n=d.meat,h=d.hide||0;SYS.meat+=n;d.meat=0;d.hide=0;if(h)SYS.hides=(SYS.hides||0)+h;note('[Sistem] Geyik leşinden +'+n+' çiğ et'+(h?' · +'+h+' geyik postu':''),'gold');save(P)});return true}
+ startUse('kneel',[d.x,d.z],1.1,()=>{if(!d.dead||!(d.meat>0))return;const n=d.meat+(typeof hcHas!=='undefined'&&hcHas('bag')?HCRAFT.meat:0),h=d.hide||0;SYS.meat+=n;d.meat=0;d.hide=0;if(h)SYS.hides=(SYS.hides||0)+h;note('[Sistem] Geyik leşinden +'+n+' çiğ et'+(h?' · +'+h+' geyik postu':''),'gold');save(P)});return true}

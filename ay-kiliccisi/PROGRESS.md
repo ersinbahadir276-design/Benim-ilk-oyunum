@@ -153,6 +153,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 
 - [x] Tur 23 (zamanlanmış, 2026-12-01): hedef kilidinde yan/geri adım (`STRAFE`, 32-anim.js). Kilit açıkken (depar ve eğilme dışında) Kael hedefe bakar, joystick yönünde yürür: yana 2,2 m/s, geri 1,5 m/s, savunma kolları kalkık. Klip paketlerinde yan/geri yürüyüş klibi yok; ileri yürüyüş/koşu kullanılır: alt gövde gidiş yönüne döner (kalça %40, kalan uyluklarda), omurga kalça dönüşünü geri alır (göğüs, kol, kılıç hedefe dönük), geri giderken döngü ters oynar. Basan ayak kayması yana 0,60 → 0,02 m/m. `STRAFE.on=0` eski serbest koşu. Test: s-strafe.js 18/18.
 
+- [x] Tur 62: kayıt hatası düzeltildi (load() yalnızca varsayılan anahtarları geri yüklüyordu: envanter, görevler, iksirler her yeniden yüklemede siliniyordu; s-savefull 6/6). Avcı Lena geyik postundan av takımı diker: Av Torbası (2), Avcı Pelerini (3), Geyik Derisi Sadak (4) — 49k-hidecraft.js, s-hidecraft 12/12.
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.

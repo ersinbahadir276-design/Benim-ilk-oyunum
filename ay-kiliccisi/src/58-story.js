@@ -36,7 +36,7 @@ function storyInit(){SYS.main=SYS.main||0;
  if(!SYS.prologue)setTimeout(()=>{if(!SYS.intro)return;},0)}
 // ---------- quest givers and interactions
 function roleNear(r=2.8){let best=null,bd=r;for(const k in ROLES){const n=ROLES[k],d=Math.hypot(n.x-P.x,n.z-P.z);if(d<bd){bd=d;best=n}}return best}
-function questFor(n){if(n.role==='elder')return SYS.main===1||SYS.main===4;if(n.role==='hunter')return!SYS.q_pelts||(SYS.q_pelts===1&&(SYS.pelts||0)>=3);if(n.role==='priest')return!SYS.q_legacy||(SYS.q_legacy===1&&Object.keys(SYS.seals||{}).length>=3);if(n.role==='smith')return!SYS.metSmith;return false}
+function questFor(n){if(n.role==='elder')return SYS.main===1||SYS.main===4;if(n.role==='hunter')return!SYS.q_pelts||(SYS.q_pelts===1&&(SYS.pelts||0)>=3)||(typeof hcReady!=='undefined'&&hcReady());if(n.role==='priest')return!SYS.q_legacy||(SYS.q_legacy===1&&Object.keys(SYS.seals||{}).length>=3);if(n.role==='smith')return!SYS.metSmith;return false}
 function storyPrompt(){const n=roleNear();if(n)return'ETKİLEŞ: '+n.name+' ile konuş';const c=CAGES.find(c=>Math.hypot(c.x-P.x,c.z-P.z)<2.4);if(c&&SYS.chief&&!SYS.cagesOpen)return'ETKİLEŞ: kafesi aç';
  if(SYS.q_legacy===1&&Object.keys(SYS.seals||{}).length>=3&&Math.hypot(P.x-10,P.z-50)<5)return'ETKİLEŞ: heykele mühürleri yerleştir';if(VEYRA&&VEYRA.down&&Math.hypot(VEYRA.x-P.x,VEYRA.z-P.z)<2.2)return'ETKİLEŞ: Veyra\'yı kaldır';return''}
 function say(who,txt){note(who+': "'+txt+'"')}
@@ -45,6 +45,7 @@ function storyInteract(){const n=roleNear();if(n){n.st='watch';n.t=0;n.ls=[P.x,P
    if(SYS.main===4){SYS.main=5;showManhwa(PANELS.ch2(),()=>note('[Görev] Kırık Diş: doğu kampına git.','gold'));return true}say(n.name,'«'+curMain().t+'» — '+(typeof curMain().d==='function'?curMain().d():curMain().d));return true}
   if(n.role==='hunter'){if(!SYS.q_pelts){SYS.q_pelts=1;say(n.name,'Bana 3 kurt postu getir, sana kurt postundan bir zırh dikerim. Kurtlardan düşer.');return true}
    if(SYS.q_pelts===1&&(SYS.pelts||0)>=3){SYS.q_pelts=2;SYS.pelts-=3;const it=makeItem('wolfhide',Math.max(3,SYS.lv),2);giveItem(it);addXP(120,P);say(n.name,'İşte. Kurt kokusu seni saklar.');return true}
+   if(typeof hcTalk!=='undefined'&&(hcReady()||SYS.q_pelts===2)&&hcTalk(n))return true;
    say(n.name,SYS.q_pelts===2?'Kül Yele\'nin ini kuzeybatıda, yaşlı ağaçların arasında.':'Postlar: '+(SYS.pelts||0)+'/3');return true}
   if(n.role==='priest'){if(!SYS.q_legacy){SYS.q_legacy=1;SYS.quests=SYS.quests||{};SYS.quests.legacy=1;say(n.name,'Meydandaki şövalye... Usta Aldren. Üç harabede onun mührü saklı. Mühürleri getir, heykel sana mirasını verir.');note('[Gizli Görev] Ustanın Mirası: üç harabede mavi ışıklı mühürleri bul.','gold');return true}
    const cost=100*(SYS.flaskMax-2);if(SYS.flaskMax<6&&(SYS.gold||0)>=cost){SYS.gold-=cost;SYS.flaskMax++;SYS.flasks=SYS.flaskMax;say(n.name,'Ay ışığı şişene dolsun. (İksir: '+SYS.flaskMax+')');return true}
