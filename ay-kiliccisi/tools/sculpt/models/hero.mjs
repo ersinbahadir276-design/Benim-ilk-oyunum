@@ -43,6 +43,30 @@ export default function hero(ALL) {
   for (let i = 0; i < 3; i++) { const y1 = 1.105 - i * 0.062, e = ellipsoid([0.1, 1.0, 0.02], [0.15 + i * 0.006, 0.3, 0.16 + i * 0.006]);
     L({ name: 'tasset' + i, mat: i === 2 ? 'trim' : 'plate', tau: 0.02, k: 0.004, sdf: I(0.005, shell(e, 0.007), slab(y1 - 0.07, y1), zcut(-0.02, -1), xcut(0.012, -1)), boneFn: () => [['leftUpperLeg', 0.55 + i * 0.15], ['Hips', 0.45 - i * 0.15]] }); }
 
+  // ------------------------------------------------------------ identity: crescent-moon crest on the breastplate (the "Ay Kılıççısı" sigil)
+  const crescent = Sub(0.003, cone([0, 1.475, 0.14], [0, 1.475, 0.225], 0.075, 0.075), cone([0.03, 1.5, 0.1], [0.03, 1.5, 0.26], 0.064, 0.064));
+  const crestBlade = I(0.002, box([0, 1.44, 0.2], [0.009, 0.1, 0.03], null, 0.003), plane([0, 1.35, 0], [0, -1, 0]));
+  C({ name: 'chestCrest', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: I(0.002, U(0.004, crescent, crestBlade), grow(cuirSolid, 0.009)) });
+
+  // ------------------------------------------------------------ crimson tabard hanging from the belt (breaks the "plate shorts" silhouette)
+  const tabY0 = 1.11, tabY1 = 0.7;
+  const tabHem = { d: (x, y, z) => (tabY1 + 0.035 * Math.abs(Math.sin(x * 60)) + 0.03 * Math.max(0, fbm(x * 20, 0.7, z * 20, 2))) - y, bb: [-1, tabY1, -1, 1, 3, 1] };
+  const tabFold = (x, y, z) => { const t = Math.max(0, Math.min(1, (tabY0 - y) / (tabY0 - tabY1))); return t * 0.006 * Math.sin(x * 70 + 0.6); };
+  const tabSurf = disp(ellipsoid([0, 0.98, -0.01], [0.2, 0.45, 0.205]), tabFold, 0.008);
+  const tabard = I(0.004, shell(tabSurf, 0.006), symX(plane([0.1, 0, 0], [1, 0, 0.12])), zcut(0.05, -1), plane([0, tabY0, 0], [0, 1, 0]), tabHem);
+  const tabFn = (x, y) => { const t = Math.max(0, Math.min(1, (1.06 - y) / 0.3)); return [['Hips', 1 - t * 0.6], ['leftUpperLeg', t * 0.3], ['rightUpperLeg', t * 0.3]]; };
+  C({ name: 'tabard', mat: 'tabard', tau: 0.03, k: 0.005, sdf: tabard, boneFn: tabFn });
+  C({ name: 'tabardTrim', mat: 'trim', tau: 0.03, k: 0.003, sdf: I(0.003, shell(tabSurf, 0.0075), symX(plane([0.1, 0, 0], [1, 0, 0.12])), symX(plane([0.09, 0, 0], [-1, 0, -0.12])), zcut(0.05, -1), slab(0.76, 1.1)), boneFn: tabFn });
+
+  // ------------------------------------------------------------ belt gear: pouch on the right hip, rondel dagger on the left
+  C({ name: 'pouch', mat: 'leather', bone: 'Hips', rigid: true, k: 0.008, sdf: U(0.006, box([-0.168, 1.055, 0.115], [0.04, 0.05, 0.026], rot.y(-0.55), 0.016), box([-0.168, 1.09, 0.122], [0.043, 0.022, 0.028], rot.y(-0.55), 0.01)) });
+  C({ name: 'pouchClasp', mat: 'trim', bone: 'Hips', rigid: true, k: 0, sdf: sphere([-0.15, 1.075, 0.145], 0.009) });
+  const dg0 = [0.212, 1.1, -0.03], dg1 = [0.245, 0.86, -0.1], dgDir = v3.norm(v3.sub(dg1, dg0));
+  C({ name: 'sheath', mat: 'leather', bone: 'Hips', rigid: true, k: 0.004, sdf: U(0.004, cone(dg0, dg1, 0.019, 0.009), cone(v3.add(dg1, v3.mul(dgDir, -0.02)), dg1, 0.012, 0.007)) });
+  const hg = v3.add(dg0, v3.mul(dgDir, -0.012)), pm = v3.add(dg0, v3.mul(dgDir, -0.09));
+  C({ name: 'daggerHilt', mat: 'trim', bone: 'Hips', rigid: true, k: 0.004, sdf: U(0.004, ellipsoid(hg, [0.03, 0.009, 0.03], rot.frameY(dgDir)), ellipsoid(pm, [0.02, 0.012, 0.02], rot.frameY(dgDir))) });
+  C({ name: 'daggerGrip', mat: 'leather', bone: 'Hips', rigid: true, k: 0.003, sdf: cone(hg, pm, 0.011, 0.01) });
+
   // ------------------------------------------------------------ gorget and wolf-fur mantle
   C({ name: 'gorget', mat: 'plate', tau: 0.03, k: 0.006, sdf: Sub(0.006, U(0.004, ...[0, 1].map((i) => I(0.004, shell(cone([0, 1.6, 0], [0, 1.79, 0.015], 0.125 - i * 0.022, 0.092 - i * 0.016), 0.007), slab(1.64 + i * 0.065, 1.7 + i * 0.065)))), cone([0, 1.6, 0.0], [0, 1.85, 0.03], 0.07, 0.066)),
     boneFn: (x, y) => { const t = Math.max(0, Math.min(1, (y - 1.65) / 0.12)); return [['Neck', t], ['UpperChest', 1 - t]]; } });
@@ -131,7 +155,7 @@ export default function hero(ALL) {
   for (const p of P.slice()) if (p.side) P.push({ ...p, side: 0, name: p.name + 'R', sdf: mirrorX(p.sdf), bone: p.bone && swap(p.bone), boneFn: p.boneFn && ((x, y, z) => p.boneFn(-x, y, z).map(([b, w]) => [swap(b), w])) });
 
   return {
-    name: 'hero', voxel: 0.005, tris: 21000, err: 0.0014, bones, parts: P,
+    name: 'hero', voxel: 0.005, tris: 24000, err: 0.0014, bones, parts: P,
     decals: [{ mat: 'glow', sdf: grow(U(0, slitH, slitV), 0.0012), onPart: ['helm'] }],
     mats: {
       plate: { col: [0.2, 0.205, 0.235], gloss: 0.62, metal: 1, wear: 0.55, edge: [0.7, 0.72, 0.78], dirt: 0.45, var: 0.1, freq: 22 },
@@ -141,6 +165,7 @@ export default function hero(ALL) {
       leather: { col: [0.24, 0.155, 0.095], gloss: 0.28, var: 0.22, freq: 45, dirt: 0.5 },
       fur: { col: [0.3, 0.27, 0.24], col2: [0.12, 0.11, 0.1], freq: 40, freq2: 14, var: 0.32, gloss: 0.04, dirt: 0.6 },
       cloth: { col: [0.42, 0.06, 0.07], col2: [0.24, 0.035, 0.04], freq2: 5, var: 0.15, freq: 30, gloss: 0.12, dirt: 0.55, grad: [0.5, 1.2, [0.5, 0.5, 0.5]] },
+      tabard: { col: [0.3, 0.035, 0.045], col2: [0.18, 0.02, 0.03], freq2: 7, var: 0.12, freq: 40, gloss: 0.05, dirt: 0.6, grad: [0.7, 1.1, [0.6, 0.6, 0.6]] },
       horn: { col: [0.36, 0.32, 0.28], col2: [0.6, 0.55, 0.46], freq2: 9, var: 0.18, freq: 60, gloss: 0.45, dirt: 0.5 },
       glow: { col: [1.0, 0.34, 0.12], em: 1, gloss: 0 },
     },
