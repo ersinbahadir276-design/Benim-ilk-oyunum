@@ -59,9 +59,9 @@ function deerTameStep(d,dt,kd){if(!DTAME.on)return null;if(d.tame)return deerPet
   if((SYS.berries||0)<1){DTAME.offer=null;d.st='tlook';d.t=0;return null}
   // hesitate, then come in a few steps at a time
   if(d.t<d.hes)return{w:0,f:toK,nk:-.12,hp:.12,hy:Math.sin(d.t*2.2+d.id)*.25};
-  if(kd<DTAME.stopD){d.st='eatH';d.t=0;return{w:0,f:toK}}
+  if(kd<deerStopD()){d.st='eatH';d.t=0;return{w:0,f:toK}}
   d.stepT+=dt;const cyc=DTAME.stepT+DTAME.pauseT,u=d.stepT%cyc;
-  if(u<DTAME.stepT)return{w:DTAME.stepV*cl((kd-DTAME.stopD)/.6+.25,.25,1),f:toK,nk:.18,hp:.02};
+  if(u<DTAME.stepT)return{w:DTAME.stepV*cl((kd-deerStopD())/.6+.25,.25,1),f:toK,nk:.18,hp:.02};
   return{w:0,f:toK,nk:-.1,hp:.12,hy:Math.sin(d.t*3+d.id)*.18}}
  if(S==='eatH'){if(!kaelStill()&&P.st!=='use'){deerSpook(d,'Geyik ürktü');return null}
   // muzzle down to the berry in Kael's hand, nibbling
