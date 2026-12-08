@@ -252,6 +252,8 @@ function texture(src){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t)
  gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);return t}
 const cnv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 let grassGeo=null,drawn=0,HTEX=null;
+// per-option graphics (Ayar tab, filled by gfxApply in 61-gfxopts.js): cullK scales every object's draw distance, outD2 = outline range², shadows 0 hides blob shadows (geo.isShadow)
+const GFX={cullK:1,outD2:900,shadows:1,grassK:1,resK:1.75,distK:1,animK:1,skipped:0};
 function drawAll(VP,cam,L,time,env){
  gl.depthMask(true);gl.viewport(0,0,cv.width,cv.height);gl.clearColor(env.fogC[0],env.fogC[1],env.fogC[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  if(objsDirty){objs.sort((a,b)=>(a.blend-b.blend)||(a.order-b.order));objsDirty=false}
@@ -259,7 +261,8 @@ function drawAll(VP,cam,L,time,env){
  gl.uniformMatrix4fv(loc.uVP,false,VP);gl.uniform1f(loc.uT,time);gl.uniform3fv(loc.uL,L);gl.uniform3fv(loc.uCam,cam);gl.uniform3fv(loc.uFogC,env.fogC);gl.uniform3fv(loc.uSun,env.sun);gl.uniform2f(loc.uFog,env.fog[0],env.fog[1]);
  let lastGeo=null;drawn=0;
  for(const m of objs){if(!m.vis)continue;
-  if(m.cull){const dx=m.pos[0]-env.focus[0],dz=m.pos[2]-env.focus[2];if(dx*dx+dz*dz>m.cull*m.cull)continue}
+  if(m.geo.isShadow&&!GFX.shadows){GFX.skipped++;continue}
+  if(m.cull){const dx=m.pos[0]-env.focus[0],dz=m.pos[2]-env.focus[2],c=m.cull*GFX.cullK;if(dx*dx+dz*dz>c*c)continue}
   const ge=m.geo;if(ge!==lastGeo){const at=(l,b,s)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.vertexAttribPointer(l,s,gl.FLOAT,false,0,0)};
    at(loc.aP,ge.P,3);at(loc.aN,ge.N,3);at(loc.aC,ge.C,3);at(loc.aU,ge.U,2);at(loc.aW,ge.W,1);if(ge.J){gl.enableVertexAttribArray(loc.aJ);at(loc.aJ,ge.J,ge.Jn)}else{gl.disableVertexAttribArray(loc.aJ);gl.vertexAttrib4f(loc.aJ,0,0,0,0)}
    if(ge.K){gl.enableVertexAttribArray(loc.aK);at(loc.aK,ge.K,4)}else{gl.disableVertexAttribArray(loc.aK);gl.vertexAttrib4f(loc.aK,1,0,0,0)}if(ge.M){gl.enableVertexAttribArray(loc.aM);at(loc.aM,ge.M,4)}else{gl.disableVertexAttribArray(loc.aM);gl.vertexAttrib4f(loc.aM,0,0,0,0)}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ge.I);lastGeo=ge}
@@ -270,7 +273,7 @@ function drawAll(VP,cam,L,time,env){
   else{gl.disable(gl.BLEND);gl.depthMask(true);gl.disable(gl.POLYGON_OFFSET_FILL)}
   if(m.ds)gl.disable(gl.CULL_FACE);else{gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK)}
   gl.uniform1f(loc.uIsOut,0);gl.uniform1f(loc.uOut,0);gl.drawElements(gl.TRIANGLES,ge.n,gl.UNSIGNED_SHORT,0);drawn++;
-  if(m.out>0&&!m.blend&&!(m.pos&&(m.pos[0]-cam[0])*(m.pos[0]-cam[0])+(m.pos[2]-cam[2])*(m.pos[2]-cam[2])>900)){gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);gl.uniform1f(loc.uIsOut,1);gl.uniform1f(loc.uOut,m.out);gl.uniform3fv(loc.uOutCol,m.outCol);gl.drawElements(gl.TRIANGLES,ge.n,gl.UNSIGNED_SHORT,0)}}
+  if(m.out>0&&!m.blend&&!(m.pos&&(m.pos[0]-cam[0])*(m.pos[0]-cam[0])+(m.pos[2]-cam[2])*(m.pos[2]-cam[2])>GFX.outD2)){gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);gl.uniform1f(loc.uIsOut,1);gl.uniform1f(loc.uOut,m.out);gl.uniform3fv(loc.uOutCol,m.outCol);gl.drawElements(gl.TRIANGLES,ge.n,gl.UNSIGNED_SHORT,0)}}
  for(const a of['aP','aN','aC','aU','aW','aJ','aK','aM'])gl.disableVertexAttribArray(loc[a]);
  gl.disable(gl.BLEND);gl.depthMask(true);gl.disable(gl.POLYGON_OFFSET_FILL);gl.disable(gl.CULL_FACE);
  if(grassGeo&&HTEX&&gprog&&grassGeo.n>0){gl.useProgram(gprog);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,HTEX);gl.uniform1i(gloc.uH,0);gl.uniform1f(gloc.uHN,HN);gl.uniform1f(gloc.uHS,HS);gl.uniform1f(gloc.uHO,-WS);gl.uniformMatrix4fv(gloc.uVP,false,VP);gl.uniform3fv(gloc.uCen,env.focus);gl.uniform1f(gloc.uT,time);gl.uniform1f(gloc.uTile,grassGeo.tile);
@@ -1976,7 +1979,7 @@ function buildWolfGeo(){const fur=hex(0x7d8088),bel=hex(0xc2beb4),dk=hex(0x45474
  WG.up=geo(tint(tube([[0,.04,0],[0,-.16,0],[0,-W_UP,0]],{r:t=>lp(.085,.05,t),seg:8,n:5}),fur));
  WG.lo=geo(merge([tint(tube([[0,.02,0],[0,-W_LO+.03,0]],{r:t=>lp(.048,.036,t),seg:7,n:4}),m3(fur,bel,.3)),tint(sphere(8,6,d=>[d[0]*.05,-W_LO+.01+d[1]*.035,.03+d[2]*.07],{c:[0,-W_LO+.01,.03]}),dk)]));
  const sh=G();sh.P.push(0,0,0);sh.N.push(0,1,0);sh.C.push(1,1,1);sh.U.push(0,0);sh.W.push(0);for(let k=0;k<=16;k++){const a=k/16*2*PI;sh.P.push(Math.cos(a),0,Math.sin(a));sh.N.push(0,1,0);sh.C.push(1,1,1);sh.U.push(0,0);sh.W.push(0);if(k)sh.I.push(0,k+1,k)}
- WG.shadow=geo(sh);
+ WG.shadow=geo(sh);WG.shadow.isShadow=1;
  // sculpted wolf (tools/sculpt/models/wolf.mjs): one skinned mesh; the part matrices below become its 12 bones
  WG.skin=MODEL.wolf?sculptGeo('wolf'):null;
  if(WG.skin){const H=[0,.3,.76],J=[0,.245,.86];WG.bind=[[0,0,0],H,J,[0,.1,-.62],...WHIP.map(h=>[h[0],h[1],h[2]]),...WHIP.map(h=>[h[0],h[1]-W_UP,h[2]])];
@@ -3185,7 +3188,7 @@ function updateFoxes(dt){if(!FOXES.length)return;const R=Math.random,aR0=foxAler
   f.y=hAt(f.x,f.z);const pf=hAt(f.x+fx*.45,f.z+fz*.45),pb=hAt(f.x-fx*.45,f.z-fz*.45);f.pitch+=(cl(Math.atan2(pb-pf,.9),-.45,.45)-f.pitch)*Math.min(1,dt*8);f.dip+=(f.dipT+(f.dipT?Math.sin(f.t*9)*.04:0)-f.dip)*Math.min(1,dt*6);
   // clip from speed; playback rate = ground speed / clip stride speed
   const clip=f.v>2.2?'run':f.v>.12?'walk':'survey';foxPlay(f,clip);f.prate=f.rate;f.rate=clip==='survey'?1:cl(f.v/FOXA.nat[clip],.3,FOXA.rateMax);f.scared=Math.max(0,f.scared-dt*.2)}}
-function drawFoxes(){const dmax=FOXA.dist*([1,1,.8,.6][QUAL.QL]||1),dt=GT.dt||1/60;for(const f of FOXES){const d=Math.hypot(f.x-CAM.tx,f.z-CAM.tz),vis=d<dmax;f.o.vis=vis;if(!vis)continue;
+function drawFoxes(){const dmax=FOXA.dist*GFX.animK,dt=GT.dt||1/60;for(const f of FOXES){const d=Math.hypot(f.x-CAM.tx,f.z-CAM.tz),vis=d<dmax;f.o.vis=vis;if(!vis)continue;
  // far foxes animate at a lower rate
  f.acc=(f.acc||0)+dt;if(d>35&&f.acc<1/20)continue;foxSample(f,f.acc,FFIK.on&&d<FFIK.dist);f.acc=0;foxSkin(f);f.o.M=foxM(f);f.o.pos=[f.x,f.y,f.z]}}
 // test/look-dev hook: hide or restore the grass (returns the previous instance count)
@@ -3437,7 +3440,7 @@ function deerDeadPose(d){const{HIP,UP,NK,HD,TL}=DEER,sc=d.sc,u=sst(0,1,Math.min(
  const B=[M,neck,head,tail],ups=[],lows=[];
  for(let l=0;l<4;l++){const hp=HIP[l],fr=l<2,U=mmul(M,mtrs([hp[0],hp[1],hp[2]],[lp(0,fr?-.55:.5,u)+(l%2?.12:-.12)*u,0,0]));ups.push(U);lows.push(mmul(U,mtrs([0,-UP,0],[hp[3]*.35*u,0,0])))}
  return B.concat(ups,lows)}
-function drawDeer(time){if(!dslots.length)return;DEER.dtD=DEER.tD===undefined?1/60:cl(time-DEER.tD,0,.1);DEER.tD=time;const dmax=DEER.dist*([1,1,.8,.6][QUAL.QL]||1);
+function drawDeer(time){if(!dslots.length)return;DEER.dtD=DEER.tD===undefined?1/60:cl(time-DEER.tD,0,.1);DEER.tD=time;const dmax=DEER.dist*GFX.animK;
  const near=DEERS.map(d=>[Math.hypot(d.x-CAM.tx,d.z-CAM.tz),d]).filter(a=>a[0]<dmax).sort((a,b)=>a[0]-b[0]).slice(0,DEER.slots);
  for(let i=0;i<dslots.length;i++){const s=dslots[i],e=near[i];s.d=e?e[1]:null;s.stag.vis=s.doe.vis=s.sh.vis=false;if(!e)continue;const d=e[1],o=d.stag?s.stag:s.doe;
   const parts=deerPose(d,time,DEER.dtD),Bn=o.bones;parts.forEach((M,j)=>{const b=DEER.bind[j],q=j*12;for(let r=0;r<3;r++){Bn[q+r*4]=M[r];Bn[q+r*4+1]=M[4+r];Bn[q+r*4+2]=M[8+r];Bn[q+r*4+3]=M[12+r]-(M[r]*b[0]+M[4+r]*b[1]+M[8+r]*b[2])}});
@@ -4410,7 +4413,7 @@ function bhShotK2(){const S=BOWD.st;return S&&BOWD.w>0&&S.wl!==undefined?S.wl:0}
 // ---- 50-system.js
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
-const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,gfx:0,fps30:0,showFps:0,lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,foxes:[],walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,hides:0,berries:0,deer:[],dkills:0,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
+const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,gfx:0,fps30:0,showFps:0,gGrass:0,gRes:0,gDist:0,gOut:0,gShadow:0,lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,foxes:[],walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,hides:0,berries:0,deer:[],dkills:0,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
 const maxHP=()=>Math.round(110+(stat('vit')-5)*12+gear('hp')),dmgMul=()=>(1+(stat('str')-5)*.06+gear('dmg')/100)*(SYS.title==='Kurt Avcısı'?1.05:1),spdMul=()=>1+(stat('agi')-5)*.01,iframes=()=>.36+(stat('agi')-5)*.006+(SYS.dodgeLv-1)*.06,radarR=()=>30+(stat('per')-5)*4,xpNeed=()=>60*SYS.lv*SYS.lv+40;
 const QUESTS=[
  {id:'wake',name:'Uyanış',desc:'Çimenlerin arasında 40 m yürü',goal:40,get:()=>SYS.walked,xp:20},
@@ -4477,6 +4480,7 @@ function renderWin(P){const tabs=[['durum','DURUM'],['envanter','ENVANTER'],['ye
   '<div class="wr"><span>Grafik kalitesi</span><button id="gfx">'+(SYS.gfx>0?QUAL.names[SYS.gfx-1].toUpperCase():'OTOMATİK · '+QUAL.names[QUAL.QL])+'</button></div>'+
   '<div class="wr"><span>Pil tasarrufu (30 FPS sınırı)</span><button id="f30">'+(SYS.fps30?'AÇIK':'KAPALI')+'</button></div>'+
   '<div class="wr"><span>FPS göster</span><button id="sfps">'+(SYS.showFps?'AÇIK':'KAPALI')+'</button></div>'+
+  (typeof gfxRows==='function'?gfxRows():'')+
   '<div class="wt2">MODELLER VE LİSANSLAR</div><div class="cr" style="opacity:.85;font-size:11px;line-height:1.4">Kahraman Kael: iskelet oranları «Berserk Armor» (Angy97, CC BY 4.0) modelinden alındı; zırh, miğfer, pelerin ve kılıç bu oyun için kodla tasarlandı. Yürüme, koşma, depar, çömelme ve bekleme hareketleri: «Universal Animation Library» — Quaternius, CC0 1.0 (Kael’in iskeletine aktarıldı).<br>'+
   'Şeytan Kral: «body base low poly elf» — Yamato (Sketchfab), CC BY 4.0; saç: «Long reddish hair for game» — CarlosTorresVFX (Sketchfab), CC BY 4.0.<br>'+
   'Veyra: iskelet oranları «Kawaiope» (chained_tan, CC BY 4.0); görünüş bu oyun için kodla tasarlandı.<br>Şeytan Kral oranları: «Aldrich» (9S, CC BY 4.0) iskeletinden ölçüldü.<br>'+
@@ -4492,6 +4496,7 @@ function renderWin(P){const tabs=[['durum','DURUM'],['envanter','ENVANTER'],['ye
  const sh=$('shk');if(sh)sh.addEventListener('click',()=>{SYS.lowShake=SYS.lowShake?0:1;save(P);renderWin(P)});const ae=$('aeq');if(ae)ae.addEventListener('click',()=>{SYS.autoEq=SYS.autoEq===0?1:0;save(P);renderWin(P)});
  // graphics: Otomatik (0) lets the frame-time watchdog step quality down; 1..4 pin a tier (Yüksek..Çok düşük)
  const gx=$('gfx');if(gx)gx.addEventListener('click',()=>{SYS.gfx=((SYS.gfx|0)+1)%5;if(SYS.gfx>0)QUAL.set(SYS.gfx-1);save(P);renderWin(P)});
+ $('winb').querySelectorAll('button[data-gfx]').forEach(b=>b.addEventListener('click',()=>{gfxCycle(b.dataset.gfx);save(P);renderWin(P)}));
  const f3=$('f30');if(f3)f3.addEventListener('click',()=>{SYS.fps30=SYS.fps30?0:1;save(P);renderWin(P)});
  const sf=$('sfps');if(sf)sf.addEventListener('click',()=>{SYS.showFps=SYS.showFps?0:1;QUAL.fpsShow();save(P);renderWin(P)});
  $('winx').addEventListener('click',()=>toggleWin(P));try{if($('wmap'))drawMap($('wmap'))}catch(e){}}
@@ -5463,6 +5468,33 @@ function updateShoot(dt){P.vx*=Math.exp(-dt*10);P.vz*=Math.exp(-dt*10);const t=P
  if(st>(BOWD.on?BOWD.end:.6)){P.st='move';P.t=0;P.shOff=0}}
 function drawHeroBow(){if(!heroBow){arrowGeom();heroBow=obj(bowGeo,{shade:.9,pos:[0,0,0],cull:60,out:.004,outCol:[.05,.04,.03]})}heroBow.vis=P.st==='shoot'&&!BOWD.on;if(!heroBow.vis)return;
  const R=SK.GR[HB.leftHand],gp=SK.GP[HB.leftHand],w=mpt(PM,gp),M=new Float32Array(16),Ry=rY(P.yaw),RR=r3m(Ry,R);M[0]=RR[0];M[1]=RR[3];M[2]=RR[6];M[4]=RR[1];M[5]=RR[4];M[6]=RR[7];M[8]=RR[2];M[9]=RR[5];M[10]=RR[8];M[12]=w[0];M[13]=w[1];M[14]=w[2];M[15]=1;heroBow.M=M;heroBow.pos=[P.x,0,P.z]}
+// ---- 59b-gfxopts.js
+// ===================== per-option graphics settings (Ayar tab → AYRINTILI GRAFİK) =====================
+// Each option is 0 = OTO (follows the quality tier QUAL.QL, which the frame-time watchdog may step down) or a pinned value.
+// gfxApply() turns SYS + tier into the GFX knobs the engine reads (10-engine.js): grass density, pixel-ratio cap,
+// fog/draw distance (+ object cull scale), wildlife draw distance, outline range and blob shadows.
+const GFXOPT=[
+ {k:'gGrass',name:'Çimen',vals:['Tam','Yarım','Az','Kapalı'],grass:[1,.5,.25,0]},
+ {k:'gRes',name:'Çözünürlük',vals:['Yüksek','Orta','Düşük','Çok düşük'],res:[1.75,1.3,1,.8]},
+ {k:'gDist',name:'Görüş mesafesi',vals:['Uzak','Orta','Yakın','Çok yakın'],dist:[1,.85,.7,.55]},
+ {k:'gOut',name:'Dış çizgi',vals:['30 m','15 m','Kapalı'],out:[900,225,-1]},
+ {k:'gShadow',name:'Gölgeler',vals:['Açık','Kapalı'],sh:[1,0]}];
+// tier defaults (index = QUAL.QL): the values the game used before per-option settings existed
+const GFXAUTO={grass:[1,1,.5,.25],res:[1.75,1.3,1,.8],dist:[1,1,.85,.7],anim:[1,1,.8,.6]};
+function gfxVal(k){const v=SYS[k]|0,o=GFXOPT.find(x=>x.k===k);return v>0&&v<=o.vals.length?v:0}
+function gfxApply(){const q=QUAL.QL|0,g=gfxVal('gGrass'),r=gfxVal('gRes'),d=gfxVal('gDist'),o=gfxVal('gOut'),s=gfxVal('gShadow');
+ GFX.grassK=g?GFXOPT[0].grass[g-1]:GFXAUTO.grass[q];
+ GFX.resK=r?GFXOPT[1].res[r-1]:GFXAUTO.res[q];
+ GFX.distK=d?GFXOPT[2].dist[d-1]:GFXAUTO.dist[q];
+ GFX.animK=d?[1,.8,.65,.5][d-1]:GFXAUTO.anim[q];
+ GFX.cullK=d?Math.min(1,GFX.distK):1; // a pinned short view distance also skips objects past the fog; OTO keeps every object's own cull
+ GFX.outD2=o?GFXOPT[3].out[o-1]:900;
+ GFX.shadows=s?GFXOPT[4].sh[s-1]:1;return GFX}
+function gfxLabel(o){const v=gfxVal(o.k);if(v)return o.vals[v-1].toUpperCase();
+ const q=QUAL.QL|0,a=o.k==='gGrass'?Math.max(0,[1,.5,.25,0].indexOf(GFXAUTO.grass[q])):o.k==='gRes'?q:o.k==='gDist'?[0,0,1,2][q]:0;return 'OTO · '+o.vals[a]}
+function gfxRows(){return '<div class="wt2">AYRINTILI GRAFİK</div>'+GFXOPT.map(o=>'<div class="wr"><span>'+o.name+'</span><button data-gfx="'+o.k+'">'+gfxLabel(o)+'</button></div>').join('')+
+ '<div class="sk">OTO: seçili kalite katmanını izler. Sabitlenen ayar, kare hızı düşse bile değişmez.</div>'}
+function gfxCycle(k){const o=GFXOPT.find(x=>x.k===k);if(!o)return;SYS[k]=((gfxVal(k))+1)%(o.vals.length+1);QUAL.apply()}
 // ---- 60-game.js
 // ===================== game: camera, sound, effects, telegraphs, marks, HUD, radar, input, loop =====================
 const CAM={yaw:PI,pitch:.24,dist:4.8,shake:0,tx:P.x,ty:1.3,tz:P.z,eye:[0,0,0]};
@@ -5583,7 +5615,7 @@ function render(dtReal){const down=P.st==='down'||P.st==='dead';if(!window.__G||
  eye[1]=Math.max(eye[1],hAt(eye[0],eye[2])+.35,waterAt(eye[0],eye[2])+.3);CAM.eye=eye;
  const L=mlook(eye,tg,[0,1,0]);VPm=mmul(mpersp(58*PI/180,cv.width/cv.height,.25,620),L.m);
  const dk=cl(Math.sin(GT.tod*2*PI)*1.7+.62,0,1),m3=(a,b,t)=>[lp(a[0],b[0],t),lp(a[1],b[1],t),lp(a[2],b[2],t)],dusk=1-Math.abs(dk-.5)*2;GT.night=dk<.35;
- const zn=zoneAt(P.x,P.z),swamp=zn==='swamp'?1:0,qf=[1,1,.85,.7][QUAL.QL];
+ const zn=zoneAt(P.x,P.z),swamp=zn==='swamp'?1:0,qf=GFX.distK;
  let fog=m3([.07,.09,.19],[.66,.8,.93],dk);fog=m3(fog,[.93,.62,.45],dusk*.35);fog=m3(fog,[.45,.5,.42],swamp*.45);
  const env={fogC:fog,sun:m3([.5,.56,.82],[1,1,1],dk),fog:[lp(35,60,dk)*(1-swamp*.4),lp(220,300,dk)*(1-swamp*.35)*qf],focus:[CAM.tx,CAM.ty,CAM.tz]};updateScenery(GT.time,dtReal,env,eye);
  const light=vnorm(vadd(vadd(vmul(L.r,-.45),vmul(L.u,.62)),vmul(L.f,-.62)));
@@ -5643,14 +5675,15 @@ function bindInput(){const btn=(id,down,up)=>{const el=$(id);el.addEventListener
  addEventListener('keyup',e=>{K[e.code]=0;kb();if(e.code==='KeyF'||e.code==='KeyJ')atkUp();if(e.code==='KeyR'||e.code==='KeyL')IN.blockHeld=false;if(e.code==='ShiftLeft'||e.code==='ShiftRight')P.sprintHeld=false});
  addEventListener('blur',()=>{IN.atkHeld=false;IN.blockHeld=false;P.sprintHeld=false})}
 // ---------- boot + adaptive quality (performance: measure first, then lower resolution, grass, draw distance)
-// QL tiers: 0 Yüksek, 1 Orta, 2 Düşük, 3 Çok düşük (resolution, grass density, draw distance, hero LOD from tier 2).
+// QL tiers: 0 Yüksek, 1 Orta, 2 Düşük, 3 Çok düşük (resolution, grass density, draw distance, hero LOD from tier 2); each can be pinned per option (59b-gfxopts.js).
 // set(ql) is filled in by boot; fps30 caps rendering at 30 FPS (battery); frames/skips count rendered vs skipped rAF ticks.
-const QUAL={QL:0,names:['Yüksek','Orta','Düşük','Çok düşük'],set:()=>{},fpsShow:()=>{},frames:0,skips:0,fps:0};
+const QUAL={QL:0,names:['Yüksek','Orta','Düşük','Çok düşük'],set:()=>{},apply:()=>{},fpsShow:()=>{},frames:0,skips:0,fps:0};
 function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlayer(TX);buildFx();spawnWolves();spawnGoblins();spawnPatrols();spawnNpcs();spawnCrocs();dragonInit(TX);foxInit(TX);deerInit();buildAltars();buildChests();buildSeals();load();invInit();applyLooks();scaleWorld();spawnBosses();veyraInit();storyInit();checkStances();stanceHud();P.hp=maxHP();if(SYS.altarAt>=0&&ALTARS[SYS.altarAt]){const a=ALTARS[SYS.altarAt];P.x=a.x+1.6;P.z=a.z+1.6}CAM.tx=P.x;CAM.tz=P.z;bindInput();
  // save when the phone hides or closes the tab (mobile browsers kill background tabs)
  addEventListener('visibilitychange',()=>{if(document.hidden)save(P)});addEventListener('pagehide',()=>save(P));
- function size(){const r=Math.min(devicePixelRatio||1,[1.75,1.3,1,.8][QUAL.QL]);cv.width=Math.round(innerWidth*r);cv.height=Math.round(innerHeight*r)}size();addEventListener('resize',size);let fAvg=16,fN=0;const grassFull=grassGeo.n;
- QUAL.set=ql=>{QUAL.QL=Math.max(0,Math.min(3,ql|0));fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3};
+ function size(){gfxApply();const r=Math.min(devicePixelRatio||1,GFX.resK);cv.width=Math.round(innerWidth*r);cv.height=Math.round(innerHeight*r)}size();addEventListener('resize',size);let fAvg=16,fN=0;const grassFull=grassGeo.n;
+ QUAL.set=ql=>{QUAL.QL=Math.max(0,Math.min(3,ql|0));fN=0;fAvg=20;QUAL.apply()};
+ QUAL.apply=()=>{size();grassGeo.n=Math.floor(grassFull*GFX.grassK/3)*3};QUAL.apply();
  if(SYS.gfx>0)QUAL.set(SYS.gfx-1);
  const fpsEl=document.createElement('div');fpsEl.id='fpsv';fpsEl.style.cssText='position:fixed;right:calc(8px + var(--sr,0px));top:calc(90px + var(--st,0px));font:600 11px system-ui,sans-serif;color:#cfe;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:6px;pointer-events:none;z-index:9;display:none';document.body.appendChild(fpsEl);
  let fpsN=0,fpsT=0;QUAL.fpsShow=()=>{fpsEl.style.display=SYS.showFps?'block':'none'};QUAL.fpsShow();
@@ -5663,7 +5696,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={SKB,skbOwns,BOWH,bowhOn,bowhInHand,bowhArm,bhHip,bhReady,bhFrame,bhFrameOf,bhMix,bhShotK,bdGripPt,SHEA,sheaOn,sheaGuardK,SHEA_KEEP,sheaArm,drawSheath,sheaInSheath,sheaFrames,sheaSnap,sheaShot,SCAB,scNow,scBone,scabStow,drawScabbard,scFrames,scBoneA,skinAll,get swordSkin(){return swordSkin},BOWD,bowDraw,drawBowDraw,heroBowTo,bdSource,GEAR,gearSim,drawGear,gearReset,gearThigh,gearHas,makeItem,HCRAFT,hcHas,hcNext,hcReady,hcReserve,hcTalk,hcQuestLine,berryCarry,hcWildMul,hcSeeMul,foxAlertR,canSee,storyInteract,roleNear,questFor,ROLES,useBow,carcassNear,DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxFloor,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={get grassGeo(){return grassGeo},GFX,GFXOPT,gfxApply,gfxCycle,gfxVal,SKB,skbOwns,BOWH,bowhOn,bowhInHand,bowhArm,bhHip,bhReady,bhFrame,bhFrameOf,bhMix,bhShotK,bdGripPt,SHEA,sheaOn,sheaGuardK,SHEA_KEEP,sheaArm,drawSheath,sheaInSheath,sheaFrames,sheaSnap,sheaShot,SCAB,scNow,scBone,scabStow,drawScabbard,scFrames,scBoneA,skinAll,get swordSkin(){return swordSkin},BOWD,bowDraw,drawBowDraw,heroBowTo,bdSource,GEAR,gearSim,drawGear,gearReset,gearThigh,gearHas,makeItem,HCRAFT,hcHas,hcNext,hcReady,hcReserve,hcTalk,hcQuestLine,berryCarry,hcWildMul,hcSeeMul,foxAlertR,canSee,storyInteract,roleNear,questFor,ROLES,useBow,carcassNear,DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxFloor,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

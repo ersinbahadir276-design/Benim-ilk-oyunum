@@ -154,7 +154,7 @@ function deerDeadPose(d){const{HIP,UP,NK,HD,TL}=DEER,sc=d.sc,u=sst(0,1,Math.min(
  const B=[M,neck,head,tail],ups=[],lows=[];
  for(let l=0;l<4;l++){const hp=HIP[l],fr=l<2,U=mmul(M,mtrs([hp[0],hp[1],hp[2]],[lp(0,fr?-.55:.5,u)+(l%2?.12:-.12)*u,0,0]));ups.push(U);lows.push(mmul(U,mtrs([0,-UP,0],[hp[3]*.35*u,0,0])))}
  return B.concat(ups,lows)}
-function drawDeer(time){if(!dslots.length)return;DEER.dtD=DEER.tD===undefined?1/60:cl(time-DEER.tD,0,.1);DEER.tD=time;const dmax=DEER.dist*([1,1,.8,.6][QUAL.QL]||1);
+function drawDeer(time){if(!dslots.length)return;DEER.dtD=DEER.tD===undefined?1/60:cl(time-DEER.tD,0,.1);DEER.tD=time;const dmax=DEER.dist*GFX.animK;
  const near=DEERS.map(d=>[Math.hypot(d.x-CAM.tx,d.z-CAM.tz),d]).filter(a=>a[0]<dmax).sort((a,b)=>a[0]-b[0]).slice(0,DEER.slots);
  for(let i=0;i<dslots.length;i++){const s=dslots[i],e=near[i];s.d=e?e[1]:null;s.stag.vis=s.doe.vis=s.sh.vis=false;if(!e)continue;const d=e[1],o=d.stag?s.stag:s.doe;
   const parts=deerPose(d,time,DEER.dtD),Bn=o.bones;parts.forEach((M,j)=>{const b=DEER.bind[j],q=j*12;for(let r=0;r<3;r++){Bn[q+r*4]=M[r];Bn[q+r*4+1]=M[4+r];Bn[q+r*4+2]=M[8+r];Bn[q+r*4+3]=M[12+r]-(M[r]*b[0]+M[4+r]*b[1]+M[8+r]*b[2])}});

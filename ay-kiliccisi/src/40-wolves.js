@@ -18,7 +18,7 @@ function buildWolfGeo(){const fur=hex(0x7d8088),bel=hex(0xc2beb4),dk=hex(0x45474
  WG.up=geo(tint(tube([[0,.04,0],[0,-.16,0],[0,-W_UP,0]],{r:t=>lp(.085,.05,t),seg:8,n:5}),fur));
  WG.lo=geo(merge([tint(tube([[0,.02,0],[0,-W_LO+.03,0]],{r:t=>lp(.048,.036,t),seg:7,n:4}),m3(fur,bel,.3)),tint(sphere(8,6,d=>[d[0]*.05,-W_LO+.01+d[1]*.035,.03+d[2]*.07],{c:[0,-W_LO+.01,.03]}),dk)]));
  const sh=G();sh.P.push(0,0,0);sh.N.push(0,1,0);sh.C.push(1,1,1);sh.U.push(0,0);sh.W.push(0);for(let k=0;k<=16;k++){const a=k/16*2*PI;sh.P.push(Math.cos(a),0,Math.sin(a));sh.N.push(0,1,0);sh.C.push(1,1,1);sh.U.push(0,0);sh.W.push(0);if(k)sh.I.push(0,k+1,k)}
- WG.shadow=geo(sh);
+ WG.shadow=geo(sh);WG.shadow.isShadow=1;
  // sculpted wolf (tools/sculpt/models/wolf.mjs): one skinned mesh; the part matrices below become its 12 bones
  WG.skin=MODEL.wolf?sculptGeo('wolf'):null;
  if(WG.skin){const H=[0,.3,.76],J=[0,.245,.86];WG.bind=[[0,0,0],H,J,[0,.1,-.62],...WHIP.map(h=>[h[0],h[1],h[2]]),...WHIP.map(h=>[h[0],h[1]-W_UP,h[2]])];

@@ -173,7 +173,7 @@ function updateFoxes(dt){if(!FOXES.length)return;const R=Math.random,aR0=foxAler
   f.y=hAt(f.x,f.z);const pf=hAt(f.x+fx*.45,f.z+fz*.45),pb=hAt(f.x-fx*.45,f.z-fz*.45);f.pitch+=(cl(Math.atan2(pb-pf,.9),-.45,.45)-f.pitch)*Math.min(1,dt*8);f.dip+=(f.dipT+(f.dipT?Math.sin(f.t*9)*.04:0)-f.dip)*Math.min(1,dt*6);
   // clip from speed; playback rate = ground speed / clip stride speed
   const clip=f.v>2.2?'run':f.v>.12?'walk':'survey';foxPlay(f,clip);f.prate=f.rate;f.rate=clip==='survey'?1:cl(f.v/FOXA.nat[clip],.3,FOXA.rateMax);f.scared=Math.max(0,f.scared-dt*.2)}}
-function drawFoxes(){const dmax=FOXA.dist*([1,1,.8,.6][QUAL.QL]||1),dt=GT.dt||1/60;for(const f of FOXES){const d=Math.hypot(f.x-CAM.tx,f.z-CAM.tz),vis=d<dmax;f.o.vis=vis;if(!vis)continue;
+function drawFoxes(){const dmax=FOXA.dist*GFX.animK,dt=GT.dt||1/60;for(const f of FOXES){const d=Math.hypot(f.x-CAM.tx,f.z-CAM.tz),vis=d<dmax;f.o.vis=vis;if(!vis)continue;
  // far foxes animate at a lower rate
  f.acc=(f.acc||0)+dt;if(d>35&&f.acc<1/20)continue;foxSample(f,f.acc,FFIK.on&&d<FFIK.dist);f.acc=0;foxSkin(f);f.o.M=foxM(f);f.o.pos=[f.x,f.y,f.z]}}
 // test/look-dev hook: hide or restore the grass (returns the previous instance count)

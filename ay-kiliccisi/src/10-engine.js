@@ -124,6 +124,8 @@ function texture(src){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t)
  gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);return t}
 const cnv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
 let grassGeo=null,drawn=0,HTEX=null;
+// per-option graphics (Ayar tab, filled by gfxApply in 61-gfxopts.js): cullK scales every object's draw distance, outD2 = outline range², shadows 0 hides blob shadows (geo.isShadow)
+const GFX={cullK:1,outD2:900,shadows:1,grassK:1,resK:1.75,distK:1,animK:1,skipped:0};
 function drawAll(VP,cam,L,time,env){
  gl.depthMask(true);gl.viewport(0,0,cv.width,cv.height);gl.clearColor(env.fogC[0],env.fogC[1],env.fogC[2],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  if(objsDirty){objs.sort((a,b)=>(a.blend-b.blend)||(a.order-b.order));objsDirty=false}
@@ -131,7 +133,8 @@ function drawAll(VP,cam,L,time,env){
  gl.uniformMatrix4fv(loc.uVP,false,VP);gl.uniform1f(loc.uT,time);gl.uniform3fv(loc.uL,L);gl.uniform3fv(loc.uCam,cam);gl.uniform3fv(loc.uFogC,env.fogC);gl.uniform3fv(loc.uSun,env.sun);gl.uniform2f(loc.uFog,env.fog[0],env.fog[1]);
  let lastGeo=null;drawn=0;
  for(const m of objs){if(!m.vis)continue;
-  if(m.cull){const dx=m.pos[0]-env.focus[0],dz=m.pos[2]-env.focus[2];if(dx*dx+dz*dz>m.cull*m.cull)continue}
+  if(m.geo.isShadow&&!GFX.shadows){GFX.skipped++;continue}
+  if(m.cull){const dx=m.pos[0]-env.focus[0],dz=m.pos[2]-env.focus[2],c=m.cull*GFX.cullK;if(dx*dx+dz*dz>c*c)continue}
   const ge=m.geo;if(ge!==lastGeo){const at=(l,b,s)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.vertexAttribPointer(l,s,gl.FLOAT,false,0,0)};
    at(loc.aP,ge.P,3);at(loc.aN,ge.N,3);at(loc.aC,ge.C,3);at(loc.aU,ge.U,2);at(loc.aW,ge.W,1);if(ge.J){gl.enableVertexAttribArray(loc.aJ);at(loc.aJ,ge.J,ge.Jn)}else{gl.disableVertexAttribArray(loc.aJ);gl.vertexAttrib4f(loc.aJ,0,0,0,0)}
    if(ge.K){gl.enableVertexAttribArray(loc.aK);at(loc.aK,ge.K,4)}else{gl.disableVertexAttribArray(loc.aK);gl.vertexAttrib4f(loc.aK,1,0,0,0)}if(ge.M){gl.enableVertexAttribArray(loc.aM);at(loc.aM,ge.M,4)}else{gl.disableVertexAttribArray(loc.aM);gl.vertexAttrib4f(loc.aM,0,0,0,0)}gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ge.I);lastGeo=ge}
@@ -142,7 +145,7 @@ function drawAll(VP,cam,L,time,env){
   else{gl.disable(gl.BLEND);gl.depthMask(true);gl.disable(gl.POLYGON_OFFSET_FILL)}
   if(m.ds)gl.disable(gl.CULL_FACE);else{gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK)}
   gl.uniform1f(loc.uIsOut,0);gl.uniform1f(loc.uOut,0);gl.drawElements(gl.TRIANGLES,ge.n,gl.UNSIGNED_SHORT,0);drawn++;
-  if(m.out>0&&!m.blend&&!(m.pos&&(m.pos[0]-cam[0])*(m.pos[0]-cam[0])+(m.pos[2]-cam[2])*(m.pos[2]-cam[2])>900)){gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);gl.uniform1f(loc.uIsOut,1);gl.uniform1f(loc.uOut,m.out);gl.uniform3fv(loc.uOutCol,m.outCol);gl.drawElements(gl.TRIANGLES,ge.n,gl.UNSIGNED_SHORT,0)}}
+  if(m.out>0&&!m.blend&&!(m.pos&&(m.pos[0]-cam[0])*(m.pos[0]-cam[0])+(m.pos[2]-cam[2])*(m.pos[2]-cam[2])>GFX.outD2)){gl.enable(gl.CULL_FACE);gl.cullFace(gl.FRONT);gl.uniform1f(loc.uIsOut,1);gl.uniform1f(loc.uOut,m.out);gl.uniform3fv(loc.uOutCol,m.outCol);gl.drawElements(gl.TRIANGLES,ge.n,gl.UNSIGNED_SHORT,0)}}
  for(const a of['aP','aN','aC','aU','aW','aJ','aK','aM'])gl.disableVertexAttribArray(loc[a]);
  gl.disable(gl.BLEND);gl.depthMask(true);gl.disable(gl.POLYGON_OFFSET_FILL);gl.disable(gl.CULL_FACE);
  if(grassGeo&&HTEX&&gprog&&grassGeo.n>0){gl.useProgram(gprog);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,HTEX);gl.uniform1i(gloc.uH,0);gl.uniform1f(gloc.uHN,HN);gl.uniform1f(gloc.uHS,HS);gl.uniform1f(gloc.uHO,-WS);gl.uniformMatrix4fv(gloc.uVP,false,VP);gl.uniform3fv(gloc.uCen,env.focus);gl.uniform1f(gloc.uT,time);gl.uniform1f(gloc.uTile,grassGeo.tile);
