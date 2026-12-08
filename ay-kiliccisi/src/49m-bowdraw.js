@@ -92,8 +92,8 @@ function drawBowDraw(){const B=BOWD,S=B.st,heroVis=!HERO.armor||HERO.armor.vis||
  if(show&&!B.ob){arrowGeom();B.ob=obj(bdBowGeo(),{shade:.9,pos:[0,0,0],cull:60,out:.004,outCol:[.05,.04,.03]});const sg=bdStrGeo();
   B.s1=obj(sg,{shade:1,pos:[0,0,0],cull:40});B.s2=obj(sg,{shade:1,pos:[0,0,0],cull:40});B.arrow=obj(arrowGeo,{shade:.9,pos:[0,0,0],cull:50,out:.003,outCol:[.05,.04,.03]})}
  if(!B.ob)return;if(!show){B.ob.vis=B.s1.vis=B.s2.vis=B.arrow.vis=false;return}
- // the greatsword is skinned to the drawing hand and there is no sheath yet: it is put away while the bow is out
- if(B.hideSword&&typeof swordSkin!=='undefined'&&swordSkin){swordSkin.o.vis=false;if(swordSkin.og)swordSkin.og.vis=false}
+ // the greatsword is skinned to the drawing hand: while the bow is out it is stowed in the back scabbard (49n-scabbard.js, run 66)
+ if(B.hideSword)scabStow();
  B.ob.M=bdM(PM,S.bx,S.by,S.dir,S.O);B.ob.pos=[P.x,P.y,P.z];B.ob.vis=true;
  const top=vadd(S.O,vmul(S.by,.42)),bot=vadd(S.O,vmul(S.by,-.42));bdSeg(B.s1,PM,top,S.sm);bdSeg(B.s2,PM,S.sm,bot);
  if(S.held&&S.ad){const ad=S.ad,h=Math.abs(ad[1])<.9?[0,1,0]:[1,0,0],x=vnorm(vcross(h,ad)),y=vcross(ad,x);B.arrow.M=bdM(PM,x,y,ad,vadd(S.nock,vmul(ad,.38)));B.arrow.pos=[P.x,P.y,P.z];B.arrow.vis=true}

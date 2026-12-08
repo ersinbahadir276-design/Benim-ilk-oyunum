@@ -73,8 +73,12 @@ function capeSim(dt){const H=HB;if(!H||H.capeA===undefined||!CAPE.on)return;cons
   SK.R[b]=r3m(r3t(Gp),r3m(fromTo(c,d),Gp));skUpdate()}}
 
 // greatsword sample points in the model frame (hand -> tip), refreshed once per cape step
-const BLADE={ok:false,p:[]};
+const BLADE={ok:false,p:[],stow:false};
 function bladePts(){const H=HB,B=PLD.bones;BLADE.ok=false;if(H.rightHand===undefined||!SK.midRest||P.st==='dead'||P.st==='down')return;
+ // run 66: while the bow is out the sword is in the back scabbard (49n-scabbard.js): the cloth collides with the sheathed
+ // blade there (throat → tip) and, on the frame it is stowed or drawn, forgets the old side so it stays under the scabbard
+ const st=typeof scStowed==='function'&&scStowed();if(st!==BLADE.stow){BLADE.stow=st;CAPE.bPrev=[[],[],[]]}
+ if(st){scBladePts(BLADE.p);BLADE.ok=true;return}
  const h=SK.GP[H.rightHand],R=SK.GR[H.rightHand],r=B[H.rightHand].r,t=vadd(h,r3v(R,vsub(SK.midRest,r)));BLADE.p.length=0;
  for(let u=.2;u<=1.001;u+=.1)BLADE.p.push([h[0]+(t[0]-h[0])*u,h[1]+(t[1]-h[1])*u,h[2]+(t[2]-h[2])*u]);BLADE.ok=true}
 // one cape segment against the blade, in 3D on the cloth sheet: the segment axis a (from its pitch th and the shared swing),
