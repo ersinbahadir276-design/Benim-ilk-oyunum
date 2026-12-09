@@ -239,7 +239,7 @@ function foxPet(f,dt,dp){if(!P.alive){f.tyaw=f.yaw;return 0}if(dp>70){foxNear(f)
 const FWARN={on:1,fight:16,near:7,hideD:8,calm:3,scan:.5,r:32,rCrouch:40,hold:2.6,mark:9,again:90,dip:.12};
 const fwCalm=(o)=>!!CBT_CALM[o.st]||(o.st==='alert'&&(o.aware||0)<.5);
 function foxFoeName(o){if(typeof wolves!=='undefined'&&wolves.includes(o))return'kurt';if(o.skel)return skelName(o).toLowerCase();
- if(typeof CROCS!=='undefined'&&CROCS.includes(o))return'timsah';if(typeof DRAGON!=='undefined'&&o===DRAGON)return'ejderha';return o.big?'büyük goblin':o.archer?'goblin okçu':'goblin'}
+ if(typeof CROCS!=='undefined'&&CROCS.includes(o))return'timsah';if(o.spider)return'dev örümcek';if(typeof DRAGON!=='undefined'&&o===DRAGON)return'ejderha';return o.big?'büyük goblin':o.archer?'goblin okçu':'goblin'}
 function foxSide(o){const a=angd(Math.atan2(o.x-P.x,o.z-P.z),P.yaw);return Math.abs(a)<.7?'önünde':Math.abs(a)>2.3?'arkanda':a>0?'solunda':'sağında'}
 // nearest awake foe that makes this a fight (or null)
 function foxThreat(f){let best=null,bd=1e9;for(const o of foes()){if(o.buried||fwCalm(o))continue;const dk=Math.hypot(o.x-P.x,o.z-P.z),df=Math.hypot(o.x-f.x,o.z-f.z);
