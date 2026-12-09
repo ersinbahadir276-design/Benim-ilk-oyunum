@@ -14,7 +14,7 @@ Testler: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/
 
 | # | Özellik | Durum |
 |---|---|---|
-| 1 | Yüksek kaliteli erkek kahraman | **Devam ediyor** — Kael heykel modeli var (~22k üçgen, 58 kemik). Bacak zırhı, kol zırhı + eldivenler ve gövde zırhı (göğüs amblemi, kenar şeritleri, karın plakaları) 2026-12-09'da yenilendi. Kalan: miğfer detayı, pelerin, parmak eklemleri, sonra bütün model gözden geçirmesi |
+| 1 | Yüksek kaliteli erkek kahraman | **Devam ediyor** — Kael heykel modeli var (~22k üçgen, 58 kemik). Bacak zırhı, kol zırhı + eldivenler, gövde zırhı, miğfer ayrıntısı ve pelerin işlemesi 2026-12-09'da yenilendi (~26,7k üçgen). Kalan: sırt plakası ayrıntısı, pelerin kenarında renk geçişi, bütün modelin son gözden geçirmesi |
 | 2 | Gerçekçi 3B karakter animasyonları | Yapılmadı — tüm hareketler kodla üretilen pozlar; anahtar kareli klip sistemi yok |
 | 3 | Gönderilen GLB modellerin entegrasyonu | Kısmen — ejderha (kendi klipleriyle), elf gövdesi (kraliçe), saç GLB'si oyunda; diğerlerinden yalnızca iskelet oranları |
 | 4 | Çok sayıda hayvan ve yaratık | Kısmen — kurt, goblin (3 tür), timsah, ejderha. Eski oyunda (yaban.html) 14 tür var ama Ay Kılıççısı'na taşınmadı |
@@ -64,11 +64,26 @@ Testler: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/
 - `data/models.js`, `dist/ay-kiliccisi.html`, kök `index.html` yeniden üretildi.
 - Testler: s-mech 47/47, s-loop 71/71 (ilk koşuda 70/71 — bir test ara sıra düşüyor, ikinci koşuda geçti), s-stance 11/11, s-save 1/1, s-ui 7/7, s-hero görüntüleri doğru.
 
+### 2026-12-09 (4. çalıştırma) — Özellik 1: miğfer ayrıntısı + pelerin işlemesi
+- Bu dal `ccr-70a30f22-t3a4dj` (gövde zırhı) üstüne kuruldu.
+- `ay-kiliccisi/tools/sculpt/models/hero.mjs` (miğfer):
+  - **Boynuz kökleri:** her boynuzun dibinde bronz rozet, çevresinde koyu plaka halkası, boynuzu saran bronz bilezik (iki kademeli), rozet çevresinde 4 perçin (yüzeye x yönünde ışın yürüterek: `sideAt`). Önceden boynuzlar kafatasından doğrudan çıkıyordu.
+  - **Yanan T yarığı için bronz çerçeve** + dışında plaka boncuğu (renk siperliğe taşmasın diye).
+  - **Alt kenar şeridi** (yanlar ve arka; ön yüzde nefes delikleri olduğu için yok) + üstünde boncuk.
+  - **Alın şeridi** artık kafatasının arkasını da dolanıyor, arkada 7 perçin.
+- Pelerin:
+  - Yalnızca dış yüze işlenmiş kabartma iplik (yeni `thread` malzemesi: mat bronz iplik): yırtık eteğin üstünde **çift bronz şerit**, kürek kemikleri arasında **hilal ve yıldız arması** (göğüsteki işaretin büyüğü), arma çevresinde dikiş halkası. Delikler işlemeyi de yırtıyor; pelerin kemikleriyle birlikte hareket ediyor.
+  - Hem şeritlerin hem armanın çevresine kumaş renkli dikiş sırtları eklendi: ilk denemede 3 mm kabartma 5 mm vokselde kayboluyor, sadeleştirici rengi pelerine yayıyordu.
+- Model: 25 100 → 26 654 üçgen. `data/models.js` yine 16 model.
+- `data/models.js`, `dist/ay-kiliccisi.html`, kök `index.html` yeniden üretildi.
+- Testler: s-mech 47/47, s-loop 71/71, s-stance 11/11, s-save 1/1, s-ui 7/7, s-perf hatasız; s-hero oyun içi görüntülerinde (miğfer yakın çekim, arka, koşu) yeni ayrıntılar görünüyor.
+- Bilinen küçük kusur: yandan yakın çekimde boynuz kökü ile alt kenar şeridi arasında yanakta hafif bronz renk izi var (sadeleştirici). Oyun kamerası mesafesinde fark edilmiyor.
+
 ### Not: dallar birleşmiyor
 Her zamanlanmış çalıştırma `main`'den yeni bir `ccr-70a30f22-*` dalı açıyor ve hiçbiri `main`'e birleşmedi (~250 dal). Bu yüzden işler birbirinden kopuk: örneğin `x93hif` dalında başka bir kahraman zırhı denemesi, `1f2b8m` (Ak Kurt), `a0h19t` (kaya golemleri), `g9916s`/`8fddrt` (örümcekler), `5stguz` (bataklık hortlakları), `xqy228` (dokunmatik yay nişanı) ayrı ayrı duruyor ve birbirini görmüyor. Kullanıcının hangi dalları `main`'e alacağına karar vermesi gerekiyor; o yapılana kadar her çalıştırma en son dalın üstüne kurulmalı.
 
 ## Sıradaki öncelikler
-1. Özellik 1 devam: miğfer ayrıntısı (yüz siperliği kenarları, boynuz kökleri), pelerin (kenar işlemesi, arması), sırt plakası; sonra özellik 1 bitmiş sayılabilir mi diye bütün modele bak.
+1. Özellik 1 son adım: sırt plakası (kürek kemiği plakaları, omurga sırtı — şu an pelerin ve kürk altında çoğu görünmüyor, gerekirse atla), yanaktaki bronz renk izi, sonra bütün modele bakıp özellik 1'i bitmiş say veya kalanları yaz.
 2. Özellik 2: kahraman için anahtar kareli animasyon klip sistemi (bekleme/yürüme/koşu/saldırı) + harmanlama.
 3. Dalların birleştirilmesi kullanıcıya bırakıldı (yukarıdaki not). Diğer dallarda model derleyen çalıştırmalar da bigGoblin/croc/elder'ı kaybetmiş olabilir — birleştirirken `data/models.js` içinde 16 model olduğunu denetle.
 4. s-loop'ta ara sıra düşen testi bul ve sağlamlaştır.

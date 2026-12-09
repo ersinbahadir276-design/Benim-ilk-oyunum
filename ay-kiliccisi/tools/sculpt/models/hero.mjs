@@ -169,15 +169,44 @@ export default function hero(ALL) {
   const hornPts = [[0.11, 1.97, 0.02], [0.165, 2.0, -0.03], [0.215, 2.06, -0.095], [0.235, 2.14, -0.17], [0.215, 2.2, -0.24]];
   C({ name: 'horns', mat: 'horn', bone: 'Head', rigid: true, k: 0.014, sdf: symX(disp(horn(hornPts, 0.037, 0.004), (x, y, z) => 0.0028 * Math.sin(Math.hypot(x - 0.11, y - 1.97, z - 0.02) * 115), 0.003)) });
   C({ name: 'helmRivets', mat: 'rivet', bone: 'Head', rigid: true, k: 0, sdf: symX(U(0, sphere([0.115, 1.925, 0.05], 0.0085), sphere([0.115, 1.89, -0.04], 0.0085), sphere([0.11, 1.97, -0.06], 0.0085))) });
+  // helm detail: horn-root bosses (bronze rosette in a dark plate ring, bronze collar, rivets), a bronze frame round the burning slit,
+  // a rolled lower rim with a bead above it, and the brow band carried round the back of the skull
+  const helmS = U(0.02, skull, prow), hb = hornPts[0], hd = v3.norm(v3.sub(hornPts[1], hornPts[0]));
+  const sideAt = (s, y, z) => { let x = 0.3; while (x > 0 && s.d(x, y, z) > 0) x -= 0.0005; return [x, y, z]; }; // march in from +x onto the surface
+  C({ name: 'hornBoss', mat: 'trim', bone: 'Head', rigid: true, k: 0.004, sdf: symX(I(0.003, skin(skull, 0.007, 0.004), sphere(hb, 0.066))) });
+  C({ name: 'hornBossRim', mat: 'plate', bone: 'Head', rigid: true, k: 0.003, sdf: symX(I(0.002, skin(skull, 0.0095, 0.004), shell(sphere(hb, 0.066), 0.0055))) });
+  C({ name: 'hornBossBead', mat: 'plate', bone: 'Head', rigid: true, k: 0.002, sdf: symX(I(0.002, skin(skull, 0.0065, 0.004), shell(sphere(hb, 0.081), 0.003))) });
+  C({ name: 'hornCollar', mat: 'trim', bone: 'Head', rigid: true, k: 0.004, sdf: symX(Sub(0.003, U(0.004, cone(v3.add(hb, v3.mul(hd, -0.01)), v3.add(hb, v3.mul(hd, 0.026)), 0.045, 0.042),
+    cone(v3.add(hb, v3.mul(hd, 0.03)), v3.add(hb, v3.mul(hd, 0.04)), 0.041, 0.039)), grow(skull, -0.004))) });
+  C({ name: 'hornBossRiv', mat: 'rivet', bone: 'Head', rigid: true, k: 0, sdf: symX(U(0, ...[0.6, 2.1, 3.7, 5.2].map((a) => sphere(v3.add(sideAt(skull, hb[1] + Math.sin(a) * 0.055, hb[2] + Math.cos(a) * 0.055), [0.006, 0, 0]), 0.0068)))) });
+  const slits = U(0, slitH, slitV);
+  C({ name: 'slitFrame', mat: 'trim', bone: 'Head', rigid: true, k: 0.002, sdf: Sub(0.002, I(0.002, skin(helmS, 0.0055, 0.004), grow(slits, 0.012)), grow(slits, 0.0025)) });
+  C({ name: 'slitBead', mat: 'plate', bone: 'Head', rigid: true, k: 0.002, sdf: Sub(0.002, I(0.002, skin(helmS, 0.0045, 0.004), shell(grow(slits, 0.021), 0.003)), breaths) });
+  const rimLo = plane([0, 1.785, 0], [0, -1, 0.3]), rimN = [0, 1, -0.3];
+  C({ name: 'helmRim', mat: 'trim', bone: 'Head', rigid: true, k: 0.003, sdf: Sub(0.002, I(0.003, skin(helmS, 0.006, 0.004), rimLo, plane([0, 1.803, 0], rimN), zcut(0.06, 1)), breaths, grow(cone([0, 1.6, 0.0], [0, 1.8, 0.0], 0.07, 0.068), 0.002)) });
+  C({ name: 'helmRimBead', mat: 'plate', bone: 'Head', rigid: true, k: 0.002, sdf: Sub(0.002, I(0.002, shell(grow(helmS, 0.0055), 0.0032), plane([0, 1.809, 0], [0, -1, 0.3]), plane([0, 1.817, 0], rimN), zcut(0.05, 1)), breaths) });
+  C({ name: 'browBand', mat: 'trim', bone: 'Head', rigid: true, k: 0.003, sdf: I(0.003, skin(skull, 0.0065, 0.004), slab(1.931, 1.947), zcut(0.07, 1)) });
+  C({ name: 'browBandRiv', mat: 'rivet', bone: 'Head', rigid: true, k: 0, sdf: U(0, ...[2.15, 2.6, 3.0, 3.28, -2.15, -2.6, -3.0].map((a) => sphere(surfAt(skull, 1.939, a, 0.0065, -0.012), 0.0062))) });
 
   // ------------------------------------------------------------ tattered cape (folds shaped before the shell so the cloth never tears into strips)
   const y0 = 1.63, y1 = 0.5;
   const folds = (x, y, z) => { const t = Math.max(0, Math.min(1, (y0 - y) / (y0 - y1))), a = Math.atan2(x, -z); return t * (0.016 * Math.sin(a * 9 + 1.2 * fbm(x * 3, y * 2, 0, 2)) + 0.008 * fbm(x * 9, y * 4, z * 9, 2)); };
   const hemCut = { d: (x, y, z) => (y1 + 0.03 + 0.07 * Math.max(0, fbm(x * 9, 0.3, z * 9, 3)) + 0.045 * Math.max(0, noise(x * 26, 1.7, z * 26))) - y, bb: [-1, y1, -1, 1, 3, 1] };
-  const capeD = I(0.004, shell(disp(cone([0, y0, 0.03], [0, y1, 0.1], 0.232, 0.41), folds, 0.03), 0.0075), zcut(-0.13, 1), hemCut, slab(0, y0 + 0.02));
+  const capeS = disp(cone([0, y0, 0.03], [0, y1, 0.1], 0.232, 0.41), folds, 0.03), capeClip = [zcut(-0.13, 1), hemCut, slab(0, y0 + 0.02)];
+  const capeD = I(0.004, shell(capeS, 0.0075), ...capeClip);
   const holes = U(0, ellipsoid([0.12, 0.66, -0.36], [0.03, 0.045, 0.1]), ellipsoid([-0.19, 0.76, -0.3], [0.022, 0.035, 0.1]));
   C({ name: 'cape', mat: 'cloth', k: 0.01, tau: 0.03, sdf: Sub(0.004, capeD, holes), boneFn: (x, y) => { const t = (y0 - y) / (y0 - y1);
     if (y > y0 - 0.08) return [['UpperChest', 1]]; return [['CapeA', Math.max(0, 1 - t * 2.2) + 1e-3], ['CapeB', Math.max(0, 1 - Math.abs(t - 0.5) * 2.2)], ['CapeC', Math.max(0, t * 2.2 - 1.2)]]; } });
+  // embroidery stitched on the outer face only (a thin raised layer over the cloth): a double bronze band above the torn hem
+  // and the Moon Swordsman's crescent and star between the shoulder blades; torn by the same holes, so it moves with the cloth
+  const capeFn = P[P.length - 1].boneFn, outer = (sdf, h = 0.0145) => Sub(0.002, I(0.002, Sub(0, grow(capeS, h), grow(capeS, 0.005)), ...capeClip, sdf), holes);
+  const zrod = (x, y, r) => cone([x, y, -0.75], [x, y, -0.05], r, r);
+  const capeMoon = Sub(0.002, zrod(0, 1.2, 0.088), zrod(-0.034, 1.226, 0.075));
+  const capeStar = U(0, ...[0, 1, 2, 3].map((i) => box([-0.024, 1.222, -0.4], [0.0055, 0.03, 0.35], rot.z(i * Math.PI / 4), 0.003)));
+  C({ name: 'capeHem', mat: 'thread', k: 0.002, tau: 0.03, boneFn: capeFn, sdf: outer(U(0, slab(0.672, 0.704), slab(0.716, 0.728))) });
+  C({ name: 'capeHemEdge', mat: 'cloth', k: 0.002, tau: 0.03, boneFn: capeFn, sdf: outer(U(0, slab(0.66, 0.666), slab(0.738, 0.744)), 0.0115) });
+  C({ name: 'capeSigil', mat: 'thread', k: 0.002, tau: 0.03, boneFn: capeFn, sdf: outer(U(0, capeMoon, I(0, capeStar, sphere([-0.024, 1.222, -0.3], 0.034)))) });
+  C({ name: 'capeSigilEdge', mat: 'cloth', k: 0.002, tau: 0.03, boneFn: capeFn, sdf: outer(shell(zrod(-0.01, 1.208, 0.112), 0.003), 0.0115) });
 
   // ------------------------------------------------------------ mirror the left side
   const swap = (n) => n.startsWith('left') ? 'right' + n.slice(4) : n.startsWith('right') ? 'left' + n.slice(5) : n;
@@ -196,6 +225,7 @@ export default function hero(ALL) {
       cloth: { col: [0.42, 0.06, 0.07], col2: [0.24, 0.035, 0.04], freq2: 5, var: 0.15, freq: 30, gloss: 0.12, dirt: 0.55, grad: [0.5, 1.2, [0.5, 0.5, 0.5]] },
       horn: { col: [0.36, 0.32, 0.28], col2: [0.6, 0.55, 0.46], freq2: 9, var: 0.18, freq: 60, gloss: 0.45, dirt: 0.5 },
       glow: { col: [1.0, 0.34, 0.12], em: 1, gloss: 0 },
+      thread: { col: [0.62, 0.45, 0.17], col2: [0.4, 0.28, 0.1], freq2: 40, var: 0.18, freq: 140, gloss: 0.4, metal: 0.45, dirt: 0.45, tint: 0 },
     },
   };
 }
