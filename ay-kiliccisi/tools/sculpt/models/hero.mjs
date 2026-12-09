@@ -87,6 +87,8 @@ export default function hero(ALL) {
   L({ name: 'pauldron', mat: 'plate', boneFn: pFn, rigid: true, k: 0.004, sdf: U(0.004, dome, lame1, lame2) });
   L({ name: 'pauldronTrim', mat: 'trim', boneFn: pFn, rigid: true, k: 0.003, sdf: U(0, I(0.004, shell(pd(1.0, 0.025, 0), 0.015), cutDome, plane(v3.add(shJ, [0, -0.008, 0]), [0.45, 1, 0]), xcut(0.135, -1)),
     I(0.004, shell(pd(1.15, -0.095, 0.04), 0.014), slab(1.48, 1.495), xcut(0.2, -1))) });
+  // rolled bead just above the lower lame's trim band: keeps the simplifier from smearing bronze up the lame's long face
+  L({ name: 'pauldronBead', mat: 'plate', boneFn: pFn, rigid: true, k: 0.002, sdf: I(0.002, shell(pd(1.15, -0.095, 0.04), 0.0135), slab(1.503, 1.51), xcut(0.2, -1)) });
   L({ name: 'pauldronSpikes', mat: 'plate', boneFn: pFn, rigid: true, k: 0.012, sdf: U(0.006, horn([[0.29, 1.76, -0.02], [0.33, 1.83, -0.05], [0.36, 1.9, -0.1]], 0.024), horn([[0.33, 1.73, 0.05], [0.38, 1.78, 0.07], [0.43, 1.82, 0.07]], 0.019)) });
   L({ name: 'pauldronRivets', mat: 'rivet', boneFn: pFn, rigid: true, k: 0, sdf: U(0, ...[0, 1, 2, 3, 4].map((i) => { const a = -1 + i * 0.5; return sphere(v3.add(shJ, [0.05 + 0.115 * Math.cos(a), 0.035, 0.12 * Math.sin(a)]), 0.0095); })) });
 
@@ -185,6 +187,12 @@ export default function hero(ALL) {
   const rimLo = plane([0, 1.785, 0], [0, -1, 0.3]), rimN = [0, 1, -0.3];
   C({ name: 'helmRim', mat: 'trim', bone: 'Head', rigid: true, k: 0.003, sdf: Sub(0.002, I(0.003, skin(helmS, 0.006, 0.004), rimLo, plane([0, 1.803, 0], rimN), zcut(0.06, 1)), breaths, grow(cone([0, 1.6, 0.0], [0, 1.8, 0.0], 0.07, 0.068), 0.002)) });
   C({ name: 'helmRimBead', mat: 'plate', bone: 'Head', rigid: true, k: 0.002, sdf: Sub(0.002, I(0.002, shell(grow(helmS, 0.0055), 0.0032), plane([0, 1.809, 0], [0, -1, 0.3]), plane([0, 1.817, 0], rimN), zcut(0.05, 1)), breaths) });
+  // cheek ridge: a low plate crease between the horn boss and the lower rim. Without vertices here the simplifier spanned the cheek
+  // with a few long triangles from boss to rim and the bronze colour bled diagonally across it
+  C({ name: 'cheekRidge', mat: 'plate', bone: 'Head', rigid: true, k: 0.003, sdf: Sub(0.002, I(0.003, skin(skull, 0.0045, 0.004), slab(1.852, 1.86), zcut(0.07, 1)), breaths) });
+  // rim stop: a short vertical plate ridge just in front of where the lower rim band ends on each cheek (the band's end vertices bled forward)
+  C({ name: 'rimStop', mat: 'plate', bone: 'Head', rigid: true, k: 0.002, sdf: Sub(0.002, I(0.002, skin(helmS, 0.005, 0.004), box([0, 1.82, 0.074], [0.4, 0.045, 0.0035], null, 0.002), symX(xcut(0.05, -1))), breaths) });
+  C({ name: 'cheekRidge2', mat: 'plate', bone: 'Head', rigid: true, k: 0.003, sdf: I(0.003, skin(skull, 0.0035, 0.004), slab(1.884, 1.889), zcut(0.05, 1), symX(xcut(0.07, -1))) });
   C({ name: 'browBand', mat: 'trim', bone: 'Head', rigid: true, k: 0.003, sdf: I(0.003, skin(skull, 0.0065, 0.004), slab(1.931, 1.947), zcut(0.07, 1)) });
   C({ name: 'browBandRiv', mat: 'rivet', bone: 'Head', rigid: true, k: 0, sdf: U(0, ...[2.15, 2.6, 3.0, 3.28, -2.15, -2.6, -3.0].map((a) => sphere(surfAt(skull, 1.939, a, 0.0065, -0.012), 0.0062))) });
 
