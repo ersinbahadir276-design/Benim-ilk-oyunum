@@ -11,6 +11,7 @@ Testler (Playwright + yazılımsal WebGL): `NODE_PATH=$(npm root -g) node test/h
 - `s-ui.js`, `s-save.js`, `s-portrait.js`, `s-perf.js` → dokunmatik, kayıt, dikey ekran, performans
 - `s-p2shots.js`, `s-p2portrait.js` → ekran görüntüleri (`test/out/`)
 - `s-undead.js` → iskelet savaşçılar (13 test + yakın çekim)
+- `s-rigstride.js` → insansı NPC adımı: hıza eşli yürüyüş + dünya adım kilidi (19 test)
 Hikâye ve karakterler: `SENARYO.md`. Yayın: claude.ai artifact XSyZ8dWNspYrNFxSMeMqp4 (aynı adrese güncellenir).
 
 ## Tasarım kararları (oyun yönetmeni notları)
@@ -102,6 +103,7 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - [ ] Dünya: ağaç, kaya, ev, kale (hâlâ eski düşük poligon) — sıradaki iş
 - [x] Oturum 10 (zamanlanmış 4): kurtlar eğimde — gövde zemine göre eğilir, gerekirse çöker, her pati kendi altındaki zemine basar (WFIK, 40-wolves.js; s-wolfik.js 11/11)
 - [x] Oturum 12 (zamanlanmış 6): kurt pati kilidi — yürüyüş/koşu artık sinüs değil: pati görev oranı kadar yerde kalır ve gövdenin aldığı yol kadar doğrusal süpürülür; değdiği nokta dünyada sabitlenir (dönüş, yan yan dolanma, hız değişimi), bacak gerilirse yumuşakça bırakılır. Adım hareket yönünü izler (çemberde yan adım, kalçadan yuvarlanma). Kayma (m / m): yürüyüş 0,34 → 0,05, koşu 0,18 → 0,03, dönüş 0,37 → 0,06, yan adım 0,57 → 0,05. WFIK.lock=0 eski davranış. Test: s-wolfstride.js 10/10.
+- [x] Oturum 13 (zamanlanmış 8): insansı NPC adım kilidi (45-rig.js `RGAIT`, `rigGaitLin`). `gaitPose(...,lin)`: faz yolla ilerler (köylü 4,4 / iskelet 4,2 / goblin 6,5 (kısa bacak, önce 4,2) / büyük goblin 2,2 / Veyra 4,6 rad/m); basan ayak yarım döngü boyunca gövdenin aldığı yol kadar doğrusal geri süpürülür, salınım smoothstep + diz kaldırma, taban basarken düz, kalça basan bacağın kirişinde iner. `rigFootIK(...,fl,u)`: değen ayak dünyada sabitlenir, duruşun son %20'sinde / durunca / aşırı uzanınca yumuşakça bırakılır; sabit ayak için kalça yana da döner (rZ). Kayma (m / m, düz): köylü 0,18 → 0,012, muhafız 0,20 → 0,022, iskelet 0,135 → 0,003, goblin 0,216 → 0,004, büyük goblin 0,12 → 0,002, Veyra 0,174 → 0,006; dönerek yürüyüş 0,175 → 0,087. RGAIT.lin=0 / RGAIT.lock=0 eski davranış. Test: s-rigstride.js 19/19.
 - [ ] Uzak mesafe LOD (ikinci, daha az üçgenli model) — köy kalabalığında gerekirse
 - [ ] Şeytan Kral'ın kolları ince; aşama 3 boss dövüşünde iyileştirilecek
 
