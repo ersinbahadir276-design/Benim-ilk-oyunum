@@ -24,6 +24,7 @@ const UNIQ={
  dragonbone:{slot:'weapon',n:'Ejder Kemiği',dmg:58,fx:'fire',d:'Ağır saldırı yerde alev izi bırakır.',mods:{dmg:15},look:{len:1.7,wid:.075,col:[.3,.1,.06],edge:[1,.55,.2],glow:[1,.4,.1]}},
  oath:{slot:'weapon',n:"Aldren'in Yemini",dmg:52,fx:'oath',d:'Savuşturma penceresi +%50, İnfaz %20 can yeniler.',mods:{agi:4,exe:30},look:{len:1.6,wid:.062,col:[.75,.78,.85],edge:[1,1,1],glow:[.7,.85,1]}},
  heart:{slot:'charm',n:"Hırlayan'ın Kalbi",fx:'rage2',d:'Öfke iki kat hızlı dolar. Zırh fısıldıyor.',mods:{rage:100,dmg:8}},
+ viper:{slot:'charm',n:"Yılan Rahibe'nin Gözü",fx:'venom',d:'Hafif vuruşların %35\'i zehirler (4 sn boyunca hasar). Zehir hasarı Rahibe\'nin yeşil ışığıyla parlar.',mods:{agi:4,crit:6}},
  veyra:{slot:'ring',n:'Kızıl Kor Mührü',fx:'ember',d:"Veyra'nın hediyesi: vuruşlar küçük alev patlamaları çıkarır.",mods:{crit:8,leech:3}}};
 let itemSeq=1;
 function rollRarity(tier){let w=RAR.map((r,i)=>r.w*(i<tier?0:1)*(i===tier?2:1));const t=w.reduce((a,b)=>a+b,0);let x=Math.random()*t;for(let i=0;i<w.length;i++){x-=w[i];if(x<=0)return i}return 0}
