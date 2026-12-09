@@ -701,6 +701,38 @@ function armIK(side,target,pole,axisDown,w){const H=HB,U=H[side+'UpperArm'],Lo=H
  SK.R[U]=r3m(r3t(PG),Gu);SK.R[Lo]=r3m(r3t(Gu),Gl);
  if(axisDown&&side==='right'){skUpdate();const g=SK.GR[Hd],cur=r3v(g,SK.gripAx),Gh=r3m(fromTo(vnorm(cur),axisDown),g);SK.R[Hd]=r3m(r3t(Gl),Gh)}
  skUpdate()}
+// ---------- terrain foot IK: on slopes and bumps each foot is planted on the ground under it, the pelvis drops for the
+// lower foot, the knee of the upper leg bends to absorb the step, and the sole tilts to the ground's slope.
+// Runs after applyPose (model space). `fik` keeps smoothed per-foot offsets so the body never snaps between frames.
+const FIK_OK={move:1,land:1,attack:1,charge:1,heavy:1,runatk:1,block:1,parry:1,gbreak:1,exec:1,shoot:1,drink:1,skill:1,hurt:1,assn:1};
+const fik={w:0,gL:0,gR:0,drop:0,nL:[0,1,0],nR:[0,1,0],dbg:null};
+function legIK(side,T){const H=HB,U=H[side+'UpperLeg'],Lo=H[side+'LowerLeg'],F=H[side+'Foot'],B=PLD.bones;
+ const S=SK.GP[U],K=SK.GP[Lo],L1=SK.L1,L2=SK.L2,st=vsub(T,S),d=cl(Math.hypot(...st),.08,L1+L2-.003),u=vnorm(st);
+ // bend plane: keep the current knee direction; a straight leg bends forward (+z is the hero's front)
+ let pv=vsub(vsub(K,S),vmul(u,vdot(vsub(K,S),u)));if(Math.hypot(...pv)<.01)pv=vsub([0,0,1],vmul(u,u[2]));const v=vnorm(pv);
+ const ca=cl((L1*L1+d*d-L2*L2)/(2*L1*d),-1,1),sa=Math.sqrt(1-ca*ca),E=vadd(S,vadd(vmul(u,L1*ca),vmul(v,L1*sa)));
+ const PG=SK.GR[SK.par[U]],Gu=r3m(fromTo(vnorm(r3v(SK.GR[U],vsub(B[Lo].r,B[U].r))),vnorm(vsub(E,S))),SK.GR[U]);
+ const Gl0=r3m(Gu,r3m(r3t(SK.GR[U]),SK.GR[Lo])),Gl=r3m(fromTo(vnorm(r3v(Gl0,vsub(B[F].r,B[Lo].r))),vnorm(vsub(vadd(S,vmul(u,d)),E))),Gl0);
+ SK.R[U]=r3m(r3t(PG),Gu);SK.R[Lo]=r3m(r3t(Gu),Gl)}
+function footIK(dt){const on=!!PLD&&!P.air&&FIK_OK[P.st]&&P.rag.ang<.02&&!P.pinBy,k=Math.min(1,(dt||0)*14);
+ fik.w=on?Math.min(1,fik.w+(dt||0)*6):Math.max(0,fik.w-(dt||0)*8);if(fik.w<=0||!PLD)return;
+ const H=HB,M=mtrs([P.x,P.y,P.z],[0,P.yaw,0]),sole=PLD.bones[H.leftFoot].r[1];
+ const probe=(b)=>{const f=SK.GP[b],w=mpt(M,[f[0],0,f[2]]),h=hAt(w[0],w[2]),wx=mpt(M,[f[0]+.12,0,f[2]]),wz=mpt(M,[f[0],0,f[2]+.12]);
+  return{g:cl(h-P.y,-.4,.4),n:vnorm([-(hAt(wx[0],wx[2])-h)/.12,1,-(hAt(wz[0],wz[2])-h)/.12])}};
+ const a=probe(H.leftFoot),b=probe(H.rightFoot);
+ fik.gL=lp(fik.gL,a.g,k);fik.gR=lp(fik.gR,b.g,k);fik.nL=vnorm(mix3(fik.nL,a.n,k));fik.nR=vnorm(mix3(fik.nR,b.n,k));
+ // pelvis drops so the lower foot can reach; never rises (the rig is already posed for flat ground)
+ const drop=Math.min(0,fik.gL,fik.gR)*fik.w;fik.drop=drop;
+ const keep={L:SK.GR[H.leftFoot],R:SK.GR[H.rightFoot]},tL=SK.GP[H.leftFoot].slice(),tR=SK.GP[H.rightFoot].slice();
+ // how planted each foot is in the flat-ground pose (1 = standing on it, 0 = lifted 12 cm or more mid-stride)
+ const plL=cl(1-(tL[1]-sole)/.12,0,1)*fik.w,plR=cl(1-(tR[1]-sole)/.12,0,1)*fik.w;
+ SK.root=[SK.root[0],SK.root[1]+drop,SK.root[2]];skUpdate();
+ // a swinging foot keeps its lift above the ground; only its base height follows the terrain
+ tL[1]+=fik.gL*fik.w;tR[1]+=fik.gR*fik.w;legIK('left',tL);legIK('right',tR);skUpdate();
+ // the foot keeps its posed world orientation, tilted onto the slope as much as it is planted
+ for(const[s,n,g0,pl]of[['left',fik.nL,keep.L,plL],['right',fik.nR,keep.R,plR]]){const F=H[s+'Foot'],tilt=fromTo([0,1,0],vnorm(mix3([0,1,0],n,pl*.85)));
+  SK.R[F]=r3m(r3t(SK.GR[SK.par[F]]),r3m(tilt,g0))}
+ skUpdate();fik.dbg={gL:fik.gL,gR:fik.gR,drop}}
 // ---- 31-hero.js
 // ===================== Kael, the Black Armor: our own armour design on the berserk_armor proportions =====================
 // Blackened plate, horned helm with a burning eye slit, wolf-fur mantle, tattered cape and a huge two-handed sword.
@@ -2348,7 +2380,7 @@ function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);
   updateLoot(dt);updateChests(dt);updatePosture(dt);updateRage(dt);updateLock(dt);updateBosses(dt);updateVeyra(dt);updateStory(dt);foeTicks(dt);updateBag(GT.time);updateSeals(GT.time);updateRings(dt);updateArrows(dt);checkStances();if(P.counterT>0)P.counterT-=dt;
   const lv=regionLevel(P.x,P.z);if(lv!==GT.lastLv){if(lv>SYS.lv+3)note('[!] Tehlikeli bölge: düşmanlar Sv.'+lv+' (sen Sv.'+SYS.lv+')','red');GT.lastLv=lv}
   const z=zoneAt(P.x,P.z);if(z!==lastZone){if(lastZone)note('Bölge: '+ZNAME[z]);lastZone=z}}
- poseTarget();applyPose(P.ps);PM=playerMatrix(dt);
+ poseTarget();applyPose(P.ps);footIK(dt);PM=playerMatrix(dt);
  if(P.pinBy){const w=P.pinBy,b=mpt(PM,SK.GP[w.part.bone]),ty=Math.atan2(b[0]-w.x,b[2]-w.z);w.yaw+=angd(ty,w.yaw)*.25;const gx=b[0]-Math.sin(w.yaw)*.95*w.sc,gz=b[2]-Math.cos(w.yaw)*.95*w.sc;w.x=lp(w.x,gx,.25);w.z=lp(w.z,gz,.25);w.y=hAt(w.x,w.z)}
  queueTelegraphs()}
 // enemies' visible tells on the ground
@@ -2440,7 +2472,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&++fN>150&&fAvg>30&&QUAL.QL<3){QUAL.QL++;fN=0;fAvg=20;size();grassGeo.n=Math.floor(grassFull*[1,1,.5,.25][QUAL.QL]/3)*3}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={P,IN,CAM,GT,SYS,BUF,wolves,GOBS,NPCS,CROCS,get DRAGON(){return DRAGON},BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,get PM(){return PM},mpt,r3v,press,
+ window.__G={P,IN,CAM,GT,SYS,BUF,FIK_OK,fik,get PLD(){return PLD},wolves,GOBS,NPCS,CROCS,get DRAGON(){return DRAGON},BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,
