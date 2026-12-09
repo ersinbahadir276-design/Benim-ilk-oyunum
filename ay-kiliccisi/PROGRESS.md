@@ -108,6 +108,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - [ ] Veyra yüzü: şimdiki doku düz; daha ifadeli yüz ve göz animasyonu
 - [ ] Kamera ağaç tacının içine girince saydamlaştırma
 
+- [x] Zamanlanmış görev 2026-12-09: kahraman kol zırhı (pazı/kolluk şekli, şerit + boncuk, perçin) ve çan ağızlı eldiven, boğumlar; s-ui SALDIR basılı tutma testi düzeltildi (7/7)
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.

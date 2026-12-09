@@ -14,7 +14,7 @@ Testler: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/
 
 | # | Özellik | Durum |
 |---|---|---|
-| 1 | Yüksek kaliteli erkek kahraman | **Devam ediyor** — Kael heykel modeli var (~22k üçgen, 58 kemik). Bacak zırhı yenilendi (2026-12-09). Kalan: kollar/eldivenler, gövde zırhı, miğfer detayı, pelerin |
+| 1 | Yüksek kaliteli erkek kahraman | **Devam ediyor** — Kael heykel modeli var (~22k üçgen, 58 kemik). Bacak zırhı (2026-12-09 sabah) ve kol zırhı + eldivenler (2026-12-09 öğle) yenilendi. Kalan: gövde zırhı (göğüs plakası ayrıntısı), miğfer detayı, pelerin, parmak eklemleri |
 | 2 | Gerçekçi 3B karakter animasyonları | Yapılmadı — tüm hareketler kodla üretilen pozlar; anahtar kareli klip sistemi yok |
 | 3 | Gönderilen GLB modellerin entegrasyonu | Kısmen — ejderha (kendi klipleriyle), elf gövdesi (kraliçe), saç GLB'si oyunda; diğerlerinden yalnızca iskelet oranları |
 | 4 | Çok sayıda hayvan ve yaratık | Kısmen — kurt, goblin (3 tür), timsah, ejderha. Eski oyunda (yaban.html) 14 tür var ama Ay Kılıççısı'na taşınmadı |
@@ -40,7 +40,21 @@ Testler: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/
 - Testler: s-mech 47/47, s-loop 71/71, s-stance 11/11, s-save 1/1, s-perf hatasız, s-hero ekran görüntüleri doğru.
   s-ui 6/7 — "SALDIR basılı tut = yükleme" testi **önceden de başarısız** (orijinal derlemede de 6/7; oturum 7'deki düğme düzeni değişikliğinden sonra test güncellenmemiş). Bu çalıştırmada değiştirilmedi.
 
+### 2026-12-09 (2. çalıştırma) — Özellik 1: kahraman kol zırhı ve eldivenler
+- Bu dal önceki çalıştırmanın dalının (`ccr-70a30f22-gcifrj`, bacak zırhı) üstüne kuruldu.
+- `ay-kiliccisi/tools/sculpt/models/hero.mjs`:
+  - **Pazubent (rerebrace):** düz koni yerine öne doğru pazı şişkinliği; omuzluk altında bindirmeli üst plaka, dirsek kenarında altın şerit + plaka boncuğu, 4 perçin.
+  - **Kolluk (vambrace):** dirseğin altında kas şişkinliği, ince bileğe doğru daralma, üstte omurga sırtı; iki uçta altın şerit + boncuk, arka dikişte 3 menteşe perçini.
+  - **Eldiven:** eski düz altın bilek halkası (rengi tüm kolluğa yayılıyordu) kaldırıldı; yerine bileğin üstüne açılan çan biçimli eldiven ağzı (çelik), altın dudak ve boncuk. El sırtı plakasında orta sırt, her parmak için ayrı kabarık boğum.
+  - Model: 22 044 → 23 188 üçgen.
+- `ay-kiliccisi/test/s-ui.js`: "SALDIR basılı tut" testi düzeltildi. Kod bilerek yüklemeyi 1,3 sn sonra kendiliğinden ağır saldırıya çeviriyor; test 2,5 sn bekleyip saldırı bittikten sonra bakıyordu. Artık 0,9 sn'de bakıyor. s-ui 7/7.
+- `data/models.js`, `dist/ay-kiliccisi.html`, kök `index.html` yeniden üretildi.
+- Testler: s-mech 47/47, s-loop 71/71, s-stance 11/11, s-save 1/1, s-ui 7/7, s-perf hatasız, s-hero ekran görüntüleri (önden, blok, ağır saldırı) doğru, deri bükülmesinde yırtılma yok.
+
+### Not: dallar birleşmiyor
+Her zamanlanmış çalıştırma `main`'den yeni bir `ccr-70a30f22-*` dalı açıyor ve hiçbiri `main`'e birleşmedi (~250 dal). Bu yüzden işler birbirinden kopuk: örneğin `x93hif` dalında başka bir kahraman zırhı denemesi, `1f2b8m` (Ak Kurt), `a0h19t` (kaya golemleri), `g9916s`/`8fddrt` (örümcekler), `5stguz` (bataklık hortlakları), `xqy228` (dokunmatik yay nişanı) ayrı ayrı duruyor ve birbirini görmüyor. Kullanıcının hangi dalları `main`'e alacağına karar vermesi gerekiyor; o yapılana kadar her çalıştırma en son dalın üstüne kurulmalı.
+
 ## Sıradaki öncelikler
-1. Özellik 1 devam: kollar ve eldivenler (şimdi düz silindir + bilezik), gövde zırhı (göğüs plakası ayrıntısı), pelerin; kullanıcı isteği "kahraman zırhını yeniden tasarla".
-2. s-ui'deki eski test: SALDIR basılı tutma davranışını şimdiki tasarıma göre doğrula ve testi ya da kodu düzelt.
-3. Özellik 2: kahraman için anahtar kareli animasyon klip sistemi (bekleme/yürüme/koşu/saldırı) + IK + harmanlama.
+1. Özellik 1 devam: gövde zırhı (göğüs plakası: amblem, kenar şeridi, karın plakaları), miğfer ayrıntısı, pelerin; sonra özellik 1 bitmiş sayılabilir mi diye bütün modele bak.
+2. Özellik 2: kahraman için anahtar kareli animasyon klip sistemi (bekleme/yürüme/koşu/saldırı) + harmanlama.
+3. Dalların birleştirilmesi kullanıcıya bırakıldı (yukarıdaki not).

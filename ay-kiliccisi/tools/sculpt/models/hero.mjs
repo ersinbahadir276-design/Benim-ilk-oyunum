@@ -73,16 +73,34 @@ export default function hero(ALL) {
 
   // ------------------------------------------------------------ arms: rerebrace, couter + fan, vambrace, mitten gauntlet
   const el = B.leftLowerArm;
-  L({ name: 'rerebrace', mat: 'plate', bone: 'leftUpperArm', rigid: true, k: 0.006, sdf: I(0.004, shell(cone([0.3, 1.652, 0], [0.47, 1.652, 0], 0.083, 0.073), 0.0095), xcut(0.31, -1), xcut(0.465, 1)) });
+  // rerebrace: biceps swell toward the front, an overlapping top lame under the pauldron, trim band + bead at the elbow edge, rivets
+  const xs = (x0, x1) => I(0, xcut(x0, -1), xcut(x1, 1));
+  const rrB = U(0.04, cone([0.3, 1.652, 0], [0.475, 1.652, 0], 0.08, 0.07), ellipsoid([0.385, 1.656, 0.016], [0.085, 0.074, 0.078]));
+  L({ name: 'rerebrace', mat: 'plate', bone: 'leftUpperArm', rigid: true, k: 0.006, sdf: I(0.004, shell(rrB, 0.0095), xs(0.33, 0.462)) });
+  L({ name: 'rerebraceLame', mat: 'plate', bone: 'leftUpperArm', rigid: true, k: 0.004, sdf: I(0.004, shell(grow(rrB, 0.008), 0.009), xs(0.3, 0.345)) });
+  L({ name: 'rerebraceTrim', mat: 'trim', bone: 'leftUpperArm', rigid: true, k: 0.003, sdf: I(0.003, shell(grow(rrB, 0.002), 0.011), xs(0.448, 0.466)) });
+  L({ name: 'rerebraceBead', mat: 'plate', bone: 'leftUpperArm', rigid: true, k: 0.003, sdf: I(0.002, shell(grow(rrB, 0.0095), 0.0035), xs(0.432, 0.443)) });
+  L({ name: 'rerebraceRiv', mat: 'rivet', bone: 'leftUpperArm', rigid: true, k: 0, sdf: U(0, ...[-0.9, 0, 0.9, 2.3].map((a) => sphere([0.36, 1.652 + Math.sin(a) * 0.087, Math.cos(a) * 0.087], 0.007))) });
   L({ name: 'couter', mat: 'plate', boneFn: () => [['leftLowerArm', 0.5], ['leftUpperArm', 0.5]], rigid: true, k: 0.005, sdf: U(0.008,
     I(0.004, shell(ellipsoid(el, [0.068, 0.072, 0.075]), 0.0095), zcut(-0.028, 1)), I(0.004, shell(ellipsoid(v3.add(el, [0, 0, -0.062]), [0.07, 0.07, 0.028], rot.x(0.2)), 0.008), zcut(-0.062, 1)),
     horn([v3.add(el, [0, 0, -0.08]), v3.add(el, [0.015, 0.008, -0.115]), v3.add(el, [0.04, 0.015, -0.14])], 0.016)) });
-  L({ name: 'vambrace', mat: 'plate', bone: 'leftLowerArm', rigid: true, k: 0.005, sdf: U(0.006, I(0.004, shell(cone([0.55, 1.652, 0], [0.735, 1.652, 0], 0.066, 0.056), 0.0095), xcut(0.56, -1), xcut(0.73, 1)),
-    I(0.003, cone([0.58, 1.712, 0], [0.71, 1.704, 0], 0.011, 0.009), slab(1.695, 1.73))) });
-  L({ name: 'cuff', mat: 'trim', bone: 'leftLowerArm', rigid: true, k: 0.004, sdf: I(0.004, shell(cone([0.705, 1.652, 0], [0.77, 1.652, 0], 0.06, 0.07), 0.0075), xcut(0.712, -1), xcut(0.765, 1)) });
+  // vambrace: forearm swell below the elbow tapering to a narrow wrist, keeled top ridge, trim + bead at the wrist, hinge rivets on the back seam
+  const vbB = U(0.045, cone([0.545, 1.652, 0], [0.745, 1.652, 0], 0.062, 0.05), ellipsoid([0.6, 1.654, 0.004], [0.085, 0.07, 0.071]));
+  L({ name: 'vambrace', mat: 'plate', bone: 'leftLowerArm', rigid: true, k: 0.005, sdf: U(0.006, I(0.004, shell(vbB, 0.0095), xs(0.555, 0.735)),
+    I(0.003, cone([0.575, 1.72, 0], [0.71, 1.7, 0], 0.0105, 0.008), xs(0.57, 0.72), plane([0, 1.69, 0], [0, -1, 0]))) });
+  L({ name: 'vambraceTrim', mat: 'trim', bone: 'leftLowerArm', rigid: true, k: 0.003, sdf: U(0, I(0.003, shell(grow(vbB, 0.002), 0.011), xs(0.72, 0.738)), I(0.003, shell(grow(vbB, 0.002), 0.011), xs(0.553, 0.566))) });
+  L({ name: 'vambraceBead', mat: 'plate', bone: 'leftLowerArm', rigid: true, k: 0.003, sdf: U(0, ...[[0.705, 0.715], [0.573, 0.583]].map(([a, b]) => I(0.002, shell(grow(vbB, 0.0095), 0.0035), xs(a, b)))) });
+  L({ name: 'vambraceRiv', mat: 'rivet', bone: 'leftLowerArm', rigid: true, k: 0, sdf: U(0, ...[0.6, 0.64, 0.68].map((x) => { const r = x < 0.62 ? 0.07 : 0.058 - (x - 0.64) * 0.1; return sphere([x, 1.652, -r - 0.004], 0.0068); })) });
+  // gauntlet: bell cuff flaring back over the wrist (trim lip + bead), domed back-of-hand plate with a centre ridge, raised knuckle bosses
+  const bell = cone([0.738, 1.652, 0], [0.8, 1.654, 0], 0.074, 0.058);
+  L({ name: 'gCuff', mat: 'plate', bone: 'leftHand', rigid: true, k: 0.004, sdf: I(0.004, shell(bell, 0.008), xs(0.746, 0.798)) });
+  L({ name: 'gCuffTrim', mat: 'trim', bone: 'leftHand', rigid: true, k: 0.003, sdf: I(0.003, shell(grow(bell, 0.002), 0.01), xs(0.736, 0.752)) });
+  L({ name: 'gCuffBead', mat: 'plate', bone: 'leftHand', rigid: true, k: 0.002, sdf: I(0.002, shell(grow(bell, 0.009), 0.0032), xs(0.758, 0.767)) });
   L({ name: 'palm', mat: 'leather', bone: 'leftHand', rigid: true, k: 0.01, sdf: box([0.81, 1.646, 0.0], [0.052, 0.023, 0.047], null, 0.016) });
-  L({ name: 'handPlate', mat: 'plate', bone: 'leftHand', rigid: true, k: 0.005, sdf: U(0.006, I(0.004, shell(ellipsoid([0.8, 1.64, 0], [0.07, 0.046, 0.058]), 0.008), slab(1.656, 1.7)),
-    cone([0.855, 1.672, 0.046], [0.855, 1.672, -0.046], 0.011, 0.011)) });
+  L({ name: 'handPlate', mat: 'plate', bone: 'leftHand', rigid: true, k: 0.005, sdf: U(0.006, I(0.004, shell(ellipsoid([0.8, 1.64, 0], [0.07, 0.046, 0.058]), 0.008), slab(1.656, 1.7), xcut(0.79, -1)),
+    I(0.003, tube([[0.8, 1.683, 0.0], [0.83, 1.688, 0.003], [0.852, 1.682, 0.006]], () => 0.0055), plane([0, 1.676, 0], [0, -1, 0]))) });
+  L({ name: 'knuckles', mat: 'plate', bone: 'leftHand', rigid: true, k: 0.006, sdf: U(0.008, cone([0.855, 1.673, 0.05], [0.855, 1.673, -0.048], 0.0105, 0.0095),
+    ...['Index', 'Middle', 'Ring', 'Little'].map((f) => ellipsoid([0.856, 1.678, B['left' + f + 'Proximal'][2]], [0.013, 0.012, 0.0125]))) });
   const kx = [B.leftMiddleProximal[0], B.leftMiddleIntermediate[0], B.leftMiddleDistal[0], B.leftMiddleDistal[0] + 0.028];
   ['Proximal', 'Intermediate', 'Distal'].forEach((seg, s) => {
     L({ name: 'mitt' + seg, mat: 'plate', boneFn: fingerW(seg), rigid: false, tau: 0.004, k: 0.004, sdf: U(0.004, box([(kx[s] + kx[s + 1]) / 2, 1.648, -0.001], [(kx[s + 1] - kx[s]) / 2 + 0.002, 0.016 - s * 0.001, 0.046 - s * 0.002], null, 0.013),
