@@ -9,7 +9,7 @@ const BUF={atk:-9,dodge:-9,jump:-9,inter:-9,hvy:-9};const press=(k)=>{BUF[k]=GT.
 const COST={light:[12,13,15],heavy:24,heavyMax:14,run:18,jumpAtk:16,dodge:18,jump:10,sprint:14};
 const PARRY_WIN=.24;
 // --------------------------------------------------------------- enemies the player can hit
-function foes(){const out=[];for(const w of wolves)if(!w.dead&&!w.tame)out.push(w);for(const g of GOBS)if(!g.dead)out.push(g);for(const c of CROCS)if(!c.dead)out.push(c);for(const s of SPIDERS)if(!s.dead)out.push(s);for(const g of GOLEMS)if(!g.dead)out.push(g);if(DRAGON&&!DRAGON.dead)out.push(DRAGON);return out}
+function foes(){const out=[];for(const w of wolves)if(!w.dead&&!w.tame)out.push(w);for(const g of GOBS)if(!g.dead)out.push(g);for(const c of CROCS)if(!c.dead)out.push(c);for(const s of SPIDERS)if(!s.dead)out.push(s);for(const g of GOLEMS)if(!g.dead)out.push(g);for(const g of WRAITHS)if(!g.dead&&g.st!=='gone')out.push(g);if(DRAGON&&!DRAGON.dead)out.push(DRAGON);return out}
 const isWolf=w=>wolves.includes(w);
 function foeHostile(f){return isWolf(f)?hostileSt(f):f.hostile()}
 function foeHurt(f,dmg,dx,dz,kind){return isWolf(f)?wolfHurt(f,dmg,dx,dz,P):f.hurt(dmg,dx,dz,kind)}
@@ -46,7 +46,7 @@ function knockDown(dir,power){const l=Math.hypot(dir[0],dir[1])||1,fx=dir[0]/l,f
  P.st='down';P.t=0;P.vx=fx*2.6*power;P.vz=fz*2.6*power;P.vy=0;P.air=false;P.sprintHeld=false;P.crouch=false;P.charge=0;P.struggle=0;P.jig=1;sfx.thud()}
 function die(){P.hp=0;P.st='dead';P.t=0;P.alive=false;P.berserk=0;P.lock=null;dropBag();SYS.deaths=(SYS.deaths||0)+1;if(P.pinBy){P.pinBy=null}if(P.td)cancelTakedown();if(P.rag.ang<.3){if(clipHas('death')){P.deathClip=true;P.rag.ang=0;P.rag.av=0;P.vx=-Math.sin(P.yaw)*.6;P.vz=-Math.cos(P.yaw)*.6;P.vy=0;P.sprintHeld=false;P.crouch=false;P.charge=0;P.jig=0}else knockDown([-Math.sin(P.yaw),-Math.cos(P.yaw)],.8)}P.st='dead';note('[Sistem] Öldün. Ruhun geri çağrılıyor…','red')}
 function respawn(){const al=SYS.altarAt!==undefined&&SYS.altarAt>=0?ALTARS[SYS.altarAt]:null,c=al?[al.x+1.6,al.z+1.6]:SYS.gate?[0,60]:[SPAWN[0],SPAWN[2]];SYS.flasks=SYS.flaskMax;P.x=c[0];P.z=c[1];P.hp=maxHP();P.sta=100;P.guard=100;P.st='move';P.t=0;P.rag.ang=0;P.rag.av=0;P.deathClip=false;P.inv=2;P.pinBy=null;P.alive=true;P.air=false;P.vy=0;P.lift=0;CAM.tx=P.x;CAM.tz=P.z;
- for(const w of wolves)if(!w.tame&&!w.dead){w.aware=0;if(hostileSt(w)){w.st='return';w.t=0}}for(const g of GOBS)g.calmDown&&g.calmDown();for(const c of CROCS)c.calmDown&&c.calmDown();for(const s of SPIDERS)s.calmDown();for(const g of GOLEMS)g.calmDown();if(DRAGON)DRAGON.calmDown();
+ for(const w of wolves)if(!w.tame&&!w.dead){w.aware=0;if(hostileSt(w)){w.st='return';w.t=0}}for(const g of GOBS)g.calmDown&&g.calmDown();for(const c of CROCS)c.calmDown&&c.calmDown();for(const s of SPIDERS)s.calmDown();for(const g of GOLEMS)g.calmDown();for(const g of WRAITHS)g.calmDown();if(DRAGON)DRAGON.calmDown();
  note('[Sistem] Yeniden doğdun.')}
 // --------------------------------------------------------------- starting actions
 function canAct(cost){if(P.sta<=0){note('Dayanıklılık yetersiz');return false}return true}
@@ -79,7 +79,7 @@ function startBlock(){if(P.guard<25){note('Savunma toparlanıyor…');return fal
 const ATK={light0:{r:2.75,arc:1.2,m:1,t:'hit'},light1:{r:2.75,arc:1.2,m:1.05,t:'hit'},light2:{r:2.9,arc:1.1,m:1.6,t:'big'},heavy:{r:3.2,arc:1.05,m:2.1,t:'big'},
  runatk:{r:3.0,arc:.95,m:1.5,t:'hit'},jumpatk:{r:2.7,arc:PI,m:1.8,t:'big'},stab:{r:1.4,arc:PI,m:99,t:'big'}};
 function doHit(kind,o){const S=curStance(),lt=kind.startsWith('light'),A=lt?{r:S.r,arc:S.arc,m:S.dm[P.combo]||1,t:P.combo>=S.combo-1?'big':'hit'}:kind==='heavy'?{r:ATK.heavy.r,arc:S.hvArc||ATK.heavy.arc,m:S.hvM,t:'big'}:ATK[kind],cnt=P.counterT>0;if(cnt)P.counterT=0;spawnArc(o&&o.spin?0:kind==='heavy'||kind==='jumpatk'?2:kind==='light1'?1:kind==='light2'?2:0);P.noise=14;let any=false;const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw);
- for(const f of foes()){if(o&&o.only&&!o.only(f))continue;const d=foeDist(f),dx=f.x-P.x,dz=f.z-P.z,dc=Math.hypot(dx,dz);if(d>A.r)continue;const sw=!!(o&&o.only);if(!sw&&dc>.8&&!f.hitPts&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>A.arc)continue;
+ for(const f of foes()){if(o&&o.only&&!o.only(f))continue;if(untouchable(f))continue;const d=foeDist(f),dx=f.x-P.x,dz=f.z-P.z,dc=Math.hypot(dx,dz);if(d>A.r)continue;const sw=!!(o&&o.only);if(!sw&&dc>.8&&!f.hitPts&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>A.arc)continue;
   if(!sw&&f.hitPts&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>A.arc+.5&&d>1)continue;if(f.alt&&f.alt()>2.2&&kind!=='jumpatk')continue;
   const sneak=!foeHostile(f)&&(f.aware||0)<.5&&f.st!=='mounted',weak=isWolf(f)?f.st==='recover':(f.open&&f.open()),air=f.st==='pounce';
   const adv=S.strong(f),crit=Math.random()*100<5+gear('crit');let dmg=weaponDmg()*(.9+rnd()*.2)*dmgMul()*(adv?1.25:1)*(cnt?1.8:1)*A.m*(kind==='heavy'?1+P.charge*.6:1)*(sneak?2:1)*(weak?1.5:1)*(air?1.4:1)*(crit?1.6:1)*(P.berserk>0?1.4:1)*(P.roarBuff>0?1.2:1);dmg=Math.round(dmg);let tag='';if(f.dmgK){dmg=Math.max(1,Math.round(dmg*f.dmgK(kind,dc>.3?dx/dc:fx,dc>.3?dz/dc:fz)));tag=f._tag||''}

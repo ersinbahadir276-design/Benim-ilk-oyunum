@@ -2,8 +2,8 @@
 // Posture: every hit pushes a foe's balance; heavy attacks and parries push most. A broken foe staggers and can be
 // EXECUTED (big damage, slow-motion). Rage fills while fighting; when full, ÖFKE turns the armour red: more damage,
 // no flinching, life steal. Skills are new moves, not just numbers, and unlock through the story and levels.
-const POSMAX={golem:300,spider:85,wolf:70,gob:55,big:190,croc:130,dragon:650,alpha:240,chief:340};
-function posKind(f){return f.golem?'golem':f.spider?'spider':isWolf(f)?(f.boss?'alpha':'wolf'):f===DRAGON?'dragon':GOBS.includes(f)?(f.boss?'chief':f.big?'big':'gob'):'croc'}
+const POSMAX={wraith:90,golem:300,spider:85,wolf:70,gob:55,big:190,croc:130,dragon:650,alpha:240,chief:340};
+function posKind(f){return f.wraith?'wraith':f.golem?'golem':f.spider?'spider':isWolf(f)?(f.boss?'alpha':'wolf'):f===DRAGON?'dragon':GOBS.includes(f)?(f.boss?'chief':f.big?'big':'gob'):'croc'}
 function addPosture(f,amt){if(f.dead)return;const k=posKind(f),max=POSMAX[k]*(f.lv?1+.05*(f.lv-1):1);f.pos=(f.pos||0)+amt*(1+gear('pos')/100)*(hasFx('posture')?1.35:1)*(P.berserk>0?1.5:1);f.posT=2.2;
  if(f.pos>=max){f.pos=0;breakFoe(f)}}
 function posFrac(f){const k=posKind(f),max=POSMAX[k]*(f.lv?1+.05*(f.lv-1):1);return cl((f.pos||0)/max,0,1)}
@@ -29,7 +29,7 @@ function unlockSkill(k,why){SYS.skills=SYS.skills||{};if(SYS.skills[k])return;SY
 function checkSkillUnlocks(){if(SYS.lv>=3)unlockSkill('spin');if(SYS.lv>=6)unlockSkill('dash');if(SYS.lv>=10)unlockSkill('slam')}
 function useSkill(){const k=SYS.skill;if(!k||!(SYS.skills||{})[k]){note('Henüz yetenek yok (Sv.3\'te açılır)');return}if(P.st!=='move'&&P.st!=='attack')return;P.cd=P.cd||{};if((P.cd[k]||0)>GT.clock){note(SKILLS[k].n+' hazır değil');return}
  if(P.sta<SKILLS[k].cost*.5){note('Dayanıklılık yetersiz');return}spend(SKILLS[k].cost);P.cd[k]=GT.clock+SKILLS[k].cd;P.st='skill';P.skill=k;P.t=0;P.hits=0;P.crouch=false;if(k==='dash'){P.inv=.45;aimAssist(9)}if(k==='slam'){P.vy=7.5;P.air=true;P.slamT=undefined;P.asw=0;P.aswStop=0;P.aswGnd=0}sfx.swing()}
-function skillHitAll(r,m,posAdd,knock){let any=false;for(const f of foes()){const d=foeDist(f);if(d>r)continue;if(f.alt&&f.alt()>2.2)continue;const dx=f.x-P.x,dz=f.z-P.z,k=Math.hypot(dx,dz)||1;
+function skillHitAll(r,m,posAdd,knock){let any=false;for(const f of foes()){const d=foeDist(f);if(d>r||untouchable(f))continue;if(f.alt&&f.alt()>2.2)continue;const dx=f.x-P.x,dz=f.z-P.z,k=Math.hypot(dx,dz)||1;
   const dmg=Math.round(weaponDmg()*dmgMul()*m*(.9+Math.random()*.2)),dead=foeHurt(f,dmg,dx/k,dz/k,'skill');addPosture(f,posAdd);any=true;const hp=f.hitPts?f.hitPts()[0]:[f.x,(f.y||0)+.8,f.z];spawnSparks(hp[0],hp[1],hp[2],8,[1,.9,.7]);floatText(hp[0],hp[1]+.4,hp[2],''+dmg,'crit');
   if(knock&&!dead&&!f.boss&&f!==DRAGON){f.kx=dx/k*7;f.kz=dz/k*7}if(dead)onFoeKilled(f,false)}if(any){sfx.hit();GT.stop=Math.max(GT.stop,.07);CAM.shake=Math.max(CAM.shake,.5);gainRage(5)}return any}
 function updateSkill(dt){const k=P.skill,t=P.t;P.vx*=Math.exp(-dt*8);P.vz*=Math.exp(-dt*8);

@@ -3,7 +3,7 @@
 // calls goblins, a stomp shockwave you jump over), never just more health.
 const BOSSES=[];const DEN=[-420,-225];
 function scaleWorld(){for(const w of wolves)if(!w.boss)scaleFoe(w,regionLevel(w.hx,w.hz),w.alpha?95:60);for(const g of GOBS)if(!g.boss)scaleFoe(g,regionLevel(g.hx,g.hz),g.skel?SKEL_HP:g.big?260:38);
- for(const c of CROCS)scaleFoe(c,regionLevel(c.hx,c.hz),120);for(const s of SPIDERS)scaleFoe(s,regionLevel(s.hx,s.hz),SPID.hp);for(const g of GOLEMS)scaleFoe(g,regionLevel(g.hx,g.hz),GOL.hp);if(DRAGON){DRAGON.lv=18}}
+ for(const c of CROCS)scaleFoe(c,regionLevel(c.hx,c.hz),120);for(const s of SPIDERS)scaleFoe(s,regionLevel(s.hx,s.hz),SPID.hp);for(const g of GOLEMS)scaleFoe(g,regionLevel(g.hx,g.hz),GOL.hp);for(const g of WRAITHS)scaleFoe(g,regionLevel(g.hx,g.hz),WRA.hp);if(DRAGON){DRAGON.lv=18}}
 function spawnBosses(){// Kül Yele: the alpha of the wolf den in the north-west forest
  const [x,z]=collide(DEN[0],DEN[1],1);const a=mkWolf(x,z,{alpha:true,yaw:0});a.boss=true;a.sc=1.75;a.title='KÜL YELE · ALFA KURT';scaleFoe(a,4,520);a.phase=1;a.howlT=0;a.ashen=true;BOSSES.push(a);
  for(let i=0;i<3;i++){const p=collide(x+Math.cos(i*2.1)*7,z+Math.sin(i*2.1)*7,.6);const w=mkWolf(p[0],p[1]);scaleFoe(w,4,60);w.den=true}
@@ -12,7 +12,7 @@ function spawnBosses(){// Kül Yele: the alpha of the wolf den in the north-west
 // status effects on foes: bleeding, the player's own fire trails, fear (fleeing after a war cry)
 function foeTicks(dt){for(const f of foes()){if(f.bleedT>0){f.bleedT-=dt;f.bleedAcc=(f.bleedAcc||0)+dt;if(f.bleedAcc>.5){f.bleedAcc=0;const d=Math.max(1,Math.round(f.bleedD||2)),dead=foeHurt(f,d,0,0,'bleed');floatText(f.x,(f.y||0)+1.3,f.z,''+d,'red');if(dead)onFoeKilled(f,false)}}
   if(f.fear&&GT.clock<f.fear&&!f.dead){const dx=f.x-P.x,dz=f.z-P.z,k=Math.hypot(dx,dz)||1;f.kx=dx/k*4.5;f.kz=dz/k*4.5;f.yaw=Math.atan2(dx,dz)}}
- for(const b of BURNS)if(b.mine&&b.t<b.life){b.tick=(b.tick||0)+dt;if(b.tick>.5){b.tick=0;for(const f of foes())if(Math.hypot(f.x-b.x,f.z-b.z)<1.4&&!(f.alt&&f.alt()>2)){const dead=foeHurt(f,Math.round(weaponDmg()*.25),0,0,'fire');if(dead)onFoeKilled(f,false)}}}}
+ for(const b of BURNS)if(b.mine&&b.t<b.life){b.tick=(b.tick||0)+dt;if(b.tick>.5){b.tick=0;for(const f of foes())if(Math.hypot(f.x-b.x,f.z-b.z)<1.4&&!(f.alt&&f.alt()>2)&&!untouchable(f)){const dead=foeHurt(f,Math.round(weaponDmg()*.25),0,0,'fire');if(dead)onFoeKilled(f,false)}}}}
 // ---------- per-frame boss brains (run before/after the normal creature AI)
 function updateBosses(dt){for(const b of BOSSES){if(b.dead)continue;const d=Math.hypot(P.x-b.x,P.z-b.z);
   if(isWolf(b)){// phase 2 at half health: howl (1.4 s, head up, "!"), calls the den; every 18 s again while it lives
