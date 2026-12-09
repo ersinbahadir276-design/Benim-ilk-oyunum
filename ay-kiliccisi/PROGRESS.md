@@ -134,8 +134,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 - [ ] Şeytan Kral Azgal: savaşılabilir model (aldrich iskelet oranları), Kül Kale bölgesi, 3 aşamalı final
 - [ ] Ejderha 2. aşama (öfkeli) + Kül Kanat sonrası manhwa
 - [ ] Yılan Rahibe boss'u (gwyndolin iskeleti), bataklık tapınağı zindanı
-- [ ] Gece yaratıkları (hortlak/iskelet), rastgele olaylar (pusu, kervan, kayıp çocuk), nadir yaratık Ak Kurt
-- [ ] Gizli zincirler: Ak Kurt, Soluk Avcı (SENARYO.md)
+- [ ] Gece yaratıkları (hortlak/iskelet), rastgele olaylar (pusu, kervan, kayıp çocuk) — nadir yaratık Ak Kurt YAPILDI (tur 75, `49s-whitewolf.js`)
+- [ ] Gizli zincirler: Soluk Avcı (SENARYO.md); Ak Kurt'un kendisi tur 75'te: gece Kara Orman'da, ürkek, meydan okur, %25'te boyun eğer, et ile tam güçte evcilleşir, kaydedilir (eksik: dolunay evresi, hikâye paneli)
 - [ ] Veyra'yı öldürme yolunun devamı (Hırlayan konuşmaları, farklı son)
 - [ ] Set bonusları, evcil yaratık güçlendirme ağacı
 - [ ] Mağaralar (gizli geçitler)

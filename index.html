@@ -2011,7 +2011,7 @@ function wolfMove(w,tx,tz,speed,dt,turn=7){const dx=tx-w.x,dz=tz-w.z,d=Math.hypo
  const ty=Math.atan2(dx,dz);w.yaw+=angd(ty,w.yaw)*Math.min(1,dt*turn);const f=Math.max(.25,Math.cos(angd(ty,w.yaw))),s=speed*f;
  const p=collide(w.x+Math.sin(w.yaw)*s*dt,w.z+Math.cos(w.yaw)*s*dt,.42*w.sc);w.x=p[0];w.z=p[1];w.spd=lp(w.spd,s,.25);w.ph+=s*dt*wolfRate(speed>4);w.grm=1;return d}
 function wolfFace(w,tx,tz,dt,rate=8){w.yaw+=angd(Math.atan2(tx-w.x,tz-w.z),w.yaw)*Math.min(1,dt*rate)}
-function wolfHurt(w,dmg,dirx,dirz,P){if(w.dead)return false;w.hp-=dmg;w.flash=1;w.kx=dirx*5.5;w.kz=dirz*5.5;w.aware=1;w.calm=0;
+function wolfHurt(w,dmg,dirx,dirz,P){if(w.dead)return false;if(w.white&&akHurt(w,dmg,dirx,dirz,P))return false;w.hp-=dmg;w.flash=1;w.kx=dirx*5.5;w.kz=dirz*5.5;w.aware=1;w.calm=0;
  if(w.hp<=0){w.dead=.001;w.st='dead';w.t=0;w.air=0;w.pitch=0;if(P.pinBy===w)P.pinBy=null;return true}
  if(w.st==='pin'){P.pinBy=null}
  // no stun-lock: a wolf already committed to an attack shrugs the hit off; the second hit in a row makes it leap away and counter
@@ -2028,6 +2028,7 @@ function updateWolf(w,P,dt,GS){
  const dx=P.x-w.x,dz=P.z-w.z,d=Math.hypot(dx,dz);
  if(w.st==='dead'){w.dead+=dt;w.roll=lp(w.roll,1.45,Math.min(1,dt*7));w.crouch=lp(w.crouch,.75,Math.min(1,dt*5));w.spd=0;w.jaw=.3;
   if(w.dead>150&&d>90){w.dead=0;w.st='idle';w.hp=w.max;w.x=w.hx;w.z=w.hz;w.roll=0;w.crouch=0;w.aware=0;w.tame=false;w.trust=0}w.y=hAt(w.x,w.z);return}
+ if(w.white&&akUpdate(w,P,dt,GS))return;
  w.roll=lp(w.roll,0,.2);
  if(w.st==='mounted'){w.spd=0;w.air=0;w.pitch=lp(w.pitch,.15,.2);w.crouch=lp(w.crouch,.85,.2);w.jaw=.7;w.hyaw=Math.sin(w.t*17)*.45*Math.max(0,1-w.t/2.2);w.tail=Math.sin(w.t*20)*.6;w.y=hAt(w.x,w.z);return}
  // ---------------- tamed companions
@@ -2056,7 +2057,7 @@ function updateWolf(w,P,dt,GS){
   if(w.unseen>4.5){w.st='search';w.t=0;break}
   if(d<6.2&&w.unseen<.6&&P.st!=='down'&&P.st!=='getup'){if(!tokenBusy()&&w.cd<=0&&!P.air&&P.st!=='td'||(!tokenBusy()&&w.cd<=0&&P.st==='td')){w.st='windup';w.t=0;w.dodged=false;w.resolved=false;GS.onWindup(w)}else{w.st='circle';w.t=0;w.dur=rr(.7,1.6)}}
   else if(d<3&&(P.st==='down'||P.st==='getup')){w.st='circle';w.t=0;w.dur=rr(.8,1.4)}
-  else{const bx=w.x,bz=w.z;wolfMove(w,w.unseen<.6?P.x:w.ls[0],w.unseen<.6?P.z:w.ls[1],6.6,dt);w.stuck=Math.hypot(w.x-bx,w.z-bz)<6.6*dt*.25?(w.stuck||0)+dt:0;if(w.stuck>.8){w.stuck=0;w.yaw+=w.strafe*1.3;w.kx=Math.sin(w.yaw)*6;w.kz=Math.cos(w.yaw)*6}}break;
+  else{const bx=w.x,bz=w.z;wolfMove(w,w.unseen<.6?P.x:w.ls[0],w.unseen<.6?P.z:w.ls[1],6.6*(w.spdK||1),dt);w.stuck=Math.hypot(w.x-bx,w.z-bz)<6.6*dt*.25?(w.stuck||0)+dt:0;if(w.stuck>.8){w.stuck=0;w.yaw+=w.strafe*1.3;w.kx=Math.sin(w.yaw)*6;w.kz=Math.cos(w.yaw)*6}}break;
  case'circle':{w.crouch=lp(w.crouch,.2,.2);const a=Math.atan2(w.x-P.x,w.z-P.z)+w.strafe*.9/Math.max(d,2),R=5.6,gx=P.x+Math.sin(a)*R,gz=P.z+Math.cos(a)*R,px=w.x,pz=w.z;
   const k=Math.hypot(gx-w.x,gz-w.z)||1,p=collide(w.x+(gx-w.x)/k*3.3*dt,w.z+(gz-w.z)/k*3.3*dt,.42);w.x=p[0];w.z=p[1];w.spd=lp(w.spd,3,.2);w.ph+=3*dt*wolfRate(false)*WGAIT.side;w.grm=WGAIT.side;wolfFace(w,P.x,P.z,dt,9);
   if(Math.hypot(w.x-px,w.z-pz)<3.3*dt*.3)w.strafe*=-1;
@@ -2068,7 +2069,7 @@ function updateWolf(w,P,dt,GS){
  case'pounce':{const u=Math.min(1,w.t/.5);w.x=lp(w.sx,w.ax,u);w.z=lp(w.sz,w.az,u);w.air=4*1.15*u*(1-u);w.pitch=lp(-.55,.5,u);w.crouch=lp(w.crouch,0,.3);w.jaw=.9;w.spd=0;
   const hx=w.x+Math.sin(w.yaw)*.55,hz=w.z+Math.cos(w.yaw)*.55,hd=Math.hypot(P.x-hx,P.z-hz);
   if(P.st==='dodge'&&!w.dodged&&!w.resolved){w.dodged=true;w.resolved=true;GS.onDodged(w)}// a dodge started during the leap always makes it miss
-  if(u>.18&&u<.8&&hd<1.05&&!w.resolved&&!w.dodged&&P.st!=='down'&&P.st!=='getup'&&P.st!=='dead'){const h=w.air,r=hitPlayer({src:w,dmg:4+(w.alpha?2:0),guard:30,dir:[Math.sin(w.yaw),Math.cos(w.yaw)],knock:'down',power:1,pin:true,name:'kurt'});
+  if(u>.18&&u<.8&&hd<1.05&&!w.resolved&&!w.dodged&&P.st!=='down'&&P.st!=='getup'&&P.st!=='dead'){const h=w.air,r=hitPlayer({src:w,dmg:(4+(w.alpha?2:0))*(w.dmgK||1),guard:30,dir:[Math.sin(w.yaw),Math.cos(w.yaw)],knock:'down',power:1,pin:true,name:'kurt'});
    if(r==='iframe'){if(!w.dodged){w.dodged=true;w.resolved=true;GS.onDodged(w)}}else{w.resolved=true;if(r==='hit'&&P.alive){GS.onPin(w,h);break}if(r==='block'||r==='guardbreak'){w.st='recover';w.t=0;w.air=0;w.pitch=0;w.kx=-Math.sin(w.yaw)*6;w.kz=-Math.cos(w.yaw)*6;w.cd=rr(1.4,2);break}if(r==='parry')break}}
   if(u>=1){const p=collide(w.x,w.z,.42);w.x=p[0];w.z=p[1];w.air=0;w.pitch=0;w.st='recover';w.t=0;w.cd=rr(1.4,2.4);w.kx=Math.sin(w.yaw)*4;w.kz=Math.cos(w.yaw)*4;if(!w.dodged&&hd>1.05){w.dodged=true;GS.onMiss(w)}}break}
  case'pin':w.spd=0;w.air=0;w.crouch=lp(w.crouch,.45,.2);w.pitch=lp(w.pitch,.35,.2);w.bt-=dt;w.jaw=lp(w.jaw,.15,.3);
@@ -2131,7 +2132,7 @@ function drawWolves(P,time){const near=wolves.filter(w=>!(w.dead>8)).map(w=>[Mat
   const rk=wolfReactEnv(w),rP=rk?w.hrF*WREACT.pitch*rk:0,rR=rk?-w.hrS*WREACT.roll*rk:0,rSh=rk*WREACT.shift*sc;
   let M=mmul(mtrs([w.x+(rk?w.hrX*rSh:0),w.y+H+w.air-sink+(w.roll*-.42*sc)-gnd.drop-Math.abs(rk)*WREACT.drop*sc,w.z+(rk?w.hrZ*rSh:0)],[0,w.yaw,0]),mtrs([0,0,0],[w.pitch+gnd.p+rP,0,0]));M=mmul(M,mtrs([0,0,0],[0,0,w.roll+rR]));
   for(let k=0;k<12;k++)M[k]*=sc;
-  const tintc=w.tame?[.9,1,1.12]:w.alpha?[.5,.5,.56]:[1,1,1],fl=w.flash;
+  const tintc=w.white?akTint(w):w.tame?[.9,1,1.12]:w.alpha?[.5,.5,.56]:[1,1,1],fl=w.flash;
   s.body.M=M;s.head.M=mroty(M,0,.3,.76,w.hpit+(w.st==='pin'?.5+Math.sin(time*30)*.12*w.jaw:w.st==='windup'?.25:0)+(rk?w.hrF*WREACT.head*rk:0),w.hyaw+(w.st==='pin'?Math.sin(time*26)*.3*w.jaw:0)+(rk?w.hrS*WREACT.hyaw*rk:0),0);
   s.jaw.M=mroty(s.head.M,0,-.055,.1,w.jaw*.75,0,0);s.tail.M=mroty(M,0,.1,-.62,w.st==='chase'||w.st==='pounce'?.5:w.st==='windup'?-.3:.1+Math.sin(time*2+w.ph)*.1,w.tail+Math.sin(time*(w.tame?10:3)+w.ph)*(w.tame?.5:.12)+(rk?w.hrS*WREACT.tail*rk:0),0);
   for(const o of[s.body,s.head,s.jaw,s.tail]){o.col=tintc;o.flash=fl}
@@ -4795,6 +4796,111 @@ function updateWebs(dt){if(!SPW.on)return;
  const w=SPW.wrap;if(w){const k=P.webT>0?Math.min(1,P.webT/.6):0;w.vis=k>0;if(k>0){w.M=mtrs([P.x,P.y,P.z],[0,P.yaw,0]);w.pos=[P.x,0,P.z];w.alpha=.7*k}}}
 // rest at an altar clears the web too
 function webReset(){P.webT=0;for(const p of SPW.patches){p.on=0;p.ob.vis=false}for(const g of SPW.globs){g.on=0;g.ob.vis=false}}
+// ---- 49s-whitewolf.js
+// ===================== Ak Kurt — the White Wolf (features 4 + 5) =====================
+// SENARYO.md: "dolunay gecesi Kara Orman'da beyaz bir kurt; evcilleştirilirse en güçlü yoldaş kurt."
+// One unique wolf on the normal wolf rig/model (40-wolves.js), drawn white (AKURT.tint) and bigger (AKURT.sc).
+// PRESENCE: it is only in the world at night (GT.night). At dusk it appears at its den in the Kara Orman (a howl and a
+//   note the first time each night); at dawn, unless it is fighting or has yielded, it trots off and is gone.
+//   While it is away it is not in `wolves` at all, so nothing else (AI, lock-on, radar) sees it.
+// SHY: seen by Kael standing within AKURT.shyR m, or sprinting within AKURT.runR m, it bolts ('aflee') and comes back
+//   to the den later. Crouched, Kael can creep in: it watches him ('awatch', head up, facing him). Within AKURT.closeR m
+//   it CHALLENGES him ('achal': a 1.6 s howl) and fights. Hitting it first also starts the fight.
+// FIGHT: the normal wolf combat AI (windup / pounce / circle / evade, parry, dodge), but bigger, faster (AKURT.chaseK),
+//   harder bites (AKURT.dmgK), and every pounce is followed by a quicker second pounce (the chain) — still telegraphed.
+//   It never dies: at AKURT.yieldK of its health it YIELDS ('ayield': lies down, head low, tail tucked). Leaving its
+//   den by more than AKURT.leash m makes it break off, heal and go home.
+// TAMING: crouch next to the yielded wolf and ETKİLEŞ with raw meat -> Kael kneels and feeds it -> tamed at FULL
+//   strength (ordinary tamed wolves get 75 %). Striking a yielded wolf (after a 1.2 s grace) is a betrayal: it flees,
+//   heals and the fight has to be won again. Feeding a wild Ak Kurt without a fight is refused.
+// COMPANION: follows Kael day and night, attacks any foe near him (not just wolves: goblins, skeletons, spiders,
+//   crocodiles; not the dragon), AKURT.bite damage per bite scaled by Kael's level. At 0 HP it goes down for
+//   AKURT.downT s and gets back up at half health (it never dies). Saved as SYS.akKurt and rejoins Kael on load.
+// AKURT.on=0 removes it.
+const AKURT={on:1,hp:180,sc:1.32,tint:[1.95,1.95,2.08],lvAdd:2,shyR:22,runR:32,seeR:40,seeRc:26,closeR:8.5,smellR:5,yieldK:.25,
+ grace:1.2,leash:75,chaseK:1.15,dmgK:1.8,chainT:.5,fleeV:9,fleeT:5,downT:20,bite:16,biteCd:.85,guardR:16,follow:2.8,
+ w:null,den:null,nightSeen:0,log:[]};
+function akLog(s){AKURT.log.push(s);if(AKURT.log.length>40)AKURT.log.shift()}
+// den: a dry, gentle spot deep in the Kara Orman, away from the spider nests and Kül Yele's den
+function akDenSpot(){const R=mkRng(9191);for(let k=0;k<4000;k++){const x=-560-R()*620,z=-650+R()*1300;
+  if(zoneAt(x,z)!=='dense'||depthAt(x,z)>0||waterAt(x,z)>-50&&hAt(x,z)<waterAt(x,z)+1)continue;
+  if(Math.abs(hAt(x+3,z)-hAt(x-3,z))+Math.abs(hAt(x,z+3)-hAt(x,z-3))>1.6)continue;
+  if(Math.hypot(x-DEN[0],z-DEN[1])<120)continue;if(SPIDERS.some(s=>Math.hypot(s.hx-x,s.hz-z)<70))continue;
+  if(typeof ALTARS!=='undefined'&&ALTARS.some(a=>Math.hypot(a.x-x,a.z-z)<40))continue;
+  const[cx,cz]=collide(x,z,1);if(akOpen(cx,cz,20).length<5)continue;return[cx,cz]}return collide(-820,420,1)}
+// directions (of 8) with a clear line of sight r m out: the den is a small glade, so Kael can be seen coming
+function akOpen(x,z,r){const out=[];for(let i=0;i<8;i++){const a=i*PI/4;if(los(x,z,x+Math.sin(a)*r,z+Math.cos(a)*r,1))out.push(a)}return out}
+function akInit(){if(!AKURT.on||AKURT.w)return;const[x,z]=akDenSpot();AKURT.den=[x,z];
+ const s0=_s,w=mkWolf(x,z,{yaw:0,sc:AKURT.sc});_s=s0;// keep the shared random stream untouched (tests replay it)
+ wolves.splice(wolves.indexOf(w),1);w.white=1;w.title='AK KURT';w.spdK=AKURT.chaseK;w.dmgK=AKURT.dmgK;scaleFoe(w,regionLevel(x,z)+AKURT.lvAdd,AKURT.hp);w.st='idle';AKURT.w=w;
+ if(SYS.akKurt){w.tame=true;akNear(w);wolves.push(w)}}
+function akNear(w){const a=P.yaw+PI-.9;const p=collide(P.x+Math.sin(a)*AKURT.follow,P.z+Math.cos(a)*AKURT.follow,.6);w.x=p[0];w.z=p[1];w.y=hAt(w.x,w.z);w.st='idle';w.t=0;w.dead=0;w.roll=0;w.crouch=0}
+const akIn=()=>!!AKURT.w&&wolves.includes(AKURT.w);
+function akShow(){const w=AKURT.w;if(akIn())return;w.x=AKURT.den[0];w.z=AKURT.den[1];w.y=hAt(w.x,w.z);w.st='idle';w.t=0;w.hp=w.max;w.aware=0;w.calm=0;w.air=0;w.pitch=0;w.crouch=0;w.roll=0;w.dead=0;w.kx=w.kz=0;w.chain=0;wolves.push(w);akLog('show')}
+function akHide(){const w=AKURT.w;const i=wolves.indexOf(w);if(i>=0)wolves.splice(i,1);if(P.pinBy===w)P.pinBy=null;akLog('hide')}
+// once per frame, before the wolf loop: night presence, the dusk howl
+function akTick(dt){const w=AKURT.w;if(!AKURT.on||!w)return;
+ if(w.tame){if(!akIn()){akNear(w);wolves.push(w)}return}
+ if(GT.night){if(!akIn())akShow();if(!AKURT.nightSeen){AKURT.nightSeen=1;if(Math.hypot(P.x-w.x,P.z-w.z)<500){sfx.howl&&sfx.howl();note('Kara Orman\'dan uzun, berrak bir uluma… Ak Kurt avda.','gold')}}}
+ else{AKURT.nightSeen=0;if(akIn()&&!hostileSt(w)&&w.st!=='ayield'&&w.st!=='achal'&&w.st!=='afade'){w.st='afade';w.t=0}}}
+const akTint=w=>w.tame?[1.85,1.95,2.15]:AKURT.tint;
+// takes the hit instead of wolfHurt when it returns true
+function akHurt(w,dmg,dx,dz,P){
+ if(w.tame){if(w.hp-dmg<=0){w.hp=0;w.st='adown';w.t=0;w.flash=1;w.air=0;w.pitch=0;note('Ak Kurt yere düştü — birazdan kalkar','red');return true}return false}
+ if(w.st==='ayield'){if(w.t<AKURT.grace)return true;w.st='aflee';w.t=0;w.hp=w.max;w.flash=1;AKURT.betray=(AKURT.betray||0)+1;akLog('betray');
+  note('[!] Boyun eğmiş kurda vurdun. Ak Kurt güvenini yitirdi ve kaçtı.','red');return true}
+ if(w.st==='aflee'||w.st==='afade')return true;
+ if(w.hp-dmg<=w.max*AKURT.yieldK){w.hp=Math.round(w.max*AKURT.yieldK);w.st='ayield';w.t=0;w.flash=1;w.kx=dx*4;w.kz=dz*4;w.air=0;w.pitch=0;w.aware=0;
+  if(P.pinBy===w)P.pinBy=null;if(!w.yielded){w.yielded=1;addXP(60,P)}akLog('yield');
+  note('[Sistem] Ak Kurt boyun eğdi! EĞİL ve ona çiğ et uzat (ETKİLEŞ).','gold');GT.stop=Math.max(GT.stop,.15);return true}
+ return false}
+// the White Wolf's own brain; returns true when it handled this frame (else the normal wolf combat AI runs)
+function akUpdate(w,P,dt,GS){const dx=P.x-w.x,dz=P.z-w.z,d=Math.hypot(dx,dz),den=AKURT.den,dd=Math.hypot(w.x-den[0],w.z-den[1]);
+ if(w.tame)return akCompanion(w,P,dt,d);
+ switch(w.st){
+ case'ayield':w.spd=lp(w.spd,0,.3);w.crouch=lp(w.crouch,.95,Math.min(1,dt*4));w.hpit=lp(w.hpit||0,.45,.1);w.hyaw=lp(w.hyaw,0,.1);w.jaw=lp(w.jaw,0,.2);w.tail=lp(w.tail,-.7,.1);
+  if(d<12)wolfFace(w,P.x,P.z,dt,1.5);if(d>40||w.t>90){w.st='aflee';w.t=0;w.hp=w.max;akLog('yieldGone')}w.y=hAt(w.x,w.z);return true;
+ case'achal':w.spd=lp(w.spd,0,.3);w.crouch=lp(w.crouch,0,.2);wolfFace(w,P.x,P.z,dt,6);w.hpit=lp(w.hpit||0,w.t<1.3?-.9:0,.2);w.jaw=w.t<1.3?.9:.3;
+  if(w.t>1.6){w.st='chase';w.t=0;w.hpit=0;w.aware=1;w.unseen=0;w.ls=[P.x,P.z];w.chain=0;GS.onAggro(w);akLog('fight')}w.y=hAt(w.x,w.z);return true;
+ case'aflee':case'afade':{w.hpit=lp(w.hpit||0,0,.2);w.crouch=lp(w.crouch,0,.2);w.jaw=lp(w.jaw,.2,.1);const k=d||1,ax=w.x-dx/k*20,az=w.z-dz/k*20;
+  wolfMove(w,ax,az,w.st==='afade'?6:AKURT.fleeV,dt,6);
+  if(w.st==='afade'){if(d>45||w.t>8){akHide();return true}}
+  else if(w.t>AKURT.fleeT&&d>30||w.t>12){w.st='return';w.t=0;w.aware=0;w.hp=w.max}w.y=hAt(w.x,w.z);return true}}
+ if(hostileSt(w)){// the fight: leash, the chained second pounce; the rest is the normal wolf combat AI
+  if(dd>AKURT.leash&&w.st!=='pounce'&&w.st!=='pin'){if(P.pinBy===w)P.pinBy=null;w.st='aflee';w.t=0;w.hp=w.max;w.air=0;w.pitch=0;note('Ak Kurt inine döndü','yel');akLog('leash');return true}
+  if(w.st==='recover'&&!w.chain&&w.t>.25&&d<8&&P.alive&&P.st!=='down'&&P.st!=='getup'){w.chain=1;w.st='windup';w.t=AKURT.chainT;w.dodged=false;w.resolved=false;GS.onWindup(w);akLog('chain')}
+  else if(w.st==='chase'||w.st==='circle')w.chain=0;return false}
+ // calm: perception of its own (farther sight, shy of a standing Kael)
+ w.seeT=(w.seeT||0)-dt;if(w.seeT<=0){w.seeT=.1;w.sees=P.alive&&d<(P.crouch?AKURT.seeRc:AKURT.seeR)&&Math.abs(angd(Math.atan2(dx,dz),w.yaw+w.hyaw))<SENSE.fov*1.2&&los(w.x,w.z,P.x,P.z,1)}
+ const loud=P.alive&&(P.sprinting&&d<AKURT.runR||(P.noise>0&&d<P.noise));if(!w.sees&&P.alive&&d<AKURT.smellR)w.sees=true;// close enough to smell him
+ if(w.sees||loud){if(!P.crouch&&d<AKURT.shyR||P.sprinting&&d<AKURT.runR||loud&&!w.sees){w.st='aflee';w.t=0;if(!AKURT.shyNote){AKURT.shyNote=1;note('Ak Kurt ürktü — EĞİL ve sessizce yaklaş','yel')}akLog('shy');w.y=hAt(w.x,w.z);return true}
+  if(d<AKURT.closeR){w.st='achal';w.t=0;sfx.howl&&sfx.howl();CAM.shake=Math.max(CAM.shake,.35);note('[!] Ak Kurt meydan okuyor! Yenersen boyun eğer.','red');akLog('challenge');w.y=hAt(w.x,w.z);return true}
+  w.st='awatch';w.spd=lp(w.spd,0,.3);wolfFace(w,P.x,P.z,dt,3);w.hpit=lp(w.hpit||0,-.25,.1);w.crouch=lp(w.crouch,0,.1);w.jaw=lp(w.jaw,0,.1);w.tail=lp(w.tail,0,.1);w.y=hAt(w.x,w.z);return true}
+ if(w.st==='awatch'){if(w.t>3){w.st='idle';w.t=0}w.y=hAt(w.x,w.z);return true}
+ w.hpit=lp(w.hpit||0,0,.1);
+ if(w.st==='return'){if(wolfMove(w,den[0],den[1],2.6,dt,3)<2||w.t>40){w.st='idle';w.t=0}w.y=hAt(w.x,w.z);return true}
+ if(w.st==='wander'){if(wolfMove(w,w.tx,w.tz,1.4,dt,3)<1||w.t>12){w.st='idle';w.t=0}w.y=hAt(w.x,w.z);return true}
+ w.st='idle';w.spd=lp(w.spd,0,.2);w.hyaw=Math.sin(w.t*.6+w.ph)*.6;if(w.t>rr(4,8)){w.st='wander';w.t=0;const a=rnd()*6.28,r=rr(3,12);w.tx=den[0]+Math.cos(a)*r;w.tz=den[1]+Math.sin(a)*r}
+ w.y=hAt(w.x,w.z);return true}
+// tamed: follow, guard Kael against any foe, go down instead of dying
+function akCompanion(w,P,dt,d){w.hpit=lp(w.hpit||0,0,.2);
+ if(w.st==='adown'){w.spd=0;w.crouch=lp(w.crouch,1,.2);w.roll=lp(w.roll,1.2,Math.min(1,dt*5));w.jaw=.3;if(w.t>AKURT.downT){w.st='idle';w.t=0;w.hp=Math.round(w.max*.5);w.roll=0;note('Ak Kurt yeniden ayağa kalktı','gold')}w.y=hAt(w.x,w.z);return true}
+ w.roll=lp(w.roll,0,.2);w.crouch=lp(w.crouch,0,.2);w.jaw=lp(w.jaw,0,.2);
+ let foe=null,fd=AKURT.guardR;for(const f of foes()){if(f===w||f.dead||f===DRAGON)continue;if(f.st==='ayield')continue;const q=Math.hypot(f.x-P.x,f.z-P.z);if(q<fd){fd=q;foe=f}}
+ if(foe){const q=Math.hypot(foe.x-w.x,foe.z-w.z);w.foe=foe;
+  if(q>1.7)wolfMove(w,foe.x,foe.z,8,dt);else{wolfFace(w,foe.x,foe.z,dt);w.spd=lp(w.spd,0,.3);if(w.cd<=0){w.cd=AKURT.biteCd;w.jaw=.9;const k=q||1,dmg=Math.round(AKURT.bite*lvMul(SYS.lv)/lvMul(1));
+    if(foeHurt(foe,dmg,(foe.x-w.x)/k,(foe.z-w.z)/k,'pet'))onFoeKilled(foe,true);AKURT.bites=(AKURT.bites||0)+1}}}
+ else{w.foe=null;const a=P.yaw+PI-.9,gx=P.x+Math.sin(a)*AKURT.follow,gz=P.z+Math.cos(a)*AKURT.follow,q=Math.hypot(gx-w.x,gz-w.z);
+  if(q>1.2)wolfMove(w,gx,gz,q>5?8:q>3?5:2,dt);else{w.spd=lp(w.spd,0,.2);wolfFace(w,P.x+Math.sin(P.yaw)*4,P.z+Math.cos(P.yaw)*4,dt,3)}
+  if(d>60)akNear(w)}
+ w.tail=Math.sin(w.t*8)*.45;w.y=hAt(w.x,w.z);return true}
+// ETKİLEŞ: feed the yielded White Wolf. Returns true when it handled the button.
+function akInteract(){const w=AKURT.w;if(!w||!akIn()||w.tame)return false;const d=Math.hypot(w.x-P.x,w.z-P.z);if(d>3.6)return false;
+ if(w.st!=='ayield'){if(!hostileSt(w))note('Ak Kurt elden yem almaz: önce gücünü göster');return!hostileSt(w)}
+ if(!P.crouch){note('Yavaş ol: EĞİL ve öyle yaklaş');return true}if(SYS.meat<1){note('Çiğ et yok (kurtlardan düşer, tüccardan alınır)');return true}
+ w.t=Math.min(w.t,5);startUse('kneel',[w.x,w.z],1.05,()=>akTame(w));return true}
+function akTame(w){if(w.tame||w.st!=='ayield'||SYS.meat<1)return;SYS.meat--;w.tame=true;w.hp=w.max;w.trust=100;w.calm=0;w.st='idle';w.t=0;w.crouch=0;
+ SYS.akKurt=1;SYS.tamed++;addXP(150,P);akLog('tamed');note('[Sistem] Ak Kurt seni lider kabul etti! En güçlü yoldaşın artık yanında (tam güç).','gold');save(P)}
 // ---- 50-system.js
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
@@ -5984,7 +6090,7 @@ function project(x,y,z){const m=VPm,w=m[3]*x+m[7]*y+m[11]*z+m[15];if(w<=.1)retur
 function floatText(x,y,z,txt,cls){const s=project(x,y,z);if(!s)return;const d=document.createElement('div');d.className='dmg '+(cls||'');d.textContent=txt;d.style.left=s[0]+'px';d.style.top=s[1]+'px';$('marks').appendChild(d);setTimeout(()=>{if(d.parentNode)d.parentNode.removeChild(d)},800)}
 const markEls=[];
 function markFor(a,kind){if(a.dead)return null;
- if(kind==='wolf'){const w=a;if(w.st==='windup')return['!','red'];if(w.tame)return['♥','tame'];if(w.calm>0)return['%'+w.trust,'tame'];if(!hostileSt(w)&&(w.aware>.25||w.st==='alert'||w.st==='search'))return['?','yel'];if(hostileSt(w)&&w.hp<w.max)return['','hpb'];return null}
+ if(kind==='wolf'){const w=a;if(w.white&&!w.tame){if(w.st==='ayield')return['♥?','tame'];if(w.st==='achal')return['!','red'];if(w.st==='awatch')return['?','yel']}if(w.st==='windup')return['!','red'];if(w.tame)return['♥','tame'];if(w.calm>0)return['%'+w.trust,'tame'];if(!hostileSt(w)&&(w.aware>.25||w.st==='alert'||w.st==='search'))return['?','yel'];if(hostileSt(w)&&w.hp<w.max)return['','hpb'];return null}
  if(kind==='npc'){if(a.st==='watch')return['!','yel'];return null}
  if(a.st==='windup'||a.st==='spit'||a.st==='open'||(kind==='dragon'&&(a.st==='claw'&&a.ct<2.7||a.st==='breath'&&a.ct<2.7)))return['!','red'];
  if(a.open&&a.open())return['★','gold'];if(!a.hostile()&&a.aware>.25)return['?','yel'];if(a.hostile()&&a.hp<a.max&&kind!=='dragon')return['','hpb'];return null}
@@ -6016,7 +6122,8 @@ function interact(){if(useBusy())return;const v=tdTarget(1.9);if(v&&!isWolf(v)){
  if(storyInteract())return;
  let n=null,nd=2.8;for(const o of NPCS){const d=Math.hypot(o.x-P.x,o.z-P.z);if(d<nd){nd=d;n=o}}if(n){startUse('inter',[n.x,n.z]);npcTalk(n);return}
  if(carcassInteract())return;
- let b=null,bd=3.2;for(const w of wolves){if(w.dead||w.tame)continue;const d=Math.hypot(w.x-P.x,w.z-P.z);if(d<bd){bd=d;b=w}}
+ if(akInteract())return;
+ let b=null,bd=3.2;for(const w of wolves){if(w.dead||w.tame||w.white)continue;const d=Math.hypot(w.x-P.x,w.z-P.z);if(d<bd){bd=d;b=w}}
  if(!b&&typeof berryInteract!=='undefined'&&berryInteract())return;
  if(!b&&typeof deerInteract!=='undefined'&&deerInteract())return;
  if(!b&&foxInteract())return;
@@ -6030,7 +6137,7 @@ function feedWolf(b){if(b.dead||b.tame||SYS.meat<1||hostileSt(b))return;SYS.meat
 // ---------- one simulation step
 let lastZone='';
 function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);
-  for(const w of wolves)if(Math.hypot(w.x-P.x,w.z-P.z)<170||w.tame||w.dead)updateWolf(w,P,dt,GS);
+  akTick(dt);for(const w of wolves)if(Math.hypot(w.x-P.x,w.z-P.z)<170||w.tame||w.dead)updateWolf(w,P,dt,GS);
   for(const g of GOBS)if(Math.hypot(g.x-P.x,g.z-P.z)<180)updateGob(g,dt);for(const n of NPCS)updateNpc(n,dt);for(const c of CROCS)if(Math.hypot(c.x-P.x,c.z-P.z)<200)updateCroc(c,dt);
   updateDragon(DRAGON,dt);updateFoxes(dt);updateDeer(dt);updateSpiders(dt);updateWebs(dt);if(typeof updateRavens!=='undefined')updateRavens(dt);GT.tod=(GT.tod+dt/600)%1;updateFx(dt);updateDragonFx(dt);
   updateLoot(dt);updateChests(dt);updatePosture(dt);updateRage(dt);updateLock(dt);updateBosses(dt);updateVeyra(dt);updateStory(dt);foeTicks(dt);updateBag(GT.time);updateSeals(GT.time);updateRings(dt);updateArrows(dt);checkStances();if(P.counterT>0)P.counterT-=dt;
@@ -6119,7 +6226,7 @@ function bindInput(){const btn=(id,down,up)=>{const el=$(id);el.addEventListener
 // QL tiers: 0 Yüksek, 1 Orta, 2 Düşük, 3 Çok düşük (resolution, grass density, draw distance, hero LOD from tier 2); each can be pinned per option (59b-gfxopts.js).
 // set(ql) is filled in by boot; fps30 caps rendering at 30 FPS (battery); frames/skips count rendered vs skipped rAF ticks.
 const QUAL={QL:0,names:['Yüksek','Orta','Düşük','Çok düşük'],set:()=>{},apply:()=>{},fpsShow:()=>{},frames:0,skips:0,fps:0};
-function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlayer(TX);buildFx();spawnWolves();spawnGoblins();spawnPatrols();spawnNpcs();spawnCrocs();dragonInit(TX);foxInit(TX);deerInit();spiderInit();spWebInit();ravenInit();buildAltars();buildChests();buildSeals();load();invInit();applyLooks();scaleWorld();spawnBosses();veyraInit();storyInit();checkStances();stanceHud();P.hp=maxHP();if(SYS.altarAt>=0&&ALTARS[SYS.altarAt]){const a=ALTARS[SYS.altarAt];P.x=a.x+1.6;P.z=a.z+1.6}CAM.tx=P.x;CAM.tz=P.z;bindInput();hudApply();
+function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlayer(TX);buildFx();spawnWolves();spawnGoblins();spawnPatrols();spawnNpcs();spawnCrocs();dragonInit(TX);foxInit(TX);deerInit();spiderInit();spWebInit();ravenInit();buildAltars();buildChests();buildSeals();load();invInit();applyLooks();scaleWorld();spawnBosses();akInit();veyraInit();storyInit();checkStances();stanceHud();P.hp=maxHP();if(SYS.altarAt>=0&&ALTARS[SYS.altarAt]){const a=ALTARS[SYS.altarAt];P.x=a.x+1.6;P.z=a.z+1.6}CAM.tx=P.x;CAM.tz=P.z;bindInput();hudApply();
  // save when the phone hides or closes the tab (mobile browsers kill background tabs)
  addEventListener('visibilitychange',()=>{if(document.hidden)save(P)});addEventListener('pagehide',()=>save(P));
  function size(){gfxApply();const r=Math.min(devicePixelRatio||1,GFX.resK);cv.width=Math.round(innerWidth*r);cv.height=Math.round(innerHeight*r)}size();addEventListener('resize',size);let fAvg=16,fN=0;const grassFull=grassGeo.n;
@@ -6137,7 +6244,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={updatePlayer,SPW,webPlayer,webTear,webSpeedK,webSwing,webPatch,webReset,spSpit,spSpitStart,spSpitWants,updateWebs,spWebInit,RAVEN,RAVENS,RFLOCKS,rslots,ravenFlush,ravenSwing,ravenNoise,ravenPose,ravenSpan,ravenAlertR,ravenCarcass,updateRavens,drawRavens,onFoeKilled,restAt,markFor,maxHP,SPIDERS,SPID,SPGRP,spiderInit,updateSpider,updateSpiders,spLegs,spBody,spFoot,spHome,spPose,drawSpiders,spPoisonTick,HUD,HUDB,hudApply,hudEditStart,hudEditEnd,hudReset,hudOri,hudScale,hudAlpha,hudJoySide,get grassGeo(){return grassGeo},GFX,GFXOPT,gfxApply,gfxCycle,gfxVal,SKB,skbOwns,BOWH,bowhOn,bowhInHand,bowhArm,bhHip,bhReady,bhFrame,bhFrameOf,bhMix,bhShotK,bdGripPt,SHEA,sheaOn,sheaGuardK,SHEA_KEEP,sheaArm,drawSheath,sheaInSheath,sheaFrames,sheaSnap,sheaShot,SCAB,scNow,scBone,scabStow,drawScabbard,scFrames,scBoneA,skinAll,get swordSkin(){return swordSkin},BOWD,bowDraw,drawBowDraw,heroBowTo,bdSource,GEAR,gearSim,drawGear,gearReset,gearThigh,gearHas,makeItem,HCRAFT,hcHas,hcNext,hcReady,hcReserve,hcTalk,hcQuestLine,berryCarry,hcWildMul,hcSeeMul,foxAlertR,canSee,storyInteract,roleNear,questFor,ROLES,useBow,carcassNear,DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxFloor,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={GS,AKURT,akInit,akTick,akUpdate,akHurt,akInteract,akTame,akShow,akHide,akIn,akDenSpot,akTint,akOpen,updatePlayer,SPW,webPlayer,webTear,webSpeedK,webSwing,webPatch,webReset,spSpit,spSpitStart,spSpitWants,updateWebs,spWebInit,RAVEN,RAVENS,RFLOCKS,rslots,ravenFlush,ravenSwing,ravenNoise,ravenPose,ravenSpan,ravenAlertR,ravenCarcass,updateRavens,drawRavens,onFoeKilled,restAt,markFor,maxHP,SPIDERS,SPID,SPGRP,spiderInit,updateSpider,updateSpiders,spLegs,spBody,spFoot,spHome,spPose,drawSpiders,spPoisonTick,HUD,HUDB,hudApply,hudEditStart,hudEditEnd,hudReset,hudOri,hudScale,hudAlpha,hudJoySide,get grassGeo(){return grassGeo},GFX,GFXOPT,gfxApply,gfxCycle,gfxVal,SKB,skbOwns,BOWH,bowhOn,bowhInHand,bowhArm,bhHip,bhReady,bhFrame,bhFrameOf,bhMix,bhShotK,bdGripPt,SHEA,sheaOn,sheaGuardK,SHEA_KEEP,sheaArm,drawSheath,sheaInSheath,sheaFrames,sheaSnap,sheaShot,SCAB,scNow,scBone,scabStow,drawScabbard,scFrames,scBoneA,skinAll,get swordSkin(){return swordSkin},BOWD,bowDraw,drawBowDraw,heroBowTo,bdSource,GEAR,gearSim,drawGear,gearReset,gearThigh,gearHas,makeItem,HCRAFT,hcHas,hcNext,hcReady,hcReserve,hcTalk,hcQuestLine,berryCarry,hcWildMul,hcSeeMul,foxAlertR,canSee,storyInteract,roleNear,questFor,ROLES,useBow,carcassNear,DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxFloor,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

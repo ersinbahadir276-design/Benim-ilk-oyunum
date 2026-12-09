@@ -45,7 +45,7 @@ function wolfMove(w,tx,tz,speed,dt,turn=7){const dx=tx-w.x,dz=tz-w.z,d=Math.hypo
  const ty=Math.atan2(dx,dz);w.yaw+=angd(ty,w.yaw)*Math.min(1,dt*turn);const f=Math.max(.25,Math.cos(angd(ty,w.yaw))),s=speed*f;
  const p=collide(w.x+Math.sin(w.yaw)*s*dt,w.z+Math.cos(w.yaw)*s*dt,.42*w.sc);w.x=p[0];w.z=p[1];w.spd=lp(w.spd,s,.25);w.ph+=s*dt*wolfRate(speed>4);w.grm=1;return d}
 function wolfFace(w,tx,tz,dt,rate=8){w.yaw+=angd(Math.atan2(tx-w.x,tz-w.z),w.yaw)*Math.min(1,dt*rate)}
-function wolfHurt(w,dmg,dirx,dirz,P){if(w.dead)return false;w.hp-=dmg;w.flash=1;w.kx=dirx*5.5;w.kz=dirz*5.5;w.aware=1;w.calm=0;
+function wolfHurt(w,dmg,dirx,dirz,P){if(w.dead)return false;if(w.white&&akHurt(w,dmg,dirx,dirz,P))return false;w.hp-=dmg;w.flash=1;w.kx=dirx*5.5;w.kz=dirz*5.5;w.aware=1;w.calm=0;
  if(w.hp<=0){w.dead=.001;w.st='dead';w.t=0;w.air=0;w.pitch=0;if(P.pinBy===w)P.pinBy=null;return true}
  if(w.st==='pin'){P.pinBy=null}
  // no stun-lock: a wolf already committed to an attack shrugs the hit off; the second hit in a row makes it leap away and counter
@@ -62,6 +62,7 @@ function updateWolf(w,P,dt,GS){
  const dx=P.x-w.x,dz=P.z-w.z,d=Math.hypot(dx,dz);
  if(w.st==='dead'){w.dead+=dt;w.roll=lp(w.roll,1.45,Math.min(1,dt*7));w.crouch=lp(w.crouch,.75,Math.min(1,dt*5));w.spd=0;w.jaw=.3;
   if(w.dead>150&&d>90){w.dead=0;w.st='idle';w.hp=w.max;w.x=w.hx;w.z=w.hz;w.roll=0;w.crouch=0;w.aware=0;w.tame=false;w.trust=0}w.y=hAt(w.x,w.z);return}
+ if(w.white&&akUpdate(w,P,dt,GS))return;
  w.roll=lp(w.roll,0,.2);
  if(w.st==='mounted'){w.spd=0;w.air=0;w.pitch=lp(w.pitch,.15,.2);w.crouch=lp(w.crouch,.85,.2);w.jaw=.7;w.hyaw=Math.sin(w.t*17)*.45*Math.max(0,1-w.t/2.2);w.tail=Math.sin(w.t*20)*.6;w.y=hAt(w.x,w.z);return}
  // ---------------- tamed companions
@@ -90,7 +91,7 @@ function updateWolf(w,P,dt,GS){
   if(w.unseen>4.5){w.st='search';w.t=0;break}
   if(d<6.2&&w.unseen<.6&&P.st!=='down'&&P.st!=='getup'){if(!tokenBusy()&&w.cd<=0&&!P.air&&P.st!=='td'||(!tokenBusy()&&w.cd<=0&&P.st==='td')){w.st='windup';w.t=0;w.dodged=false;w.resolved=false;GS.onWindup(w)}else{w.st='circle';w.t=0;w.dur=rr(.7,1.6)}}
   else if(d<3&&(P.st==='down'||P.st==='getup')){w.st='circle';w.t=0;w.dur=rr(.8,1.4)}
-  else{const bx=w.x,bz=w.z;wolfMove(w,w.unseen<.6?P.x:w.ls[0],w.unseen<.6?P.z:w.ls[1],6.6,dt);w.stuck=Math.hypot(w.x-bx,w.z-bz)<6.6*dt*.25?(w.stuck||0)+dt:0;if(w.stuck>.8){w.stuck=0;w.yaw+=w.strafe*1.3;w.kx=Math.sin(w.yaw)*6;w.kz=Math.cos(w.yaw)*6}}break;
+  else{const bx=w.x,bz=w.z;wolfMove(w,w.unseen<.6?P.x:w.ls[0],w.unseen<.6?P.z:w.ls[1],6.6*(w.spdK||1),dt);w.stuck=Math.hypot(w.x-bx,w.z-bz)<6.6*dt*.25?(w.stuck||0)+dt:0;if(w.stuck>.8){w.stuck=0;w.yaw+=w.strafe*1.3;w.kx=Math.sin(w.yaw)*6;w.kz=Math.cos(w.yaw)*6}}break;
  case'circle':{w.crouch=lp(w.crouch,.2,.2);const a=Math.atan2(w.x-P.x,w.z-P.z)+w.strafe*.9/Math.max(d,2),R=5.6,gx=P.x+Math.sin(a)*R,gz=P.z+Math.cos(a)*R,px=w.x,pz=w.z;
   const k=Math.hypot(gx-w.x,gz-w.z)||1,p=collide(w.x+(gx-w.x)/k*3.3*dt,w.z+(gz-w.z)/k*3.3*dt,.42);w.x=p[0];w.z=p[1];w.spd=lp(w.spd,3,.2);w.ph+=3*dt*wolfRate(false)*WGAIT.side;w.grm=WGAIT.side;wolfFace(w,P.x,P.z,dt,9);
   if(Math.hypot(w.x-px,w.z-pz)<3.3*dt*.3)w.strafe*=-1;
@@ -102,7 +103,7 @@ function updateWolf(w,P,dt,GS){
  case'pounce':{const u=Math.min(1,w.t/.5);w.x=lp(w.sx,w.ax,u);w.z=lp(w.sz,w.az,u);w.air=4*1.15*u*(1-u);w.pitch=lp(-.55,.5,u);w.crouch=lp(w.crouch,0,.3);w.jaw=.9;w.spd=0;
   const hx=w.x+Math.sin(w.yaw)*.55,hz=w.z+Math.cos(w.yaw)*.55,hd=Math.hypot(P.x-hx,P.z-hz);
   if(P.st==='dodge'&&!w.dodged&&!w.resolved){w.dodged=true;w.resolved=true;GS.onDodged(w)}// a dodge started during the leap always makes it miss
-  if(u>.18&&u<.8&&hd<1.05&&!w.resolved&&!w.dodged&&P.st!=='down'&&P.st!=='getup'&&P.st!=='dead'){const h=w.air,r=hitPlayer({src:w,dmg:4+(w.alpha?2:0),guard:30,dir:[Math.sin(w.yaw),Math.cos(w.yaw)],knock:'down',power:1,pin:true,name:'kurt'});
+  if(u>.18&&u<.8&&hd<1.05&&!w.resolved&&!w.dodged&&P.st!=='down'&&P.st!=='getup'&&P.st!=='dead'){const h=w.air,r=hitPlayer({src:w,dmg:(4+(w.alpha?2:0))*(w.dmgK||1),guard:30,dir:[Math.sin(w.yaw),Math.cos(w.yaw)],knock:'down',power:1,pin:true,name:'kurt'});
    if(r==='iframe'){if(!w.dodged){w.dodged=true;w.resolved=true;GS.onDodged(w)}}else{w.resolved=true;if(r==='hit'&&P.alive){GS.onPin(w,h);break}if(r==='block'||r==='guardbreak'){w.st='recover';w.t=0;w.air=0;w.pitch=0;w.kx=-Math.sin(w.yaw)*6;w.kz=-Math.cos(w.yaw)*6;w.cd=rr(1.4,2);break}if(r==='parry')break}}
   if(u>=1){const p=collide(w.x,w.z,.42);w.x=p[0];w.z=p[1];w.air=0;w.pitch=0;w.st='recover';w.t=0;w.cd=rr(1.4,2.4);w.kx=Math.sin(w.yaw)*4;w.kz=Math.cos(w.yaw)*4;if(!w.dodged&&hd>1.05){w.dodged=true;GS.onMiss(w)}}break}
  case'pin':w.spd=0;w.air=0;w.crouch=lp(w.crouch,.45,.2);w.pitch=lp(w.pitch,.35,.2);w.bt-=dt;w.jaw=lp(w.jaw,.15,.3);
@@ -165,7 +166,7 @@ function drawWolves(P,time){const near=wolves.filter(w=>!(w.dead>8)).map(w=>[Mat
   const rk=wolfReactEnv(w),rP=rk?w.hrF*WREACT.pitch*rk:0,rR=rk?-w.hrS*WREACT.roll*rk:0,rSh=rk*WREACT.shift*sc;
   let M=mmul(mtrs([w.x+(rk?w.hrX*rSh:0),w.y+H+w.air-sink+(w.roll*-.42*sc)-gnd.drop-Math.abs(rk)*WREACT.drop*sc,w.z+(rk?w.hrZ*rSh:0)],[0,w.yaw,0]),mtrs([0,0,0],[w.pitch+gnd.p+rP,0,0]));M=mmul(M,mtrs([0,0,0],[0,0,w.roll+rR]));
   for(let k=0;k<12;k++)M[k]*=sc;
-  const tintc=w.tame?[.9,1,1.12]:w.alpha?[.5,.5,.56]:[1,1,1],fl=w.flash;
+  const tintc=w.white?akTint(w):w.tame?[.9,1,1.12]:w.alpha?[.5,.5,.56]:[1,1,1],fl=w.flash;
   s.body.M=M;s.head.M=mroty(M,0,.3,.76,w.hpit+(w.st==='pin'?.5+Math.sin(time*30)*.12*w.jaw:w.st==='windup'?.25:0)+(rk?w.hrF*WREACT.head*rk:0),w.hyaw+(w.st==='pin'?Math.sin(time*26)*.3*w.jaw:0)+(rk?w.hrS*WREACT.hyaw*rk:0),0);
   s.jaw.M=mroty(s.head.M,0,-.055,.1,w.jaw*.75,0,0);s.tail.M=mroty(M,0,.1,-.62,w.st==='chase'||w.st==='pounce'?.5:w.st==='windup'?-.3:.1+Math.sin(time*2+w.ph)*.1,w.tail+Math.sin(time*(w.tame?10:3)+w.ph)*(w.tame?.5:.12)+(rk?w.hrS*WREACT.tail*rk:0),0);
   for(const o of[s.body,s.head,s.jaw,s.tail]){o.col=tintc;o.flash=fl}
