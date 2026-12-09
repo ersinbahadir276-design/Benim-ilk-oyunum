@@ -4,7 +4,7 @@
 // rod bone). Here: a tall woman's torso in a scale bodice and a flaring cobra hood, a serpent-scale mask with green eye
 // slits, bell sleeves, a serpent staff in the right hand; below the waist one thick serpent body that bends down to the
 // ground and trails 2.8 m behind her; two vipers grow from her hips and strike on their own.
-// One mesh on 16 bones. Bind pose = rotations zero; PRIESTESS_RIG must match PRS in src/49v-priestess.js
+// One mesh on 17 bones (16 = the staff, pivoting at the right-hand grip PRIESTESS_RIG.GRIP, so the hands can grip it). Bind pose = rotations zero; PRIESTESS_RIG must match PRS in src/49v-priestess.js
 // (root = waist, H above the ground; +z forward, +x = her left).
 import { v3, rot, sphere, cone, ellipsoid, box, plane, torus, horn, U, Sub, I, shell, disp, symX, fbm } from '../sdf.mjs';
 
@@ -13,12 +13,13 @@ export const PRIESTESS_RIG = {
   SH: [[0.2, 0.6, 0], [-0.2, 0.6, 0]], EL: [[0.3, 0.32, 0.04], [-0.3, 0.32, 0.04]], WR: [[0.33, 0.06, 0.22], [-0.33, 0.06, 0.22]],
   T: [[0, -0.5, -0.08], [0, -1.0, -0.36], [0, -1.08, -0.96], [0, -1.1, -1.58], [0, -1.12, -2.18]], TIP: [0, -1.15, -2.8],
   SN: [[[0.19, -0.14, 0.05], [0.4, 0.1, 0.42]], [[-0.19, -0.14, 0.05], [-0.4, 0.1, 0.42]]],
+  GRIP: [-0.33, 0.04, 0.28],
 };
 const sst = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export default function priestess() {
   const { HEAD, CHEST, SH, EL, WR, T, TIP, SN } = PRIESTESS_RIG;
-  const bones = ['root', 'chest', 'head', 'uarmL', 'farmL', 'uarmR', 'farmR', 't1', 't2', 't3', 't4', 't5', 'snL1', 'snL2', 'snR1', 'snR2'];
+  const bones = ['root', 'chest', 'head', 'uarmL', 'farmL', 'uarmR', 'farmR', 't1', 't2', 't3', 't4', 't5', 'snL1', 'snL2', 'snR1', 'snR2', 'staff'];
   const P = [], add = (p) => { P.push(p); return p; }, Hd = (p) => v3.add(HEAD, p);
   const GROUND = -PRIESTESS_RIG.H;
   // ---------------------------------------------------------------- serpent body: a polyline from the waist to the tail tip
@@ -82,13 +83,13 @@ export default function priestess() {
     add({ name: 'fingers' + i, mat: 'claw', bone: fa, rigid: true, k: 0.003, sdf: U(0.004, ...fingers) });
   });
   // ---------------------------------------------------------------- serpent staff in the right hand: shaft, coiled serpent crook, gem
-  const g = v3.add(WR[1], [0, -0.02, 0.06]), top = v3.add(g, [0.02, 0.95, 0.05]), bot = v3.add(g, [-0.01, -1.15, -0.03]);
-  add({ name: 'shaft', mat: 'wood', bone: 'farmR', rigid: true, k: 0.004, sdf: disp(cone(bot, top, 0.018, 0.022), (x, y, z) => 0.003 * Math.sin(y * 60), 0.004) });
+  const g = PRIESTESS_RIG.GRIP, top = v3.add(g, [0.02, 0.95, 0.05]), bot = v3.add(g, [-0.01, -1.35, -0.035]);
+  add({ name: 'shaft', mat: 'wood', bone: 'staff', rigid: true, k: 0.004, sdf: disp(cone(bot, top, 0.018, 0.022), (x, y, z) => 0.003 * Math.sin(y * 60), 0.004) });
   const coil = []; for (let k = 0; k < 22; k++) { const a = k * 0.62, y = 0.38 + k * 0.026; coil.push(sphere(v3.add(g, [0.02 * (y / 0.95) + Math.cos(a) * 0.03, y, 0.05 * (y / 0.95) + Math.sin(a) * 0.03]), 0.013)); }
-  add({ name: 'coil', mat: 'gold', bone: 'farmR', rigid: true, k: 0.003, sdf: U(0.012, ...coil) });
+  add({ name: 'coil', mat: 'gold', bone: 'staff', rigid: true, k: 0.003, sdf: U(0.012, ...coil) });
   const crook = horn([top, v3.add(top, [0, 0.1, 0.02]), v3.add(top, [0, 0.16, 0.1]), v3.add(top, [0, 0.12, 0.18]), v3.add(top, [0, 0.05, 0.2])], 0.028, 0.008);
-  add({ name: 'crook', mat: 'gold', bone: 'farmR', rigid: true, k: 0.004, sdf: crook });
-  add({ name: 'staffGem', mat: 'gem', bone: 'farmR', rigid: true, k: 0.002, sdf: sphere(v3.add(top, [0, 0.08, 0.1]), 0.032) });
+  add({ name: 'crook', mat: 'gold', bone: 'staff', rigid: true, k: 0.004, sdf: crook });
+  add({ name: 'staffGem', mat: 'gem', bone: 'staff', rigid: true, k: 0.002, sdf: sphere(v3.add(top, [0, 0.08, 0.1]), 0.032) });
   // ---------------------------------------------------------------- hip vipers: neck from the hip, wedge head with eyes and fangs
   SN.forEach(([a, h], i) => {
     const s = i ? -1 : 1, b1 = i ? 'snR1' : 'snL1', b2 = i ? 'snR2' : 'snL2';

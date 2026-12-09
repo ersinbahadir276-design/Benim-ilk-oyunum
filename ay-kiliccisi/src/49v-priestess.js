@@ -11,7 +11,7 @@
 //   BOLT   (from 7–22 m, red "!"): the staff gem spits a venom orb that homes a little. Block, dodge or close in.
 //   Phase 2 (below 50 %): she hisses, sinks into the bog and reappears behind Kael (SUBMERGE), and fires bolts in a fan of three.
 // Reward: "Yılan Rahibe'nin Gözü" (legendary charm: venom — light blows can poison), XP, gold; SYS.priestess.
-const PRS={on:1,H:1.25,sc:1.15,CHEST:[0,.3,0],HEAD:[0,.78,.03],SH:[[.2,.6,0],[-.2,.6,0]],EL:[[.3,.32,.04],[-.3,.32,.04]],WR:[[.33,.06,.22],[-.33,.06,.22]],
+const PRS={on:1,H:1.25,sc:1.15,GRIP:[-.33,.04,.28],CHEST:[0,.3,0],HEAD:[0,.78,.03],SH:[[.2,.6,0],[-.2,.6,0]],EL:[[.3,.32,.04],[-.3,.32,.04]],WR:[[.33,.06,.22],[-.33,.06,.22]],
  T:[[0,-.5,-.08],[0,-1,-.36],[0,-1.08,-.96],[0,-1.1,-1.58],[0,-1.12,-2.18]],SN:[[[.19,-.14,.05],[.4,.1,.42]],[[-.19,-.14,.05],[-.4,.1,.42]]],
  temple:null,lv:10,hp:900,arenaR:17,wakeR:16,leash:34,chaseV:3.4,keep:2.8,dist:140,
  staff:{r:3.4,windup:.72,parry:.4,strike:.75,hits:[.32,.72],reach:3.7,arc:1.0,dmg:22,guard:34},
@@ -23,8 +23,8 @@ const PRS_HOSTILE={rise:1,chase:1,windup:1,strike:1,recover:1,stagger:1,sub:1};
 const PRS_SUB={dur:0};let PRIESTESS=null,PRSM=null,prsOrbGeo=null;const PRS_ORBS=[];
 function prsDef(){const W=PRS,d=[{p:-1,o:[0,0,0]},{p:0,o:W.CHEST},{p:1,o:vsub(W.HEAD,W.CHEST)},{p:1,o:vsub(W.SH[0],W.CHEST)},{p:3,o:vsub(W.EL[0],W.SH[0])},{p:1,o:vsub(W.SH[1],W.CHEST)},{p:5,o:vsub(W.EL[1],W.SH[1])}];
  d.push({p:0,o:W.T[0]});for(let i=1;i<5;i++)d.push({p:6+i,o:vsub(W.T[i],W.T[i-1])});
- for(const s of W.SN){const b=d.length;d.push({p:0,o:s[0]});d.push({p:b,o:vsub(s[1],s[0])})}return d}
-const PB={root:0,chest:1,head:2,ua:[3,5],fa:[4,6],t:[7,8,9,10,11],sn:[[12,13],[14,15]]};
+ for(const s of W.SN){const b=d.length;d.push({p:0,o:s[0]});d.push({p:b,o:vsub(s[1],s[0])})}d.push({p:4+2,o:vsub(W.GRIP,W.EL[1])});return d}
+const PB={root:0,chest:1,head:2,ua:[3,5],fa:[4,6],t:[7,8,9,10,11],sn:[[12,13],[14,15]],staff:16};
 // the temple: a dry mound in the swamp, away from altars; deterministic
 function prsTempleSpot(){const R=mkRng(5150);let best=null,bs=-1e9;for(let t=0;t<600;t++){const a=R()*6.283,r=90+R()*170,x=SWAMP[0]+Math.cos(a)*r,z=SWAMP[1]+Math.sin(a)*r;
   if(zoneAt(x,z)!=='swamp')continue;if(ALTARS.some(al=>Math.hypot(al.x-x,al.z-z)<45))continue;let dry=0;for(let k=0;k<8;k++){const b=k/8*6.283;dry+=hAt(x+Math.cos(b)*12,z+Math.sin(b)*12)>WATER_S?1:0}
@@ -59,8 +59,8 @@ function prsStart(g,mv){g.move=mv;g.st='windup';g.t=0;g.hits=0;g.openAt=-9;g.kx=
  if(mv==='tail'){g.tailCd=PRS.tail.cd*(g.phase>1?.75:1);g.ring=dangerRing(g.x,g.z,PRS.tail.R*g.sc*.9,PRS.tail.windup+.05,[.5,1,.4]);prsHiss(g,.6,.8)}
  else if(mv==='bolt'){g.boltCd=PRS.bolt.cd*(g.phase>1?.7:1);if(sfx.tone)sfx.tone(.7,300,900,.05,'sine')}
  else if(mv==='viper'){g.sn=rnd()<.5?0:1;prsHiss(g,.3,.6)}else if(sfx.growl)sfx.growl()}
-function prsStaffTip(g){const d=g.R&&g.R.def,W=d&&d.WR&&d.WR[PB.fa[1]],Pp=d&&d.WP&&d.WP[PB.fa[1]];if(!W)return[g.x,g.y+3,g.z];
- const o=r3v(W,vsub([PRS.WR[1][0]+.02,PRS.WR[1][1]+1.05,PRS.WR[1][2]+.16],PRS.EL[1]));return[Pp[0]+o[0]*g.sc,Pp[1]+o[1]*g.sc,Pp[2]+o[2]*g.sc]}
+function prsStaffTip(g){const d=g.R&&g.R.def,W=d&&d.WR&&d.WR[PB.staff],Pp=d&&d.WP&&d.WP[PB.staff];if(!W)return[g.x,g.y+3,g.z];
+ const o=r3v(W,[.02,1.05,.16]);return[Pp[0]+o[0]*g.sc,Pp[1]+o[1]*g.sc,Pp[2]+o[2]*g.sc]}
 function prsFire(g){const B=PRS.bolt,m=prsStaffTip(g),n=g.phase>1?3:1;for(let k=0;k<n;k++){const off=(k-(n-1)/2)*.22,dx=P.x-m[0],dz=P.z-m[2],a=Math.atan2(dx,dz)+off,dh=Math.hypot(dx,dz)||1,vy=(P.y+1-m[1])/dh*B.v;
   let o=PRS_ORBS.find(o=>!o.on);if(!o){o={ob:obj(prsOrbGeo,{unlit:1,shade:1,pos:[0,0,0],cull:120,col:[1,1,1]})};PRS_ORBS.push(o)}
   Object.assign(o,{on:1,x:m[0],y:m[1],z:m[2],vx:Math.sin(a)*B.v,vy,vz:Math.cos(a)*B.v,life:B.life,src:g,lv:g.lv});o.ob.vis=true;o.ob.em=[.5,1.3,.4]}
@@ -151,8 +151,77 @@ function prsPose(g,dt,time){g.wph=(g.wph||0)+dt*(1.2+Math.abs(g.spd)*1.6);const 
  for(const i of[0,1]){rot[PB.ua[i]]=eul(Z.ua[i][0],Z.ua[i][1],Z.ua[i][2]);rot[PB.fa[i]]=eul(Z.fa[i][0],Z.fa[i][1],Z.fa[i][2])}
  for(let i=0;i<5;i++)rot[PB.t[i]]=eul(Z.t[i][0]+(i===1?g.tp[0]:i===2?g.tp[1]:0)-(i===0?Z.lift*.5:0),Z.t[i][1],0);
  for(let i=0;i<2;i++){rot[PB.sn[i][0]]=eul(Z.sn[i*2][0],Z.sn[i*2][1],Z.sn[i*2][2]);rot[PB.sn[i][1]]=eul(Z.sn[i*2+1][0],Z.sn[i*2+1][1],Z.sn[i*2+1][2])}
+ if(PRSG.on)prsGrip(g,rot,dt,y);else if(g.R)g.R.def[PB.staff].o=vsub(PRS.GRIP,PRS.EL[1]);
  g.q={x:g.x,y,z:g.z,rot}}
 function drawPriestess(time){const g=PRIESTESS;for(const o of PRS_ORBS)if(o.on){const f=.8+.3*Math.sin(time*30);o.ob.em=[.5*f,1.3*f,.4*f]}
  if(!g)return;const d=Math.hypot(g.x-P.x,g.z-P.z);if(g.st==='gone'||d>PRS.dist||!g.q||(g.st==='dead'&&g.t>3)){rigHide(g.R);if(g.st==='dead'&&g.t>3)g.st='gone';return}
  const q=g.q;rigDraw(g.R,q.x,q.y,q.z,g.yaw,g.sc,q.rot,1.3);const ob=g.R.ob;ob.flash=g.flash;
  const pulse=g.st==='windup'?.5+.5*Math.sin(time*18):0,gl=1+pulse;ob.em=[.4*gl,1.1*gl,.4*gl];ob.col=g.st==='stagger'?[1.15,1.15,1.1]:g.phase>1?[1.05,.95,.95]:[1,1,1]}
+
+// ---- the staff in her hands (feature 2): the staff is its own bone (16) pivoting at the right-hand grip.
+// WALK: a walking staff — its butt is planted on the ground a little ahead of her right side and stays pinned there
+//   while she glides past (the staff tilts about the planted butt and slides through her fist), then it is lifted and
+//   swung forward to the next spot when it leans back too far or the hand would run off the shaft.
+// TWO: staff blows and the venom bolt are two-handed — the left hand takes the shaft below the right (two-bone arm IK).
+// PRAY: dormant, the left hand rests on the shaft above the right. FREE (tail spin, stagger, submerge, death): rigid in the fist.
+// PRSG.on=0 restores the old rigid staff. g.sg holds the state; PRSG.last the latest measurements (tests).
+const PRSG={on:1,lock:1,lean:.55,slideMin:-.36,slideMax:.32,swing:.2,ahead:.35,side:.08,lift:.14,w:9,low:-.25,last:null,
+ // two-handed staff path in the chest frame (x = her left, y up, z forward; model units): [right fist, staff direction]
+ K:{rest:[[-.04,.06,.3],[-.15,.9,.35]],cock:[[-.12,.16,.24],[-.35,.55,-.6]],chop:[[-.02,-.02,.4],[0,-.15,1]],sweep:[[.06,-.06,.36],[.85,-.1,.5]],aim:[[-.03,.06,.3],[-.2,1,.15]],thrust:[[-.04,.04,.42],[0,.2,1]]}};
+const PRSG_BOT=[-.01,-1.35,-.035],PRSG_A0=vnorm(vmul(PRSG_BOT,-1)),PRSG_LB=Math.hypot(...PRSG_BOT);// staff butt (from the grip), axis (butt -> grip), butt length
+const PRSG_C0=vnorm(vsub([0,0,1],vmul(PRSG_A0,PRSG_A0[2])));// the crook's side (forward) in the bind
+function prsFrame(d,h){const y=vnorm(d),z=vnorm(vsub(h,vmul(y,vdot(h,y)))),x=vcross(y,z);return[x[0],y[0],z[0],x[1],y[1],z[1],x[2],y[2],z[2]]}
+const PRSG_FB=prsFrame(PRSG_A0,PRSG_C0);
+function prsMode(g){const s=g.st;if(s==='dormant')return'pray';if((s==='windup'||s==='strike')&&(g.move==='staff'||g.move==='bolt'))return'two';
+ if(s==='chase'||s==='return'||s==='rise'||s==='recover'||(s==='windup'||s==='strike')&&g.move==='viper')return'walk';return'free'}
+// two-bone arm IK on (upper, fore) towards T; end effector = the palm (local point in the forearm's bind frame)
+function prsArmIK(def,rot,i,T,pole,w){const W=def.WR,Pw=def.WP,ua=PB.ua[i],fa=PB.fa[i],sh=PRS.SH[i],el=PRS.EL[i],wr=PRS.WR[i];
+ const u0=vsub(el,sh),pl=i?PRS.GRIP:vadd(wr,vmul(vnorm(vsub(wr,el)),.05)),f0=vsub(pl,el),a=Math.hypot(...u0)*PRSG.sc,b=Math.hypot(...f0)*PRSG.sc;
+ const S=Pw[ua],E0=Pw[fa],H0=vadd(E0,vmul(r3v(W[fa],f0),PRSG.sc)),Tt=vadd(H0,vmul(vsub(T,H0),w));
+ const v=vsub(Tt,S),L0=Math.hypot(...v),L=cl(L0,Math.abs(a-b)+.01,(a+b)*.999),n=vmul(v,1/(L0||1));
+ const pp=vsub(pole,vmul(n,vdot(pole,n))),m=vnorm(pp),cA=cl((a*a+L*L-b*b)/(2*a*L),-1,1),sA=Math.sqrt(1-cA*cA);
+ const E=vadd(S,vmul(vadd(vmul(n,cA),vmul(m,sA)),a)),u1=vmul(vsub(E,S),1/a),f1=vnorm(vsub(vadd(S,vmul(n,L)),E));
+ const Ru=r3m(fromTo(vnorm(r3v(W[ua],u0)),u1),W[ua]);rot[ua]=r3m(r3t(W[PB.chest]),Ru);const Rf0=r3m(Ru,rot[fa]||R3I);
+ const Rf=r3m(fromTo(vnorm(r3v(Rf0,f0)),f1),Rf0);rot[fa]=r3m(r3t(Ru),Rf);return{reach:L0/(a+b),err:Math.max(0,L0-(a+b)*.999)}}
+// where the two-handed staff is now: chest-frame [fist, direction] from the move's timing (same curves as prsTargets)
+function prsTwoKey(g){const K=PRSG.K,L=(A,B,t)=>[A[0].map((x,j)=>x+(B[0][j]-x)*t),A[1].map((x,j)=>x+(B[1][j]-x)*t)];
+ if(g.move==='bolt'){const a=g.st==='strike'?1:sst(0,PRS.bolt.windup*.85,g.t),f=g.st==='strike'?1:sst(PRS.bolt.windup*.6,PRS.bolt.windup,g.t);return L(L(K.rest,K.aim,a),K.thrust,f)}
+ const M=PRS.staff,S=M.strike,u=g.t,a=g.st==='windup'?sst(0,M.windup*.85,u):1,b1=g.st==='strike'?sst(M.hits[0]*S-.14,M.hits[0]*S+.03,u):0,b2=g.st==='strike'?sst(M.hits[1]*S-.14,M.hits[1]*S+.03,u):0;
+ return L(L(L(K.rest,K.cock,a),K.chop,b1),K.sweep,b2)}
+function prsGrip(g,rot,dt,y){const def=g.R.def,sc=g.sc,tmp=prsGrip.tmp||(prsGrip.tmp=new Float32Array(MAXB*12));PRSG.sc=sc;def[PB.staff].o=vsub(PRS.GRIP,PRS.EL[1]);
+ rigFK(def,rot,[g.x,y,g.z],g.yaw,sc,tmp,null);const W=def.WR,Pw=def.WP,fa=PB.fa[1],mode=prsMode(g),S=g.sg||(g.sg={pl:0,B:null,sw:0,slide:0,ww:mode==='walk'?1:0,wl:0,d:null,steps:0,from:null});
+ const fw=[Math.sin(g.yaw),0,Math.cos(g.yaw)],rt=[-Math.cos(g.yaw),0,Math.sin(g.yaw)],Rfa=W[fa];let grip=Pw[PB.staff].slice();const k=Math.min(1,(dt||1)*PRSG.w);
+ let dFree=r3v(Rfa,PRSG_A0),hFree=r3v(Rfa,PRSG_C0);let dT=dFree,hT=hFree,slideT=0,ikR=null;
+ // ----- two-handed moves: the right fist follows the staff path (arm IK), the staff takes the path's direction
+ const twoW=mode==='two'?1:0;S.wt=(S.wt||0)+(twoW-(S.wt||0))*(dt?Math.min(1,dt*(twoW?14:6)):1);
+ if(S.wt>.01&&g.st!=='dormant'){const kk=mode==='two'?prsTwoKey(g):S.lastKey||prsTwoKey(g);if(mode==='two')S.lastKey=kk;const C=W[PB.chest],Pc=Pw[PB.chest];
+  const Rt=vadd(Pc,vmul(r3v(C,kk[0]),sc));ikR=prsArmIK(def,rot,1,Rt,r3v(C,[-.7,-.5,-.5]),S.wt);rigFK(def,rot,[g.x,y,g.z],g.yaw,sc,tmp,null);
+  dFree=r3v(W[fa],PRSG_A0);hFree=r3v(W[fa],PRSG_C0);const Dk=vnorm(r3v(C,kk[1])),hk=r3v(C,[0,.7,.7]);dFree=vnorm(vadd(vmul(dFree,1-S.wt),vmul(Dk,S.wt)));hFree=vadd(vmul(hFree,1-S.wt),vmul(hk,S.wt));dT=dFree;hT=hFree;grip=Pw[PB.staff].slice()}
+ // ----- walking staff with a planted butt
+ const walk=mode==='walk'&&PRSG.lock;
+ if(walk){const spot=()=>{const vx=g.vx||0,vz=g.vz||0,am=PRSG.ahead*sc*(1-.6*cl((g.spd||0)/PRS.chaseV,0,1)),ax=grip[0]+fw[0]*am+rt[0]*PRSG.side*sc+vx*PRSG.swing,az=grip[2]+fw[2]*am+rt[2]*PRSG.side*sc+vz*PRSG.swing;return[ax,prsFloor(ax,az),az]};
+  if(!S.B){S.B=spot();S.pl=1;S.sw=0}
+  const reachB=(B)=>{const v=vsub(grip,B),L=Math.hypot(...v);return{d:vmul(v,1/(L||1)),slide:PRSG_LB*sc-L,tilt:Math.acos(cl(v[1]/(L||1),-1,1)),back:vdot(vsub(B,grip),fw)}};
+  if(S.pl){const r=reachB(S.B);// lift when it leans back past the limit, or the fist would run off the shaft
+   if((r.tilt>PRSG.lean&&r.back<0)||r.slide<PRSG.slideMin*sc||r.slide>PRSG.slideMax*sc||r.tilt>PRSG.lean*1.6){S.pl=0;S.sw=0;S.from=S.B.slice();S.steps++}}
+  if(!S.pl){S.sw+=dt||0;const u=Math.min(1,S.sw/PRSG.swing),to=spot(),e=u*u*(3-2*u),B=vadd(vmul(S.from||to,1-e),vmul(to,e));B[1]+=Math.sin(u*Math.PI)*PRSG.lift*sc;S.Bs=B;if(u>=1){S.B=to;S.pl=1;S.Bs=null}}
+  const B=S.pl?S.B:S.Bs,r=reachB(B);dT=r.d;hT=fw;slideT=cl(r.slide,PRSG.slideMin*sc,PRSG.slideMax*sc)/sc;if(!S.pl)slideT=cl(slideT,0,PRSG.slideMax)*.6}
+ else{S.B=null;S.pl=0;if(mode==='two'&&g.move==='bolt'){const tx=P.x-grip[0],tz=P.z-grip[2],L=Math.hypot(tx,tz)||1,a=g.st==='strike'?1:sst(PRS.bolt.windup*.6,PRS.bolt.windup,g.t);
+   dT=vnorm(vadd(vmul([tx/L,.12,tz/L],a),vmul(dFree,1-a)));hT=vadd(vmul([0,1,0],a),vmul(hFree,1-a))}
+  else if(mode==='pray'){dT=vnorm(vadd([0,1,0],vmul(fw,-.12)));hT=fw}}
+ // blend the staff direction between rigid-in-the-fist and the mode's target (smoothed; exact once the walking staff has settled)
+ const has=walk||mode==='pray'||mode==='two'&&g.move==='bolt';S.ww+=((has?1:0)-S.ww)*(dt?k:1);S.settle=walk?(S.settle||0)+(dt||1):0;
+ if(!S.d||!dt||walk&&S.settle>.3){S.d=dT.slice();S.h=hT.slice()}else if(has){S.d=vnorm(vadd(S.d,vmul(vsub(dT,S.d),k)));S.h=vadd(S.h,vmul(vsub(hT,S.h),k))}
+ const exact=walk&&S.settle>.3&&S.ww>.98,d=exact?S.d:vnorm(vadd(vmul(dFree,1-S.ww),vmul(S.d,S.ww))),h=exact?S.h:vadd(vmul(hFree,1-S.ww),vmul(S.h,S.ww));
+ S.slide=exact?slideT:S.slide+(slideT*S.ww-S.slide)*(dt?k:1);
+ const Rw=r3m(prsFrame(d,h),r3t(PRSG_FB));rot[PB.staff]=r3m(r3t(W[fa]),Rw);
+ // never through the ground: if the butt would sink, the staff slides up through the fist (to its limit)
+ if(!exact){const bw=r3v(Rw,PRSG_BOT),aw=r3v(Rw,PRSG_A0),by=grip[1]+(bw[1]+aw[1]*S.slide)*sc,fl=prsFloor(grip[0]+bw[0]*sc,grip[2]+bw[2]*sc)+.01;
+  if(by<fl&&aw[1]>.2){S.slide=Math.min(PRSG.slideMax,S.slide+(fl-by)/(aw[1]*sc));S.clamp=(S.clamp||0)+1}}
+ def[PB.staff].o=vadd(vsub(PRS.GRIP,PRS.EL[1]),r3v(rot[PB.staff],vmul(PRSG_A0,S.slide)));
+ // ----- left hand on the shaft (TWO: below the right fist, PRAY: above it)
+ const want=mode==='two'?1:mode==='pray'?1:0;S.wl+=(want-S.wl)*(dt?Math.min(1,dt*(want?14:6)):1);let ik=null,gripW=null;
+ if(S.wl>.01){rigFK(def,rot,[g.x,y,g.z],g.yaw,sc,tmp,null);const Gs=Pw[PB.staff],Rs=W[PB.staff],off=mode==='pray'?.17:PRSG.low;
+  gripW=vadd(Gs,vmul(r3v(Rs,PRSG_A0),off*sc));const C=W[PB.chest],pole=r3v(C,mode==='pray'?[.5,-.7,.1]:[.7,-.6,-.4]);
+  ik=prsArmIK(def,rot,0,gripW,pole,S.wl)}
+ PRSG.last={mode,ikR,wt:S.wt,pl:S.pl,B:S.B&&S.B.slice(),slide:S.slide,wl:S.wl,ik,gripW,steps:S.steps,d}}

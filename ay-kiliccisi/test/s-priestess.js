@@ -13,7 +13,7 @@ module.exports = async ({ page, shot, G, log }) => {
   const SH = !!process.env.SHOTS;
   // 0) boot: model, temple in the swamp, dormant, not hostile, boss title
   const boot = await G(() => { const g = __G, o = g.PRIESTESS; return { has: !!o, model: !!(o && o.R), bones: o && o.R.def.length, zone: o && g.zoneAt(o.hx, o.hz), st: o && o.st, hostile: o && o.hostile(), inFoes: g.foes().includes(o), lv: o && o.lv, max: o && o.max, title: o && o.title, temple: !!g.PRS.templeOb }; });
-  log('Yılan Rahibe: 16 kemikli model, Sisli Bataklık tapınağında dua ederek bekliyor', boot.has && boot.model && boot.bones === 16 && boot.zone === 'swamp' && boot.st === 'dormant' && !boot.hostile && boot.inFoes && boot.lv === 10 && boot.max > 900 && boot.temple, JSON.stringify(boot));
+  log('Yılan Rahibe: 17 kemikli model (asa kendi kemiği), Sisli Bataklık tapınağında dua ederek bekliyor', boot.has && boot.model && boot.bones === 17 && boot.zone === 'swamp' && boot.st === 'dormant' && !boot.hostile && boot.inFoes && boot.lv === 10 && boot.max > 900 && boot.temple, JSON.stringify(boot));
   // 1) wakes: far away nothing; within the wake radius she rises (2.1 s) and starts the fight
   const wake = await G(() => { const g = __G, o = g.PRIESTESS; __heroAt(o.hx + 40, o.hz, -Math.PI / 2); __tick(30); const far = o.st;
     __heroAt(o.hx, o.hz + 9, Math.PI); __tick(2); const st0 = o.st; __tick(140); return { far, st0, st: o.st, boss: g.X.bossTarget() === o }; });
