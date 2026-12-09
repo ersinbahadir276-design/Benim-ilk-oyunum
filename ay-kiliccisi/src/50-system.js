@@ -1,6 +1,6 @@
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
-const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,gfx:0,fps30:0,showFps:0,gGrass:0,gRes:0,gDist:0,gOut:0,gShadow:0,lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,foxes:[],walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,hides:0,berries:0,deer:[],dkills:0,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
+const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,gfx:0,fps30:0,showFps:0,gGrass:0,gRes:0,gDist:0,gOut:0,gShadow:0,hudS:2,hudA:0,hudL:0,hudP:{},lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,foxes:[],walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,hides:0,berries:0,deer:[],dkills:0,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
 const maxHP=()=>Math.round(110+(stat('vit')-5)*12+gear('hp')),dmgMul=()=>(1+(stat('str')-5)*.06+gear('dmg')/100)*(SYS.title==='Kurt Avcısı'?1.05:1),spdMul=()=>1+(stat('agi')-5)*.01,iframes=()=>.36+(stat('agi')-5)*.006+(SYS.dodgeLv-1)*.06,radarR=()=>30+(stat('per')-5)*4,xpNeed=()=>60*SYS.lv*SYS.lv+40;
 const QUESTS=[
  {id:'wake',name:'Uyanış',desc:'Çimenlerin arasında 40 m yürü',goal:40,get:()=>SYS.walked,xp:20},
@@ -67,7 +67,7 @@ function renderWin(P){const tabs=[['durum','DURUM'],['envanter','ENVANTER'],['ye
   '<div class="wr"><span>Grafik kalitesi</span><button id="gfx">'+(SYS.gfx>0?QUAL.names[SYS.gfx-1].toUpperCase():'OTOMATİK · '+QUAL.names[QUAL.QL])+'</button></div>'+
   '<div class="wr"><span>Pil tasarrufu (30 FPS sınırı)</span><button id="f30">'+(SYS.fps30?'AÇIK':'KAPALI')+'</button></div>'+
   '<div class="wr"><span>FPS göster</span><button id="sfps">'+(SYS.showFps?'AÇIK':'KAPALI')+'</button></div>'+
-  (typeof gfxRows==='function'?gfxRows():'')+
+  (typeof gfxRows==='function'?gfxRows():'')+(typeof hudRows==='function'?hudRows():'')+
   '<div class="wt2">MODELLER VE LİSANSLAR</div><div class="cr" style="opacity:.85;font-size:11px;line-height:1.4">Kahraman Kael: iskelet oranları «Berserk Armor» (Angy97, CC BY 4.0) modelinden alındı; zırh, miğfer, pelerin ve kılıç bu oyun için kodla tasarlandı. Yürüme, koşma, depar, çömelme ve bekleme hareketleri: «Universal Animation Library» — Quaternius, CC0 1.0 (Kael’in iskeletine aktarıldı).<br>'+
   'Şeytan Kral: «body base low poly elf» — Yamato (Sketchfab), CC BY 4.0; saç: «Long reddish hair for game» — CarlosTorresVFX (Sketchfab), CC BY 4.0.<br>'+
   'Veyra: iskelet oranları «Kawaiope» (chained_tan, CC BY 4.0); görünüş bu oyun için kodla tasarlandı.<br>Şeytan Kral oranları: «Aldrich» (9S, CC BY 4.0) iskeletinden ölçüldü.<br>'+
@@ -84,6 +84,7 @@ function renderWin(P){const tabs=[['durum','DURUM'],['envanter','ENVANTER'],['ye
  // graphics: Otomatik (0) lets the frame-time watchdog step quality down; 1..4 pin a tier (Yüksek..Çok düşük)
  const gx=$('gfx');if(gx)gx.addEventListener('click',()=>{SYS.gfx=((SYS.gfx|0)+1)%5;if(SYS.gfx>0)QUAL.set(SYS.gfx-1);save(P);renderWin(P)});
  $('winb').querySelectorAll('button[data-gfx]').forEach(b=>b.addEventListener('click',()=>{gfxCycle(b.dataset.gfx);save(P);renderWin(P)}));
+ if(typeof hudBind==='function')hudBind();
  const f3=$('f30');if(f3)f3.addEventListener('click',()=>{SYS.fps30=SYS.fps30?0:1;save(P);renderWin(P)});
  const sf=$('sfps');if(sf)sf.addEventListener('click',()=>{SYS.showFps=SYS.showFps?0:1;QUAL.fpsShow();save(P);renderWin(P)});
  $('winx').addEventListener('click',()=>toggleWin(P));try{if($('wmap'))drawMap($('wmap'))}catch(e){}}
