@@ -5,5 +5,5 @@ import fs from 'fs'; import path from 'path'; import zlib from 'zlib'; import { 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '../..'), cache = path.join(here, 'cache');
 fs.mkdirSync(cache, { recursive: true });
 const src = fs.readFileSync(path.join(root, 'data/models.js'), 'utf8');
-for (const m of src.matchAll(/^(\w+):"([^"]+)"/gm)) { const bin = zlib.gunzipSync(Buffer.from(m[2], 'base64')); const f = path.join(cache, m[1] + '.bin');
+for (const m of src.matchAll(/(?:^|\{)(\w+):"([^"]+)"/gm)) { const bin = zlib.gunzipSync(Buffer.from(m[2], 'base64')); const f = path.join(cache, m[1] + '.bin');
   if (fs.existsSync(f)) { console.log(m[1], 'already cached'); continue; } fs.writeFileSync(f, bin); console.log(m[1], bin.length + ' B'); }

@@ -31,8 +31,27 @@ export default function hero(ALL) {
   const cuirass = Sub(0.008, cuirSolid, neckHole, armHoles, engr);
   C({ name: 'cuirass', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.006, sdf: cuirass });
   C({ name: 'cuirRim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.004, U(0, I(0.004, grow(cuirSolid, 0.006), slab(1.3, 1.322)), I(0.004, grow(cuirSolid, 0.006), shell(neckHole, 0.012))), neckHole, armHoles) });
-  for (let i = 0; i < 3; i++) { const y1 = 1.315 - i * 0.05;
-    C({ name: 'lame' + i, mat: 'plate', bone: i < 2 ? 'Spine' : 'Hips', rigid: true, k: 0.004, sdf: I(0.006, ellipsoid([0, 1.21, 0.005], [0.2 + i * 0.006, 0.23, 0.162 + i * 0.006]), slab(y1 - 0.056, y1)) }); }
+  // surface point of a closed sdf at height y, heading a (0 = +z front, +x = left side), marched in from outside
+  const surfAt = (s, y, a, out = 0, cz = 0) => { let r = 0.45; while (r > 0 && s.d(Math.sin(a) * r, y, cz + Math.cos(a) * r) > 0) r -= 0.001; r += out; return [Math.sin(a) * r, y, cz + Math.cos(a) * r]; };
+  const zcyl = (x, y, r) => cone([x, y, -0.4], [x, y, 0.4], r, r);
+  const skin = (s, h, d) => Sub(0, grow(s, h), grow(s, -d)); // thin layer hugging a surface (h above, d below)
+  // arm-hole rims (trim) with a rolled plate bead just inside, so the trim colour stays on the band
+  C({ name: 'cuirArmRim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.003, I(0.004, grow(cuirSolid, 0.006), shell(armHoles, 0.012)), armHoles) });
+  C({ name: 'cuirBead', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.002, sdf: U(0, I(0.002, shell(grow(cuirSolid, 0.0095), 0.0035), slab(1.334, 1.344)),
+    Sub(0.002, I(0.002, skin(cuirSolid, 0.0125, 0), shell(grow(armHoles, 0.022), 0.0035)), armHoles), Sub(0.002, I(0.002, skin(cuirSolid, 0.0125, 0), shell(grow(neckHole, 0.022), 0.0035)), neckHole)) });
+  // Ay Kılıççısı's sigil: a raised crescent moon cradling a small star on the sternum, above a short keel ridge down to the waist
+  const moonC = [0, 1.47], moon = Sub(0.002, zcyl(moonC[0], moonC[1], 0.052), zcyl(0.019, 1.485, 0.044));
+  C({ name: 'sigil', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: I(0.002, skin(cuirSolid, 0.0075, 0.004), moon) });
+  const star = U(0, ...[0, 1, 2, 3].map((i) => box([0.012, 1.488, 0], [0.0035, 0.018, 0.4], rot.z(i * Math.PI / 4), 0.002)));
+  C({ name: 'sigilStar', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.002, sdf: I(0.002, skin(cuirSolid, 0.0085, 0.004), star, sphere([0.012, 1.488, 0.19], 0.02)) });
+  C({ name: 'keel', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.004, sdf: I(0.003, skin(cuirSolid, 0.006, 0.004), box([0, 1.37, 0.1], [0.0055, 0.045, 0.3], null, 0.004)) });
+  C({ name: 'cuirRivets', mat: 'rivet', bone: 'UpperChest', rigid: true, k: 0, sdf: U(0, ...[-1.35, -0.95, -0.55, 0.55, 0.95, 1.35, 2.4, 2.9, -2.4, -2.9].map((a) => sphere(surfAt(cuirSolid, 1.311, a, 0.004), 0.0078))) });
+  for (let i = 0; i < 3; i++) { const y1 = 1.315 - i * 0.05, lE = ellipsoid([0, 1.21, 0.005], [0.2 + i * 0.006, 0.23, 0.162 + i * 0.006]), lb = i < 2 ? 'Spine' : 'Hips';
+    C({ name: 'lame' + i, mat: 'plate', bone: lb, rigid: true, k: 0.004, sdf: I(0.006, lE, slab(y1 - 0.056, y1)) });
+    // each fauld lame: a narrow trim lip on its lower edge (plus bead) and a pair of hinge rivets at the flanks
+    C({ name: 'lameTrim' + i, mat: 'trim', bone: lb, rigid: true, k: 0.002, sdf: I(0.003, skin(lE, 0.004, 0.006), slab(y1 - 0.056, y1 - 0.046)) });
+    C({ name: 'lameBead' + i, mat: 'plate', bone: lb, rigid: true, k: 0.002, sdf: I(0.002, shell(grow(lE, 0.004), 0.003), slab(y1 - 0.041, y1 - 0.034)) });
+    C({ name: 'lameRiv' + i, mat: 'rivet', bone: lb, rigid: true, k: 0, sdf: U(0, ...[-1.05, 1.05].map((a) => sphere(surfAt(lE, y1 - 0.022, a, 0.002, 0.005), 0.0068))) }); }
   const beltE = ellipsoid([0, 1.13, 0.005], [0.212, 0.12, 0.172]);
   C({ name: 'belt', mat: 'leather', bone: 'Hips', rigid: true, k: 0.004, sdf: I(0.004, beltE, slab(1.103, 1.153)) });
   C({ name: 'buckle', mat: 'trim', bone: 'Hips', rigid: true, k: 0.003, sdf: Sub(0.003, box([0, 1.128, 0.178], [0.046, 0.034, 0.014], null, 0.008), box([0, 1.128, 0.19], [0.026, 0.015, 0.02], null, 0.004)) });

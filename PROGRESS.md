@@ -14,7 +14,7 @@ Testler: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/
 
 | # | Özellik | Durum |
 |---|---|---|
-| 1 | Yüksek kaliteli erkek kahraman | **Devam ediyor** — Kael heykel modeli var (~22k üçgen, 58 kemik). Bacak zırhı (2026-12-09 sabah) ve kol zırhı + eldivenler (2026-12-09 öğle) yenilendi. Kalan: gövde zırhı (göğüs plakası ayrıntısı), miğfer detayı, pelerin, parmak eklemleri |
+| 1 | Yüksek kaliteli erkek kahraman | **Devam ediyor** — Kael heykel modeli var (~22k üçgen, 58 kemik). Bacak zırhı, kol zırhı + eldivenler ve gövde zırhı (göğüs amblemi, kenar şeritleri, karın plakaları) 2026-12-09'da yenilendi. Kalan: miğfer detayı, pelerin, parmak eklemleri, sonra bütün model gözden geçirmesi |
 | 2 | Gerçekçi 3B karakter animasyonları | Yapılmadı — tüm hareketler kodla üretilen pozlar; anahtar kareli klip sistemi yok |
 | 3 | Gönderilen GLB modellerin entegrasyonu | Kısmen — ejderha (kendi klipleriyle), elf gövdesi (kraliçe), saç GLB'si oyunda; diğerlerinden yalnızca iskelet oranları |
 | 4 | Çok sayıda hayvan ve yaratık | Kısmen — kurt, goblin (3 tür), timsah, ejderha. Eski oyunda (yaban.html) 14 tür var ama Ay Kılıççısı'na taşınmadı |
@@ -51,10 +51,24 @@ Testler: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/
 - `data/models.js`, `dist/ay-kiliccisi.html`, kök `index.html` yeniden üretildi.
 - Testler: s-mech 47/47, s-loop 71/71, s-stance 11/11, s-save 1/1, s-ui 7/7, s-perf hatasız, s-hero ekran görüntüleri (önden, blok, ağır saldırı) doğru, deri bükülmesinde yırtılma yok.
 
+### 2026-12-09 (3. çalıştırma) — Özellik 1: kahraman gövde zırhı + kayıp modeller geri geldi
+- Bu dal `ccr-70a30f22-uhhp7p` (kol zırhı) üstüne kuruldu.
+- `ay-kiliccisi/tools/sculpt/models/hero.mjs` (göğüs zırhı):
+  - **Hilal arması:** göğüs kemiği üstünde kabartma altın hilal ve içinde 8 köşeli küçük yıldız (Ay Kılıççısı'nın işareti); altından bele inen ince omurga sırtı.
+  - **Kol oyuğu şeritleri:** kol deliklerinin kenarına altın şerit; şeritlerin hemen içine (kol ve boyun ağzı) kabartma plaka boncuğu — renk taşmasın diye.
+  - **Alt kenar:** alt şeridin içinde boncuk, kenar boyunca 10 perçin (yüzeye ışın yürüterek yerleştiriliyor: `surfAt`).
+  - **Karın plakaları (fauld):** her plakanın alt kenarında dar altın dudak + boncuk, yanlarda menteşe perçinleri.
+  - Model: 23 188 → 25 100 üçgen.
+- **Hata düzeltmesi (önemli):** `tools/sculpt/unpack_cache.mjs` `data/models.js`'deki ilk modeli (`const MODELS={…` satırındakini) atlıyordu. Bu yüzden önceki iki çalıştırma **bigGoblin, croc (timsah) ve elder (köy yaşlısı)** heykel modellerini sessizce silmişti (oyun eski düşük poligon yedeğe düşüyordu, testler fark etmedi). Düzenli ifade düzeltildi, üç model asıl derlemeden geri yüklendi; `data/models.js` yine 16 model.
+- `test/s-hero.js`: göğüs yakın çekimi (`hr-chest`) eklendi.
+- `data/models.js`, `dist/ay-kiliccisi.html`, kök `index.html` yeniden üretildi.
+- Testler: s-mech 47/47, s-loop 71/71 (ilk koşuda 70/71 — bir test ara sıra düşüyor, ikinci koşuda geçti), s-stance 11/11, s-save 1/1, s-ui 7/7, s-hero görüntüleri doğru.
+
 ### Not: dallar birleşmiyor
 Her zamanlanmış çalıştırma `main`'den yeni bir `ccr-70a30f22-*` dalı açıyor ve hiçbiri `main`'e birleşmedi (~250 dal). Bu yüzden işler birbirinden kopuk: örneğin `x93hif` dalında başka bir kahraman zırhı denemesi, `1f2b8m` (Ak Kurt), `a0h19t` (kaya golemleri), `g9916s`/`8fddrt` (örümcekler), `5stguz` (bataklık hortlakları), `xqy228` (dokunmatik yay nişanı) ayrı ayrı duruyor ve birbirini görmüyor. Kullanıcının hangi dalları `main`'e alacağına karar vermesi gerekiyor; o yapılana kadar her çalıştırma en son dalın üstüne kurulmalı.
 
 ## Sıradaki öncelikler
-1. Özellik 1 devam: gövde zırhı (göğüs plakası: amblem, kenar şeridi, karın plakaları), miğfer ayrıntısı, pelerin; sonra özellik 1 bitmiş sayılabilir mi diye bütün modele bak.
+1. Özellik 1 devam: miğfer ayrıntısı (yüz siperliği kenarları, boynuz kökleri), pelerin (kenar işlemesi, arması), sırt plakası; sonra özellik 1 bitmiş sayılabilir mi diye bütün modele bak.
 2. Özellik 2: kahraman için anahtar kareli animasyon klip sistemi (bekleme/yürüme/koşu/saldırı) + harmanlama.
-3. Dalların birleştirilmesi kullanıcıya bırakıldı (yukarıdaki not).
+3. Dalların birleştirilmesi kullanıcıya bırakıldı (yukarıdaki not). Diğer dallarda model derleyen çalıştırmalar da bigGoblin/croc/elder'ı kaybetmiş olabilir — birleştirirken `data/models.js` içinde 16 model olduğunu denetle.
+4. s-loop'ta ara sıra düşen testi bul ve sağlamlaştır.
