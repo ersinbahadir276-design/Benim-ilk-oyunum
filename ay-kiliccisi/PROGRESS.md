@@ -68,7 +68,7 @@ yumuşak birleşim, kesme düzlemleri, gürültü ile kürk/kumaş. Voksel ızga
 meshoptimizer sadeleştirme (~20k üçgen) → köşe başına: SDF normali, malzeme rengi + gürültü + kenar aşınması +
 oyuk kiri + gömülü gölge (AO), malzeme kanalı (parlaklık, metal, ışıma, renklenebilir), 4 kemik ağırlığı.
 Çıktı: `data/models.js` (gzip+base64), oyunda `decodeModels()` (10-engine.js) açar → `MODEL[ad]`.
-Çalıştırma: `cd tools/sculpt && npm install` (bir kez), sonra `node --max-old-space-size=6000 tools/sculpt/build.mjs [ad]`.
+Çalıştırma: `cd tools/sculpt && npm install` (bir kez), `node tools/sculpt/restore-cache.mjs` (cache yoksa — yoksa diğer modeller models.js'ten düşer), sonra `node --max-old-space-size=6000 tools/sculpt/build.mjs [ad]`.
 İskeletler: `test/s-skel.js` oyundan `tools/sculpt/skeletons.json` üretir. İnceleme: `node test/view.js <ad> <çıktı>`.
 Motor: 4 ağırlıklı GPU deri (aJ/aK vec4), malzeme kanalı aM, `obj({pbr:1})` → yeni ışık (gök/zemin ortamı,
 metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
@@ -134,3 +134,4 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
   öfke çubuğu, boss adı + duruş çubuğu, hızlı yolculuk, manhwa görünümü (sabit oranlı paneller, sıra kuyruğu),
   görev pusulası, yeni sesler. Düzeltilenler: açılış sırası (Veyra/hikâye), kese ve mühür toplama artık oyun
   adımında, kavgada 4 m algı, Veyra'ya düşman vuruşu, Kırık Diş yere vurma halkası. s-loop.js 71/71.
+- Otomatik tur 1 (2026-12-09): kahramana göğüste gümüş hilal amblemi, kızıl tabard, kese + matara; `restore-cache.mjs` (models.js → cache). Testler 47/47, 71/71, 11/11.

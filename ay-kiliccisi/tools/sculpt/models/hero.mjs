@@ -126,6 +126,25 @@ export default function hero(ALL) {
   C({ name: 'cape', mat: 'cloth', k: 0.01, tau: 0.03, sdf: Sub(0.004, capeD, holes), boneFn: (x, y) => { const t = (y0 - y) / (y0 - y1);
     if (y > y0 - 0.08) return [['UpperChest', 1]]; return [['CapeA', Math.max(0, 1 - t * 2.2) + 1e-3], ['CapeB', Math.max(0, 1 - Math.abs(t - 0.5) * 2.2)], ['CapeC', Math.max(0, t * 2.2 - 1.2)]]; } });
 
+  // ------------------------------------------------------------ Ay Kılıççısı identity: raised silver crescent on the breastplate,
+  // a crimson tabard between the tassets (hides the open crotch gap), a belt pouch and a waterskin-style flask on the right hip.
+  const moonC = [0, 1.475, 0], disc = (c, r) => cone([c[0], c[1], 0.1], [c[0], c[1], 0.26], r, r);
+  const crescent = Sub(0.003, disc(moonC, 0.062), disc([0.024, 1.49, 0], 0.052));
+  const onPlate = (a, h) => I(0.002, a, grow(cuirSolid, h));
+  C({ name: 'moon', mat: 'moon', bone: 'UpperChest', rigid: true, k: 0.002, sdf: onPlate(crescent, 0.0065) });
+  C({ name: 'moonRing', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.002, sdf: onPlate(Sub(0, disc(moonC, 0.085), disc(moonC, 0.076)), 0.0045) });
+  const tabY0 = 1.11, tabY1 = 0.74;
+  const tabFolds = (x, y) => { const t = Math.max(0, Math.min(1, (tabY0 - y) / (tabY0 - tabY1))); return t * 0.006 * Math.sin(x * 70 + 0.6); };
+  const tabHem = { d: (x, y) => (tabY1 + 0.025 * Math.max(0, noise(x * 40, 3.1, 0.5)) + 0.03 * Math.abs(x) / 0.075) - y, bb: [-1, tabY1, -1, 1, 3, 1] };
+  const tabard = I(0.003, disp(box([0, (tabY0 + tabY1) / 2, 0.188], [0.075, (tabY0 - tabY1) / 2 + 0.02, 0.0055], rot.x(0.06), 0.004), tabFolds, 0.008), tabHem, slab(0, tabY0));
+  const tabFn = (x, y) => { const d = Math.max(0, Math.min(1, (1.06 - y) / 0.25)), t = Math.max(0, Math.min(1, (x + 0.07) / 0.14)); return [['Hips', 1 - d * 0.6], ['leftUpperLeg', d * 0.6 * t + 1e-4], ['rightUpperLeg', d * 0.6 * (1 - t) + 1e-4]]; };
+  C({ name: 'tabard', mat: 'cloth', tau: 0.02, k: 0.004, sdf: tabard, boneFn: tabFn });
+  C({ name: 'tabardTrim', mat: 'trim', tau: 0.02, k: 0.002, sdf: I(0.002, shell(tabard, 0.0035), Sub(0, box([0, 0.95, 0.188], [0.09, 0.3, 0.04]), box([0, 1.0, 0.188], [0.064, 0.19, 0.05]))), boneFn: tabFn });
+  C({ name: 'pouch', mat: 'leather', bone: 'Hips', rigid: true, k: 0.008, sdf: U(0.006, box([-0.2, 1.065, 0.06], [0.028, 0.042, 0.035], rot.y(-0.9), 0.012), box([-0.205, 1.1, 0.065], [0.032, 0.014, 0.039], rot.y(-0.9), 0.006)) });
+  C({ name: 'pouchClasp', mat: 'trim', bone: 'Hips', rigid: true, k: 0.002, sdf: sphere([-0.18, 1.088, 0.093], 0.008) });
+  C({ name: 'flask', mat: 'leather', bone: 'Hips', rigid: true, k: 0.01, sdf: U(0.01, ellipsoid([-0.205, 1.035, -0.06], [0.03, 0.05, 0.03]), cone([-0.205, 1.08, -0.06], [-0.205, 1.11, -0.06], 0.012, 0.01)) });
+  C({ name: 'flaskCap', mat: 'trim', bone: 'Hips', rigid: true, k: 0.002, sdf: cone([-0.205, 1.105, -0.06], [-0.205, 1.122, -0.06], 0.013, 0.013) });
+
   // ------------------------------------------------------------ mirror the left side
   const swap = (n) => n.startsWith('left') ? 'right' + n.slice(4) : n.startsWith('right') ? 'left' + n.slice(5) : n;
   for (const p of P.slice()) if (p.side) P.push({ ...p, side: 0, name: p.name + 'R', sdf: mirrorX(p.sdf), bone: p.bone && swap(p.bone), boneFn: p.boneFn && ((x, y, z) => p.boneFn(-x, y, z).map(([b, w]) => [swap(b), w])) });
@@ -143,6 +162,7 @@ export default function hero(ALL) {
       cloth: { col: [0.42, 0.06, 0.07], col2: [0.24, 0.035, 0.04], freq2: 5, var: 0.15, freq: 30, gloss: 0.12, dirt: 0.55, grad: [0.5, 1.2, [0.5, 0.5, 0.5]] },
       horn: { col: [0.36, 0.32, 0.28], col2: [0.6, 0.55, 0.46], freq2: 9, var: 0.18, freq: 60, gloss: 0.45, dirt: 0.5 },
       glow: { col: [1.0, 0.34, 0.12], em: 1, gloss: 0 },
+      moon: { col: [0.72, 0.76, 0.84], gloss: 0.85, metal: 1, wear: 0.35, edge: [0.95, 0.97, 1.0], em: 0.18, var: 0.06, freq: 40, tint: 0 },
     },
   };
 }
