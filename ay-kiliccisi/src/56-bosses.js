@@ -3,7 +3,7 @@
 // calls goblins, a stomp shockwave you jump over), never just more health.
 const BOSSES=[];const DEN=[-420,-225];
 function scaleWorld(){for(const w of wolves)if(!w.boss)scaleFoe(w,regionLevel(w.hx,w.hz),w.alpha?95:60);for(const g of GOBS)if(!g.boss)scaleFoe(g,regionLevel(g.hx,g.hz),g.skel?SKEL_HP:g.big?260:38);
- for(const c of CROCS)scaleFoe(c,regionLevel(c.hx,c.hz),120);for(const s of SPIDERS)scaleFoe(s,regionLevel(s.hx,s.hz),SPID.hp);if(DRAGON){DRAGON.lv=18}}
+ for(const c of CROCS)scaleFoe(c,regionLevel(c.hx,c.hz),120);for(const s of SPIDERS)scaleFoe(s,regionLevel(s.hx,s.hz),SPID.hp);for(const g of GOLEMS)scaleFoe(g,regionLevel(g.hx,g.hz),GOL.hp);if(DRAGON){DRAGON.lv=18}}
 function spawnBosses(){// Kül Yele: the alpha of the wolf den in the north-west forest
  const [x,z]=collide(DEN[0],DEN[1],1);const a=mkWolf(x,z,{alpha:true,yaw:0});a.boss=true;a.sc=1.75;a.title='KÜL YELE · ALFA KURT';scaleFoe(a,4,520);a.phase=1;a.howlT=0;a.ashen=true;BOSSES.push(a);
  for(let i=0;i<3;i++){const p=collide(x+Math.cos(i*2.1)*7,z+Math.sin(i*2.1)*7,.6);const w=mkWolf(p[0],p[1]);scaleFoe(w,4,60);w.den=true}
