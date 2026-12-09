@@ -5,6 +5,11 @@ const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here
 const SK = JSON.parse(fs.readFileSync(path.join(here, 'skeletons.json'), 'utf8'));
 const cacheDir = path.join(here, 'cache'); fs.mkdirSync(cacheDir, { recursive: true });
 const only = process.argv.slice(2);
+// cache/ is not committed: seed it from the current data/models.js so a partial build (e.g. `build.mjs hero`) keeps every other model
+const prev = path.join(root, 'data/models.js');
+if (fs.existsSync(prev)) for (const m of fs.readFileSync(prev, 'utf8').matchAll(/(?:^|[{\n])([A-Za-z0-9_]+):"([^"]+)"/g)) {
+  const f = path.join(cacheDir, m[1] + '.bin'); if (!fs.existsSync(f)) fs.writeFileSync(f, zlib.gunzipSync(Buffer.from(m[2], 'base64')));
+}
 const list = fs.readdirSync(path.join(here, 'models')).filter((f) => f.endsWith('.mjs') && !f.startsWith('_')).map((f) => f.slice(0, -4));
 for (const name of list) {
   if (only.length && !only.includes(name)) continue;
