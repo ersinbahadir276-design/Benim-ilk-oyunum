@@ -30,13 +30,26 @@ export default function hero(ALL) {
   const engr = U(0, symX(tube([[0.02, 1.62, 0.2], [0.11, 1.52, 0.17], [0.15, 1.4, 0.13]], () => 0.0055)), symX(tube([[0.05, 1.36, 0.19], [0.13, 1.33, 0.15]], () => 0.005)));
   const cuirass = Sub(0.008, cuirSolid, neckHole, armHoles, engr);
   C({ name: 'cuirass', mat: 'plate', bone: 'UpperChest', rigid: true, k: 0.006, sdf: cuirass });
+  // the order's crescent moon (Ay Kılıççısı) raised in bronze on the keel, with a small sunken star in the cusp
+  const moonC = [-0.008, 1.44, 0], moon = Sub(0.003, ellipsoid(moonC, [0.064, 0.064, 0.6]), ellipsoid(v3.add(moonC, [0.03, 0.016, 0]), [0.052, 0.052, 0.7]));
+  C({ name: 'moon', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.002, sdf: I(0.002, moon, grow(cuirSolid, 0.009), zcut(0.1, -1)) });
+  C({ name: 'moonStar', mat: 'rivet', bone: 'UpperChest', rigid: true, k: 0, sdf: I(0.001, sphere(v3.add(moonC, [0.034, 0.018, 0.2]), 0.014), grow(cuirSolid, 0.007)) });
   C({ name: 'cuirRim', mat: 'trim', bone: 'UpperChest', rigid: true, k: 0.003, sdf: Sub(0.004, U(0, I(0.004, grow(cuirSolid, 0.006), slab(1.3, 1.322)), I(0.004, grow(cuirSolid, 0.006), shell(neckHole, 0.012))), neckHole, armHoles) });
-  for (let i = 0; i < 3; i++) { const y1 = 1.315 - i * 0.05;
-    C({ name: 'lame' + i, mat: 'plate', bone: i < 2 ? 'Spine' : 'Hips', rigid: true, k: 0.004, sdf: I(0.006, ellipsoid([0, 1.21, 0.005], [0.2 + i * 0.006, 0.23, 0.162 + i * 0.006]), slab(y1 - 0.056, y1)) }); }
+  // fauld: each lame flares toward its lower edge (ellipsoid centred just below it) so the plates read as overlapping scales, not stacked rings
+  for (let i = 0; i < 3; i++) { const y1 = 1.315 - i * 0.05, e = ellipsoid([0, y1 - 0.078, 0.005], [0.2 + i * 0.008, 0.2, 0.163 + i * 0.007]);
+    C({ name: 'lame' + i, mat: 'plate', bone: i < 2 ? 'Spine' : 'Hips', rigid: true, k: 0.004, sdf: I(0.005, e, slab(y1 - 0.058, y1)) });
+    C({ name: 'lameEdge' + i, mat: 'trim', bone: i < 2 ? 'Spine' : 'Hips', rigid: true, k: 0.002, sdf: I(0.003, shell(grow(e, 0.002), 0.004), slab(y1 - 0.058, y1 - 0.049)) }); }
   const beltE = ellipsoid([0, 1.13, 0.005], [0.212, 0.12, 0.172]);
   C({ name: 'belt', mat: 'leather', bone: 'Hips', rigid: true, k: 0.004, sdf: I(0.004, beltE, slab(1.103, 1.153)) });
   C({ name: 'buckle', mat: 'trim', bone: 'Hips', rigid: true, k: 0.003, sdf: Sub(0.003, box([0, 1.128, 0.178], [0.046, 0.034, 0.014], null, 0.008), box([0, 1.128, 0.19], [0.026, 0.015, 0.02], null, 0.004)) });
   C({ name: 'beltRivets', mat: 'rivet', bone: 'Hips', rigid: true, k: 0, sdf: U(0, ...[-1.25, -0.8, 0.8, 1.25, 2.2, 2.6, 3.0, 3.4, 3.8].map((a) => sphere([Math.sin(a) * 0.214, 1.128, 0.005 + Math.cos(a) * 0.174], 0.0085))) });
+  // crimson tabard: a heavy cloth panel from under the buckle, folded, with a frayed hem; follows the average of both thighs
+  const tabFold = (x, y, z) => 0.011 * Math.sin(x * 62 + 0.6) * Math.max(0, Math.min(1, (1.08 - y) / 0.2)) + 0.003 * fbm(x * 20, y * 8, 0, 2);
+  const tabHem = { d: (x, y, z) => (0.63 + 0.045 * Math.max(0, fbm(x * 30, 0.7, 0, 3)) + 0.02 * Math.abs(Math.sin(x * 60))) - y, bb: [-1, 0.6, -1, 1, 3, 1] };
+  C({ name: 'tabard', mat: 'cloth', tau: 0.03, k: 0.006, sdf: I(0.004, shell(disp(ellipsoid([0, 0.93, -0.005], [0.215, 0.62, 0.208]), tabFold, 0.02), 0.0065), zcut(0.11, -1), symX(xcut(0.078, 1)), slab(0.6, 1.097), tabHem),
+    boneFn: (x, y) => { const d = Math.max(0, Math.min(1, (1.08 - y) / 0.3)); return [['Hips', 1 - d * 0.85], ['leftUpperLeg', d * 0.425], ['rightUpperLeg', d * 0.425]]; } });
+  C({ name: 'tabardMoon', mat: 'trim', tau: 0.03, k: 0.002, sdf: I(0.002, Sub(0.003, ellipsoid([-0.004, 0.97, 0], [0.046, 0.046, 0.6]), ellipsoid([0.018, 0.982, 0], [0.037, 0.037, 0.7])), shell(disp(ellipsoid([0, 0.93, -0.005], [0.215, 0.62, 0.208]), tabFold, 0.02), 0.0115), zcut(0.11, -1)),
+    boneFn: (x, y) => { const d = Math.max(0, Math.min(1, (1.08 - y) / 0.3)); return [['Hips', 1 - d * 0.85], ['leftUpperLeg', d * 0.425], ['rightUpperLeg', d * 0.425]]; } });
   // rear mail skirt and front tassets (three lames over each thigh)
   C({ name: 'skirt', mat: 'mail', tau: 0.05, sdf: I(0.006, shell(ellipsoid([0, 1.0, 0], [0.205, 0.22, 0.17]), 0.008), slab(0.93, 1.11), zcut(0.0, 1)),
     boneFn: (x, y) => { const t = Math.max(0, Math.min(1, (x + 0.06) / 0.12)), d = Math.max(0, Math.min(1, (1.08 - y) / 0.15)); return [['Hips', 1 - d * 0.75], ['leftUpperLeg', d * 0.75 * t], ['rightUpperLeg', d * 0.75 * (1 - t)]]; } });
@@ -93,9 +106,11 @@ export default function hero(ALL) {
   L({ name: 'poleyn', mat: 'plate', boneFn: () => [['leftLowerLeg', 0.55], ['leftUpperLeg', 0.45]], rigid: true, k: 0.005, sdf: U(0.008,
     I(0.004, shell(ellipsoid(v3.add(kn, [0, 0, 0.03]), [0.077, 0.082, 0.072]), 0.0095), zcut(-0.01, -1)), I(0.004, shell(ellipsoid(v3.add(kn, [0.068, 0, 0.0]), [0.024, 0.072, 0.066]), 0.008), xcut(0.078, -1)),
     horn([v3.add(kn, [0, 0.0, 0.095]), v3.add(kn, [0, 0.02, 0.125]), v3.add(kn, [0, 0.045, 0.142])], 0.015)) });
-  L({ name: 'greave', mat: 'plate', bone: 'leftLowerLeg', rigid: true, k: 0.006, sdf: U(0.006, I(0.004, shell(cone([0.099, 0.58, 0.005], [0.099, 0.15, 0.01], 0.08, 0.062), 0.0095), slab(0.15, 0.58)),
+  // greave shaped over a calf (no longer a plain tube)
+  const calf = U(0.06, cone([0.099, 0.58, 0.005], [0.099, 0.15, 0.01], 0.08, 0.058), ellipsoid([0.099, 0.43, -0.02], [0.074, 0.13, 0.072]));
+  L({ name: 'greave', mat: 'plate', bone: 'leftLowerLeg', rigid: true, k: 0.006, sdf: U(0.006, I(0.004, shell(calf, 0.0095), slab(0.15, 0.58)),
     I(0.003, cone([0.099, 0.57, 0.084], [0.099, 0.17, 0.068], 0.0105, 0.0085), zcut(0.06, -1))) });
-  L({ name: 'greaveTrim', mat: 'trim', bone: 'leftLowerLeg', rigid: true, k: 0.003, sdf: I(0.003, shell(cone([0.099, 0.58, 0.005], [0.099, 0.15, 0.01], 0.083, 0.065), 0.011), slab(0.55, 0.568)) });
+  L({ name: 'greaveTrim', mat: 'trim', bone: 'leftLowerLeg', rigid: true, k: 0.003, sdf: U(0, I(0.003, shell(grow(calf, 0.003), 0.011), slab(0.55, 0.568)), I(0.003, shell(grow(calf, 0.003), 0.009), slab(0.155, 0.17))) });
   const foot = U(0.03, ellipsoid([an[0], 0.075, 0.02], [0.063, 0.075, 0.105]), cone([an[0], 0.06, 0.05], [an[0], 0.04, toe[2] + 0.06], 0.058, 0.026));
   const footFn = (x, y, z) => { const t = Math.max(0, Math.min(1, (z - 0.08) / 0.06)); return [['leftFoot', 1 - t], ['leftToes', t]]; };
   L({ name: 'sabaton', mat: 'plate', tau: 0.02, k: 0.008, sdf: I(0.004, foot, plane([0, 0.0, 0], [0, -1, 0])), boneFn: footFn });
@@ -131,7 +146,7 @@ export default function hero(ALL) {
   for (const p of P.slice()) if (p.side) P.push({ ...p, side: 0, name: p.name + 'R', sdf: mirrorX(p.sdf), bone: p.bone && swap(p.bone), boneFn: p.boneFn && ((x, y, z) => p.boneFn(-x, y, z).map(([b, w]) => [swap(b), w])) });
 
   return {
-    name: 'hero', voxel: 0.005, tris: 21000, err: 0.0014, bones, parts: P,
+    name: 'hero', voxel: 0.005, tris: 22500, err: 0.0014, bones, parts: P,
     decals: [{ mat: 'glow', sdf: grow(U(0, slitH, slitV), 0.0012), onPart: ['helm'] }],
     mats: {
       plate: { col: [0.2, 0.205, 0.235], gloss: 0.62, metal: 1, wear: 0.55, edge: [0.7, 0.72, 0.78], dirt: 0.45, var: 0.1, freq: 22 },
