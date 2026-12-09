@@ -8,14 +8,14 @@ Derleme: `python3 ay-kiliccisi/tools/build.py`
 Model: `cd ay-kiliccisi/tools/sculpt && npm install` (bir kez), sonra `node --max-old-space-size=6000 tools/sculpt/build.mjs hero`
 (ÖNEMLİ: `tools/sculpt/cache/` depoda yok; tek model derlemeden önce `node tools/sculpt/unpack_cache.mjs` çalıştır,
 yoksa `data/models.js` yalnızca derlenen modelle yeniden yazılır.)
-Testler: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/<s-mech|s-loop|s-stance|s-ui|s-save|s-perf|s-hero>.js`
+Testler: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/<s-mech|s-loop|s-stance|s-ui|s-save|s-perf|s-hero|s-anim>.js`
 
 ## Özellik listesi (öncelik sırası)
 
 | # | Özellik | Durum |
 |---|---|---|
 | 1 | Yüksek kaliteli erkek kahraman | **Tamamlandı (2026-12-09, 5. çalıştırma)** — Kael heykel modeli: ~26,9k üçgen, 58 kemik; bacak, kol/eldiven, göğüs, miğfer, pelerin işlemesi yenilendi, renk taşmaları giderildi. Sırt plakası bilerek yapılmadı: sırt tamamen pelerin ve kürkle örtülü (arka görüntüde doğrulandı). Kapsam dışı kalanlar: normal haritası yok (motor desteklemiyor), yüz yok (kapalı miğfer tasarımı) |
-| 2 | Gerçekçi 3B karakter animasyonları | Yapılmadı — tüm hareketler kodla üretilen pozlar; anahtar kareli klip sistemi yok |
+| 2 | Gerçekçi 3B karakter animasyonları | **Devam ediyor (6. çalıştırma)** — anahtar kareli klip sistemi kuruldu (`src/32-anim.js`); bekleme, yürüme, koşu, depar (ayak yolu + IK, kaymasız), 3 hafif kombo vuruşu ve ağır vuruş kliplere taşındı. Kalan: kaçınma/takla, blok/savuşturma, darbe alma, zıplama/iniş, yetenekler, çömelme yürüyüşü kliple yapılmadı; dönüşte eğilme ve arazide ayak IK'sı bu dalda yok |
 | 3 | Gönderilen GLB modellerin entegrasyonu | Kısmen — ejderha (kendi klipleriyle), elf gövdesi (kraliçe), saç GLB'si oyunda; diğerlerinden yalnızca iskelet oranları |
 | 4 | Çok sayıda hayvan ve yaratık | Kısmen — kurt, goblin (3 tür), timsah, ejderha. Eski oyunda (yaban.html) 14 tür var ama Ay Kılıççısı'na taşınmadı |
 | 5 | Yaratık evcilleştirme ve yapay zekâ | Kısmen — düşman YZ (görüş konisi, grup uyarısı), Veyra yoldaş YZ; Ay Kılıççısı'nda evcilleştirme yok (yaban.html'de var) |
@@ -90,11 +90,25 @@ Testler: `cd ay-kiliccisi && NODE_PATH=$(npm root -g) node test/harness.js test/
 - `data/models.js`, `dist/ay-kiliccisi.html`, kök `index.html` yeniden üretildi.
 - Testler: s-mech 47/47, s-loop 71/71, s-stance 11/11, s-save 1/1, s-ui 7/7, s-perf hatasız; s-hero oyun içi görüntüleri (önden, miğfer, koşu, blok) doğru.
 
+### 2026-12-09 (6. çalıştırma) — Özellik 2 başladı: anahtar kareli animasyon klipleri
+- Bu dal (`ccr-70a30f22-0wcy7x`) `ccr-70a30f22-w5gz6k` (Özellik 1 bitti) üstüne kuruldu.
+- **Yeni `ay-kiliccisi/src/32-anim.js` — klip sistemi:**
+  - Klip = poz kanalları (POSE0 adları) üstünde anahtar kare eğrileri `[u, değer]`; Catmull-Rom teğetli kübik Hermite örnekleme; döngülü klipler dikişsiz sarılır, tek seferlikler uçlarda sabitlenir. `animBlend` birden çok klibi ağırlıkla karıştırır.
+  - **Hareket harmanlama ağacı:** bekleme / yürüme / koşu / depar. Ağırlıklar hıza göre hedeflenir ve zamanla sönümlenir (çapraz geçiş: bekleme → yürüme ~15 karede). Tüm yürüyüş klipleri aynı ayak temas zamanlamasını kullanır, faz kat edilen yoldan gelir.
+  - **Bacaklar eklem açısı olarak değil ayak yolu olarak yazılır:** basışta bilek gövde hızıyla düz geri kayar, salınımda kalkıp öne gider; iki kemikli düzlemsel IK ilk kullanımda bunu uyluk/diz anahtar karelerine çevirir. Kalça yüksekliği ters sarkaç gibi basan bacağa göre sınırlanır; topuk teması ve parmak ucuna kalkma (heel rise) erişimi kısaltır; koşu/deparda iki ayağın da havada olduğu uçuş evresi var (hipY ile).
+  - Kollar karşı salınımlı ve biraz gecikmeli, kılıç kolu daha az sallanır; leğen dönmesi/yalpası (`pelY`, `pelZ`) ve göğüs karşı dönmesi; bilek açısı (`LftX/RftX`: topuk vuruşu, parmak itişi).
+  - Bekleme klibi (6 sn): nefes, ayaktan ayağa ağırlık aktarma, etrafa bakış, kılıç elinin oturması.
+  - **Kombo vuruşları (atk0/atk1/atk2) ve ağır vuruş kliplere taşındı:** hazırlıkta geri çekilme, aynı vuruş penceresi (u .3–.58), vuruştan sonra devam eden savuruş (follow-through) ve toparlanma; ön bacağa yük bindirme, leğen dönmesi.
+- `src/30-player-model.js`: yeni kanallar `pelY`, `pelZ`, `LftX`, `RftX`; uyluklar leğen dönmesini telafi ediyor (ayaklar yürüme çizgisinde kalıyor).
+- `src/55-player.js`: eski sinüs koşu kodu kaldırıldı; yürüyüş fazı artık klibin döngü uzunluğuna bölünüyor (ayak kayması yok). Çömelme yürüyüşü eskisi gibi.
+- **Yeni test `test/s-anim.js` (12/12):** eğri anahtarları, dikişsiz döngü, sol/sağ ayna, hazırlık + follow-through, çapraz geçiş süresi, yürüyüş/koşu/deparda basan ayağın zemindeki yüksekliği, **ayak kayması gövde yolunun %4'ü** (önce el yazımı açılarla %53–135'ti), iskelette ölçülen adım uzunluğu = klip döngüsü (±%8), NaN yok; ekran görüntüleri `test/out/an-*.jpg` (yolda: bekleme, yürüme, koşu, depar, follow-through).
+- Testler: s-mech 47/47, s-loop 71/71, s-stance 11/11, s-ui 7/7, s-save 1/1, s-perf hatasız, s-anim 12/12.
+
 ### Not: dallar birleşmiyor
 Her zamanlanmış çalıştırma `main`'den yeni bir `ccr-70a30f22-*` dalı açıyor ve hiçbiri `main`'e birleşmedi (~250 dal). Bu yüzden işler birbirinden kopuk: örneğin `x93hif` dalında başka bir kahraman zırhı denemesi, `1f2b8m` (Ak Kurt), `a0h19t` (kaya golemleri), `g9916s`/`8fddrt` (örümcekler), `5stguz` (bataklık hortlakları), `xqy228` (dokunmatik yay nişanı) ayrı ayrı duruyor ve birbirini görmüyor. Kullanıcının hangi dalları `main`'e alacağına karar vermesi gerekiyor; o yapılana kadar her çalıştırma en son dalın üstüne kurulmalı.
 
 ## Sıradaki öncelikler
-1. **Özellik 2 (sıradaki):** kahraman için anahtar kareli animasyon klip sistemi — klip biçimi (kemik başına quaternion anahtarları + zaman), örnekleme, iki klip arası harmanlama (crossfade), mevcut kodla üretilen pozların üstüne katman olarak. İlk klipler: bekleme (nefes), yürüme, koşu; sonra hafif saldırı kombosu. Var olan ayak IK'sı ile uyumlu kalmalı.
-2. Dalların birleştirilmesi kullanıcıya bırakıldı (yukarıdaki not). Diğer dallarda model derleyen çalıştırmalar bigGoblin/croc/elder'ı kaybetmiş olabilir — birleştirirken `data/models.js` içinde 16 model olduğunu denetle.
-3. s-loop'ta ara sıra düşen testi bul ve sağlamlaştır.
-4. Özellik 4/5: yaban.html'deki hayvanları ve evcilleştirmeyi Ay Kılıççısı'na taşıma planı (diğer dallardaki örümcek, golem, Ak Kurt, hortlak işleriyle birleşme sonrası).
+1. **Özellik 2 devam:** kalan durumları kliplere taşı — kaçınma (geri sıçrama + takla), blok/savuşturma (savuşturmada geri tepme), darbe alma (yön bazlı), zıplama (kalkış/tepe/iniş) ve iniş sönümü, koşu saldırısı, yetenekler; çömelerek yürümeyi de ayak yolu + IK ile yap. Durumlar arası geçişi üstel yumuşatma yerine gerçek çapraz geçişe (önceki pozun anlık görüntüsü + süre) çevir.
+2. Arazide ayak IK'sı ve dönüşte gövde eğilmesi başka dallarda (`rklo6z`, `hsh6fy`) yapılmıştı; bu zincirde yok — birleştirilince klip sisteminin çıkışına uygulanmalı.
+3. Dalların birleştirilmesi kullanıcıya bırakıldı (yukarıdaki not). Birleştirirken `data/models.js` içinde 16 model olduğunu denetle.
+4. Özellik 4/5: yaban.html'deki hayvanları ve evcilleştirmeyi Ay Kılıççısı'na taşıma planı.
