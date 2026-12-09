@@ -4621,7 +4621,7 @@ function spPoisonTick(dt){if(!(P.poisonT>0))return;if(!P.alive){P.poisonT=0;retu
  if(P.st==='drink'){P.poisonT=0;note('[Sistem] İksir zehri temizledi.');return}
  P.poisonT-=dt;P.hp-=SPID.poison*dt;P._pzT=(P._pzT||0)+dt;if(P._pzT>=1){P._pzT=0;floatText(P.x,P.y+1.7,P.z,'-'+SPID.poison+' zehir','red')}
  if(P.hp<=0){P.poisonT=0;die()}}
-function updateSpider(s,dt){s.t+=dt;s.flash=Math.max(0,s.flash-dt*6);s.cd-=dt;const d=Math.hypot(P.x-s.x,P.z-s.z),px=s.x,pz=s.z;
+function updateSpider(s,dt){s.t+=dt;s.flash=Math.max(0,s.flash-dt*6);s.cd-=dt;s.spitCd=(s.spitCd===undefined?rr(1.5,3.5):s.spitCd)-dt;const d=Math.hypot(P.x-s.x,P.z-s.z),px=s.x,pz=s.z;
  if(Math.abs(s.kx)+Math.abs(s.kz)>.05){const p=collide(s.x+s.kx*dt,s.z+s.kz*dt,s.rad);s.x=p[0];s.z=p[1];const k=Math.exp(-dt*6);s.kx*=k;s.kz*=k}
  let rearT=0,fangT=.08+.06*Math.sin(s.t*2.3+s.id),hopT=0;
  if(s.dead){s.deadT+=dt;s.spd=0;if(s.deadT>SPID.respawn&&d>110)spRevive(s);else{s.y=hAt(s.x,s.z);s.flip=Math.min(1,s.flip+dt*1.8);s.vx=s.vz=0;spLegs(s,dt);spBody(s,dt);return}}
@@ -4638,6 +4638,7 @@ function updateSpider(s,dt){s.t+=dt;s.flash=Math.max(0,s.flash-dt*6);s.cd-=dt;co
  case'chase':{if(!P.alive||home>SPID.leash||s.unseen>6){s.st='return';s.t=0;s.aware=0;break}
   const tx=s.unseen<1?P.x:s.ls[0],tz=s.unseen<1?P.z:s.ls[1];
   if(d<B.r&&s.cd<=0&&P.st!=='down'&&P.st!=='dead'&&s.unseen<1){s.st='windup';s.t=0;s.hitDone=false;spChitter(s,1.2);break}
+  if(typeof spSpitWants!=='undefined'&&d>B.r+2&&spSpitWants(s,d,sees)&&rnd()<dt*1.3){spSpitStart(s);break}
   if(s.cd>0&&d<7){// circle at circR while the bite is on cooldown: a tangent point on the ring, facing Kael
    const a=Math.atan2(s.x-P.x,s.z-P.z)+s.side*.75,cx=P.x+Math.sin(a)*SPID.circR,cz=P.z+Math.cos(a)*SPID.circR;spMove(s,cx,cz,SPID.circV,dt);agentFace(s,P.x,P.z,dt,7)}
   else{agentFace(s,tx,tz,dt,6);if(d>1.6)spMove(s,tx,tz,d>6?SPID.runV:SPID.closeV,dt)}
@@ -4652,6 +4653,7 @@ function updateSpider(s,dt){s.t+=dt;s.flash=Math.max(0,s.flash-dt*6);s.cd-=dt;co
   if(u>=1&&s.st==='lunge'){s.st='retreat';s.t=0}break}
  case'retreat':{const ax=s.x-P.x,az=s.z-P.z,k=Math.hypot(ax,az)||1;spMove(s,s.x+ax/k*2,s.z+az/k*2,SPID.retreatV*(1-s.t/SPID.retreatT*.5),dt);agentFace(s,P.x,P.z,dt,6);
   if(s.t>SPID.retreatT){s.st='chase';s.t=0;s.cd=rr(1.4,2.4);if(rnd()<.4)s.side=-s.side}break}
+ case'spit':rearT=.34*sst(0,.3,s.t)*(s.t<SPW.windup+.1?1:.4);fangT=.55;spSpitUpdate(s,dt);break;
  case'stagger':rearT=-.15;fangT=.6+.4*Math.sin(s.t*20);if(s.t>1.7){s.st='chase';s.t=0;s.cd=rr(.8,1.4)}break;
  case'hurt':if(s.t>.32){if(rnd()<.35){s.st='retreat';s.t=0}else{s.st='chase';s.t=0}}break}
  if(home>SPID.leash+10&&!s.hostile()&&s.st!=='return'){s.st='return';s.t=0}
@@ -4716,11 +4718,88 @@ function spPose(s,time){const sc=s.sc,rot=[],rear=Math.max(0,s.rear),fl=sst(0,1,
 function updateSpiders(dt){if(!SPIDERS.length)return;spPoisonTick(dt);for(const s of SPIDERS)if(Math.hypot(s.x-P.x,s.z-P.z)<200)updateSpider(s,dt)}
 function drawSpiders(time){for(const s of SPIDERS){const d=Math.hypot(s.x-P.x,s.z-P.z);if(d>SPID.dist||(s.dead&&s.deadT>40)||!s.legs){rigHide(s.R);continue}
  const q=spPose(s,time);rigDraw(s.R,q.x,q.y,q.z,s.yaw,s.sc,q.rot,1.25,q.extra);s.R.ob.flash=s.flash;s.R.ob.col=s.st==='windup'?[1.12,.92,.88]:s.st==='stagger'?[1.15,1.05,.8]:[1,1,1]}}
+// ---- 49r-spiderweb.js
+// ===================== spider webs (feature 4, run 74): web spit, webbed hero, nest webs + egg sacs =====================
+// Web spit: a spider in CHASE between 5.5 and 15 m that can see Kael (and whose spit is ready) stops, raises its front and
+// abdomen (SPIT state, the tell, red "!") and spits a sticky glob on a ballistic arc with a little lead. The glob can be
+// blocked (caught on the blade, no web), dodged (i-frames) or out-walked. A hit webs Kael: for SPW.webT s he moves at
+// SPW.slow of his speed, can't sprint, and DODGE / ZIPLA don't dodge or jump: each press tears SPW.tear s off the web
+// (costs stamina). A drink doesn't clear it. A glob that misses sticks to the ground as a web patch for SPW.patchLife s;
+// walking into a patch webs Kael too (not while rolling or in the air). Sword swings cut patches.
+// Nests: each nest is draped with sheet webs (Kael walks at SPW.nestSlow on them) and has egg sacs; cutting a sac gives XP
+// and wakes the nest.
+const SPW={on:1,rMin:5.5,rMax:15,windup:.62,v:15,cd:[6,9],dmg:4,guard:10,lead:.6,webT:3.2,slow:.35,tear:1.1,tearSta:10,
+ patchLife:14,patchR:.95,nestSlow:.72,sacs:3,sacXP:12,globs:[],patches:[],sheets:[],sacList:[],wrap:null,geo:null,stats:{spits:0,webbed:0,blocked:0,torn:0}};
+SP_HOSTILE.spit=1;
+function spwGeo(){if(SPW.geo)return SPW.geo;const W=[.93,.93,.96];
+ // orb/sheet web disc in the xz plane: radial threads + a sagging spiral (thin flat quads)
+ const disc=(r,spokes,turns,w)=>{const g=G(),q=(a,b)=>{const dx=b[0]-a[0],dz=b[2]-a[2],l=Math.hypot(dx,dz)||1,nx=-dz/l*w,nz=dx/l*w;
+   quad(g,[a[0]-nx,a[1],a[2]-nz],[b[0]-nx,b[1],b[2]-nz],[b[0]+nx,b[1],b[2]+nz],[a[0]+nx,a[1],a[2]+nz],W)};
+  const ang=[];for(let i=0;i<spokes;i++)ang.push(i/spokes*6.283+Math.sin(i*2.3)*.12);
+  for(const a of ang)q([0,.01,0],[Math.cos(a)*r,0,Math.sin(a)*r]);
+  const n=spokes*turns;let prev=null;for(let i=0;i<=n;i++){const k=i%spokes,a=ang[k]+(i>=spokes*turns?0:0),rr=r*(.14+.84*i/n),p=[Math.cos(a)*rr,.005,Math.sin(a)*rr];
+   if(prev){const m=[(prev[0]+p[0])*.46,.005,(prev[2]+p[2])*.46];q(prev,m);q(m,p)}prev=p}return g};
+ const glob=sphere(7,5,d=>[d[0]*.12,d[1]*.1,d[2]*.12]);tint(glob,W);
+ const sac=merge([sphere(8,6,d=>[d[0]*.15,d[1]*.19+.17,d[2]*.15]),sphere(6,4,d=>[d[0]*.1+.17,d[1]*.13+.1,d[2]*.1+.05])]);tint(sac,[.9,.88,.8]);
+ const strands=[];for(let k=0;k<4;k++){const h=.25+k*.22,t=(k%2?.25:-.2),pts=[];for(let i=0;i<=12;i++){const a=i/12*6.283,r=.27+.04*Math.sin(a*3+k);pts.push([Math.cos(a)*r,h+Math.sin(a)*t*.6,Math.sin(a)*r])}
+  strands.push(tube(pts,{r:()=>.011,n:20,seg:3}))}
+ for(let k=0;k<6;k++){const a=k*1.05,b=a+2.2;strands.push(tube([[Math.cos(a)*.3,.1,Math.sin(a)*.3],[Math.cos((a+b)/2)*.2,.6,Math.sin((a+b)/2)*.2],[Math.cos(b)*.29,1.05,Math.sin(b)*.29]],{r:()=>.008,n:8,seg:3}))}
+ const wrap=merge(strands);tint(wrap,W);
+ SPW.geo={disc:geo(disc(1,12,4,.012)),patch:geo(disc(1,9,3,.016)),glob:geo(glob),sac:geo(sac),wrap:geo(wrap)};return SPW.geo}
+// tilt a flat object to the terrain normal at (x,z)
+function spwTilt(x,z,y0,yaw,lift){const e=.6,gx=(hAt(x+e,z)-hAt(x-e,z))/(2*e),gz=(hAt(x,z+e)-hAt(x,z-e))/(2*e);return mtrs([x,y0+lift,z],[Math.atan(gz),yaw,-Math.atan(gx)])}
+function spwNests(){const c={};for(const s of SPIDERS){const k=s.group;(c[k]=c[k]||{x:0,z:0,n:0});c[k].x+=s.hx;c[k].z+=s.hz;c[k].n++}return Object.keys(c).map(k=>({g:k,x:c[k].x/c[k].n,z:c[k].z/c[k].n}))}
+function spWebInit(){if(!SPW.on||!SPIDERS.length)return;const Gm=spwGeo(),R=mkRng(4711);SPW.nests=spwNests();
+ for(const n of SPW.nests){for(let i=0;i<4;i++){const a=R()*6.283,d=i?2+R()*4:0,x=n.x+Math.cos(a)*d,z=n.z+Math.sin(a)*d,r=1.3+R()*1.2,yaw=R()*6.283;
+   const ob=obj(Gm.disc,{unlit:1,blend:1,noOff:0,order:2,col:[.95,.95,1],shade:1,pos:[x,0,z],cull:70});ob.alpha=.5;const M=spwTilt(x,z,hAt(x,z),yaw,.07);for(let k=0;k<3;k++)for(let j=0;j<3;j++)M[k*4+j]*=r;ob.M=M;
+   SPW.sheets.push({x,z,r,g:n.g,ob})}
+  for(let i=0;i<SPW.sacs;i++){const a=R()*6.283,d=1+R()*3,x=n.x+Math.cos(a)*d,z=n.z+Math.sin(a)*d,ob=obj(Gm.sac,{shade:.95,pos:[x,0,z],cull:70,out:.006,outCol:[.2,.18,.14]});
+   ob.M=spwTilt(x,z,hAt(x,z),R()*6.283,-.02);SPW.sacList.push({x,z,g:n.g,ob,dead:0,deadT:0})}}
+ SPW.wrap=obj(Gm.wrap,{unlit:1,blend:1,noOff:1,order:3,col:[.95,.95,1],pos:[0,0,0]});SPW.wrap.vis=false}
+// the spit tell + launch; called from updateSpider's switch (state 'spit')
+function spSpitStart(s){s.st='spit';s.t=0;s.spat=0;spChitter(s,.9)}
+function spSpitWants(s,d,sees){return SPW.on&&sees&&s.unseen<1&&d>SPW.rMin&&d<SPW.rMax&&(s.spitCd||0)<=0&&!(P.webT>0)&&P.alive&&P.st!=='down'&&P.st!=='dead'}
+function spSpitUpdate(s,dt){agentFace(s,P.x,P.z,dt,7);if(s.t>=SPW.windup*.55&&s.openAt<GT.clock-1)s.openAt=GT.clock;
+ if(!s.spat&&s.t>=SPW.windup){s.spat=1;spSpit(s)}if(s.t>=SPW.windup+.35){s.st='chase';s.t=0;s.cd=Math.max(s.cd,.8);s.spitCd=rr(SPW.cd[0],SPW.cd[1])}}
+function spMouth(s){const fx=Math.sin(s.yaw),fz=Math.cos(s.yaw),by=s.by===null?s.y:s.by;return[s.x+fx*.32*s.sc,by+(SPID.H+.34)*s.sc,s.z+fz*.32*s.sc]}
+function spSpit(s){const m=spMouth(s),Gm=spwGeo(),ld=SPW.lead*Math.random();const tx=P.x+P.vx*ld*Math.hypot(P.x-s.x,P.z-s.z)/SPW.v,tz=P.z+P.vz*ld*Math.hypot(P.x-s.x,P.z-s.z)/SPW.v,ty=P.y+.9;
+ const dx=tx-m[0],dz=tz-m[2],dh=Math.hypot(dx,dz)||1,t=dh/SPW.v,vy=(ty-m[1])/t+4.9*t;
+ let g=SPW.globs.find(o=>!o.on);if(!g){g={ob:obj(Gm.glob,{shade:.8,pos:[0,0,0],cull:90,col:[1,1,1.02]})};SPW.globs.push(g)}
+ Object.assign(g,{on:1,x:m[0],y:m[1],z:m[2],vx:dx/dh*SPW.v,vy,vz:dz/dh*SPW.v,life:3,src:s,lv:s.lv||1});g.ob.vis=true;SPW.stats.spits++;
+ if(typeof sfx!=='undefined'&&sfx.noise)sfx.noise(.16,1800,500,.08)}
+function webPlayer(sec,why){const was=P.webT>0;P.webT=Math.max(P.webT||0,sec);P.sprinting=false;if(!was){SPW.stats.webbed++;note('[!] Ağa yakalandın! Yavaşsın. KAÇIN / ZIPLA ile ağı yırt.','red');if(navigator.vibrate)try{navigator.vibrate(40)}catch(e){}}
+ if(why)floatText(P.x,P.y+1.8,P.z,'AĞ','red')}
+// DODGE / JUMP while webbed: tear instead (returns true when the press was used up)
+function webTear(){if(!(P.webT>0))return false;if(P.sta<4){note('Dayanıklılık yetersiz');return true}P.sta=Math.max(0,P.sta-SPW.tearSta);P.staT=.6;P.webT=Math.max(0,P.webT-SPW.tear);P.jig=1;SPW.stats.torn++;
+ for(let i=0;i<5;i++)spawnSparks(P.x+rr(-.3,.3),P.y+rr(.2,1),P.z+rr(-.3,.3),1,[.95,.95,1],2);if(typeof sfx!=='undefined'&&sfx.noise)sfx.noise(.12,900,300,.07);
+ if(P.webT<=0)note('[Sistem] Ağı yırttın.');return true}
+function webSpeedK(){let k=P.webT>0?SPW.slow:1;if(SPW.on&&!(P.webT>0)&&!P.air)for(const w of SPW.sheets)if(Math.abs(w.x-P.x)<w.r&&Math.abs(w.z-P.z)<w.r&&Math.hypot(w.x-P.x,w.z-P.z)<w.r*.9){k=SPW.nestSlow;break}return k}
+function webPatch(x,z){const Gm=spwGeo();let p=SPW.patches.find(o=>!o.on);if(!p){if(SPW.patches.length>=8)p=SPW.patches.reduce((a,b)=>a.life<b.life?a:b);else{p={ob:obj(Gm.patch,{unlit:1,blend:1,noOff:0,order:2,col:[.95,.95,1],pos:[0,0,0],cull:70})};SPW.patches.push(p)}}
+ Object.assign(p,{on:1,x,z,life:SPW.patchLife});const M=spwTilt(x,z,hAt(x,z),rnd()*6.283,.06);for(let k=0;k<3;k++)for(let j=0;j<3;j++)M[k*4+j]*=SPW.patchR;p.ob.M=M;p.ob.pos=[x,0,z];p.ob.vis=true;p.ob.alpha=.6}
+// sword swings cut patches and egg sacs (hooked in doHit next to ravenSwing)
+function webSwing(r,arc){const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw),inArc=(x,z,rr)=>{const dx=x-P.x,dz=z-P.z,d=Math.hypot(dx,dz);return d<rr&&(d<.6||(dx*fx+dz*fz)/d>Math.cos(Math.min(PI,(arc||1.6)/1.2+.3)))};
+ for(const p of SPW.patches)if(p.on&&inArc(p.x,p.z,r+.8)){p.on=0;p.ob.vis=false;spawnSparks(p.x,hAt(p.x,p.z)+.15,p.z,5,[.95,.95,1],2)}
+ for(const s of SPW.sacList)if(!s.dead&&inArc(s.x,s.z,r+.4)){s.dead=1;s.deadT=0;s.ob.vis=false;spawnSparks(s.x,hAt(s.x,s.z)+.25,s.z,12,[.85,.9,.6],3);addXP(SPW.sacXP,P);floatText(s.x,hAt(s.x,s.z)+.8,s.z,'+'+SPW.sacXP+' XP','');
+  SYS.spSacs=(SYS.spSacs||0)+1;let w=0;for(const q of SPIDERS)if(q.group===s.g&&!q.dead){q.aware=1;q.ls=[P.x,P.z];q.unseen=0;if(!q.hostile()){q.st='chase';q.t=0}w++}if(w)note('[!] Yuvanın örümcekleri uyandı!','red')}}
+function updateWebs(dt){if(!SPW.on)return;
+ for(const g of SPW.globs){if(!g.on){g.ob.vis=false;continue}g.life-=dt;if(g.life<=0){g.on=0;continue}
+  g.vy-=9.8*dt;g.x+=g.vx*dt;g.y+=g.vy*dt;g.z+=g.vz*dt;
+  if(g.y<hAt(g.x,g.z)+.05){g.on=0;webPatch(g.x,g.z)}
+  else if(P.alive&&Math.hypot(P.x-g.x,P.z-g.z)<.55&&g.y>P.y+.05&&g.y<P.y+1.85){const r=hitPlayer({src:{x:g.x-g.vx*.05,z:g.z-g.vz*.05,lv:g.lv},dmg:SPW.dmg,guard:SPW.guard,dir:[g.vx/30,g.vz/30],knock:'none',noPush:1,parryable:false,name:'Örümcek ağı'});
+   if(r!=='iframe'){g.on=0;if(r==='hit'){if(P.alive)webPlayer(SPW.webT,1)}else{SPW.stats.blocked++;spawnSparks(g.x,g.y,g.z,8,[.95,.95,1],3)}}}
+  if(g.on){g.ob.M=mtrs([g.x,g.y,g.z],[0,Math.atan2(g.vx,g.vz),0]);g.ob.pos=[g.x,0,g.z]}else g.ob.vis=false}
+ for(const p of SPW.patches){if(!p.on)continue;p.life-=dt;p.ob.alpha=.6*Math.min(1,p.life/2);if(p.life<=0){p.on=0;p.ob.vis=false;continue}
+  if(P.alive&&!P.air&&!(P.inv>0)&&!(P.webT>0)&&Math.hypot(P.x-p.x,P.z-p.z)<SPW.patchR*.8){webPlayer(SPW.webT*.7,1);p.on=0;p.ob.vis=false}}
+ for(const s of SPW.sacList)if(s.dead){s.deadT+=dt;if(s.deadT>SPID.respawn&&Math.hypot(s.x-P.x,s.z-P.z)>80){s.dead=0;s.ob.vis=true}}
+ if(P.webT>0){if(!P.alive||P.st==='dead')P.webT=0;else{P.webT=Math.max(0,P.webT-dt);P.sprinting=false}}
+ const w=SPW.wrap;if(w){const k=P.webT>0?Math.min(1,P.webT/.6):0;w.vis=k>0;if(k>0){w.M=mtrs([P.x,P.y,P.z],[0,P.yaw,0]);w.pos=[P.x,0,P.z];w.alpha=.7*k}}}
+// rest at an altar clears the web too
+function webReset(){P.webT=0;for(const p of SPW.patches){p.on=0;p.ob.vis=false}for(const g of SPW.globs){g.on=0;g.ob.vis=false}}
 // ---- 50-system.js
 // ===================== the System: stats, levels, quests, notifications, windows, save =====================
 const $=id=>document.getElementById(id);
 const SAVE_V=3,SYS={v:SAVE_V,lowShake:0,gfx:0,fps30:0,showFps:0,gGrass:0,gRes:0,gDist:0,gOut:0,gShadow:0,hudS:2,hudA:0,hudL:0,hudP:{},lv:1,xp:0,pts:0,str:5,agi:5,vit:5,per:5,kills:0,dodges:0,tamed:0,foxes:[],walked:0,gate:0,knight:0,title:'Yok',titles:[],done:{},meat:2,hides:0,berries:0,deer:[],dkills:0,dodgeLv:1,intro:0,cp:null,gold:0,parries:0,takedowns:0,gkills:0,ckills:0,dragon:0,seenGob:0,seenSwamp:0,seenLair:0};
-const maxHP=()=>Math.round(110+(stat('vit')-5)*12+gear('hp')),dmgMul=()=>(1+(stat('str')-5)*.06+gear('dmg')/100)*(SYS.title==='Kurt Avcısı'?1.05:1),spdMul=()=>1+(stat('agi')-5)*.01,iframes=()=>.36+(stat('agi')-5)*.006+(SYS.dodgeLv-1)*.06,radarR=()=>30+(stat('per')-5)*4,xpNeed=()=>60*SYS.lv*SYS.lv+40;
+const maxHP=()=>Math.round(110+(stat('vit')-5)*12+gear('hp')),dmgMul=()=>(1+(stat('str')-5)*.06+gear('dmg')/100)*(SYS.title==='Kurt Avcısı'?1.05:1),spdMul=()=>(1+(stat('agi')-5)*.01)*(typeof webSpeedK!=='undefined'?webSpeedK():1),iframes=()=>.36+(stat('agi')-5)*.006+(SYS.dodgeLv-1)*.06,radarR=()=>30+(stat('per')-5)*4,xpNeed=()=>60*SYS.lv*SYS.lv+40;
 const QUESTS=[
  {id:'wake',name:'Uyanış',desc:'Çimenlerin arasında 40 m yürü',goal:40,get:()=>SYS.walked,xp:20},
  {id:'hunt1',name:'İlk Av',desc:'Bir kurt öldür',goal:1,get:()=>SYS.kills,xp:60},
@@ -4961,7 +5040,7 @@ function restAt(i){SYS.altars=SYS.altars||{};const first=!SYS.altars[i];SYS.alta
  for(const w of wolves)if(!w.tame&&w.dead&&!w.boss){w.dead=0;w.st='idle';w.hp=w.max;w.x=w.hx;w.z=w.hz;w.roll=0;w.crouch=0;w.aware=0}else if(!w.tame&&hostileSt(w)){w.st='return';w.t=0;w.aware=0}
  for(const g of GOBS)if(g.dead&&!g.boss){Object.assign(g,{dead:0,hp:g.max,x:g.hx,z:g.hz,st:'idle',aware:0,deadT:0,held:null})}else g.calmDown();
  for(const c of CROCS)if(c.dead)Object.assign(c,{dead:0,hp:c.max,x:c.hx,z:c.hz,st:'idle',aware:0,deadT:0});else c.calmDown();
- for(const s of SPIDERS)if(s.dead)spRevive(s);else s.calmDown();
+ for(const s of SPIDERS)if(s.dead)spRevive(s);else s.calmDown();if(typeof webReset!=='undefined')webReset();
  sfx.rest();note(first?'[Sistem] Sunak yakıldı: '+ALTARS[i].n+' — kontrol noktası':'[Sistem] Dinlendin. Can ve iksirler doldu, düşmanlar geri döndü.','gold');if(first)addXP(25,P);save(P);openTravel(i)}
 function openTravel(from){const lit=ALTARS.map((a,i)=>[a,i]).filter(([a,i])=>SYS.altars&&SYS.altars[i]&&i!==from);const box=$('travel');if(!lit.length){box.style.display='none';return}
  box.innerHTML='<div class="wt">HIZLI YOLCULUK</div>'+lit.map(([a,i])=>'<button data-i="'+i+'">'+a.n+' <small>Sv.'+regionLevel(a.x,a.z)+'</small></button>').join('')+'<button data-i="-1">Kal</button>';box.style.display='flex';
@@ -5107,10 +5186,10 @@ function startLight(i){if(!canAct())return;const S=curStance();spend(COST.light[
 function startCharge(){if(!canAct())return;P.st='charge';P.t=0;P.charge=0;P.crouch=false;aimAssist();sfx.charge()}
 function startHeavy(){spend(COST.heavy+COST.heavyMax*P.charge);P.hvT=curStance().hvT;P.spin0=P.yaw;P.st='heavy';P.t=0;P.hitDone=false;P.hvImp=null;aimAssist(4.6);P.spin0=P.yaw;MSPIN.st=null;sfx.swing()}
 function startRunAtk(){if(!canAct())return;spend(COST.run);P.st='runatk';P.t=0;P.hitDone=false;aimAssist(6);sfx.swing()}
-function startJump(){if(!canAct())return;spend(COST.jump);P.vy=6.6;P.air=true;P.st='jump';P.t=0;P.crouch=false;P.jumpAt=GT.clock;sfx.jump()}
+function startJump(){if(typeof webTear!=='undefined'&&webTear())return;if(!canAct())return;spend(COST.jump);P.vy=6.6;P.air=true;P.st='jump';P.t=0;P.crouch=false;P.jumpAt=GT.clock;sfx.jump()}
 function startJumpAtk(){if(!canAct())return;spend(COST.jumpAtk);P.st='jumpatk';P.t=0;P.hitDone=false;P.asw=0;P.aswStop=0;P.aswGnd=0;P.vy=Math.min(P.vy,1.5);aimAssist(5);sfx.swing()}
 // dodge: direction from the stick relative to where the hero faces -> forward roll, back-step, or a side roll
-function startDodge(){if(!canAct())return;spend(COST.dodge);P.st='dodge';P.t=0;P.inv=iframes();P.crouch=false;P.charge=0;const l=Math.hypot(IN.wx,IN.wz);
+function startDodge(){if(typeof webTear!=='undefined'&&webTear())return;if(!canAct())return;spend(COST.dodge);P.st='dodge';P.t=0;P.inv=iframes();P.crouch=false;P.charge=0;const l=Math.hypot(IN.wx,IN.wz);
  if(l>.3){const a=angd(Math.atan2(IN.wx,IN.wz),P.yaw);if(Math.abs(a)<.8){P.dodgeKind='fwd';P.yaw=Math.atan2(IN.wx,IN.wz)}else if(Math.abs(a)>2.35)P.dodgeKind='back';else P.dodgeKind=a>0?'left':'right';P.ddx=IN.wx/l;P.ddz=IN.wz/l}
  else{P.dodgeKind='back';P.ddx=-Math.sin(P.yaw);P.ddz=-Math.cos(P.yaw)}
  P.dodgeT={fwd:.56,back:.4,left:.5,right:.5}[P.dodgeKind];P.dodgeSp={fwd:8.4,back:7.2,left:8,right:8}[P.dodgeKind];sfx.dodge();sdgStart()}
@@ -5138,7 +5217,7 @@ function doHit(kind,o){const S=curStance(),lt=kind.startsWith('light'),A=lt?{r:S
   const lch=gear('leech')+(P.berserk>0?8:0);if(lch>0)P.hp=Math.min(maxHP(),P.hp+dmg*lch/100);if(kind==='heavy'&&hasFx('bleed')){f.bleedT=5;f.bleedD=dmg*.08}if(hasFx('ember')&&Math.random()<.3){f.bleedT=Math.max(f.bleedT||0,2);f.bleedD=Math.max(f.bleedD||0,dmg*.06)}const hp=f.hitPts?f.hitPts()[0]:[f.x,f.y+.7*(f.sc||1)+(f.air||0),f.z];
   spawnSparks(hp[0],hp[1],hp[2],dead?22:A.t==='big'?14:7,[1,.95,.7]);floatText(hp[0],hp[1]+.4,hp[2],(sneak?'GİZLİ ':cnt?'KARŞI ':air?'KARŞI ':weak?'AÇIK ':adv?'DURUŞ ':crit?'KRİTİK ':'')+dmg,sneak||cnt||air||weak||adv||crit||A.t==='big'?'crit':'');
   if(dead)onFoeKilled(f,false)}
- if(typeof foxSwing!=='undefined')foxSwing(A.r,A.arc);if(typeof deerSlash!=='undefined'&&deerSlash(A.r,A.arc))any=true;if(typeof deerSwing!=='undefined')deerSwing(A.r,A.arc);if(typeof ravenSwing!=='undefined')ravenSwing(A.r);
+ if(typeof foxSwing!=='undefined')foxSwing(A.r,A.arc);if(typeof deerSlash!=='undefined'&&deerSlash(A.r,A.arc))any=true;if(typeof deerSwing!=='undefined')deerSwing(A.r,A.arc);if(typeof ravenSwing!=='undefined')ravenSwing(A.r);if(typeof webSwing!=='undefined')webSwing(A.r,A.arc);
  if(any){const big=A.t==='big';GT.stop=Math.max(GT.stop,big?.12:.06);CAM.shake=Math.max(CAM.shake,big?.65:.4);sfx.hit()}
  if(kind==='jumpatk'||(kind==='heavy'&&!(o&&o.spin))){const tp=swordTip();spawnSparks(tp[0],hAt(tp[0],tp[2])+.1,tp[2],6,[.8,.75,.6],3);if(hasFx('fire'))for(let i=0;i<4;i++)BURNS.push({x:P.x+Math.sin(P.yaw)*(1.2+i*.9),z:P.z+Math.cos(P.yaw)*(1.2+i*.9),t:0,life:4,mine:1})}
  return any}
@@ -5186,7 +5265,7 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);if(P.hr)P.hr.t+=dt;P.flash=
  switch(P.st){
  case'move':{// sprint: holding KOŞ drains stamina; at zero it stops by itself and the hero walks until stamina is back to 30
   if(P.exhausted&&P.sta>=30)P.exhausted=false;
-  P.sprinting=P.sprintHeld&&!P.exhausted&&!P.crouch&&il>.3;
+  P.sprinting=P.sprintHeld&&!P.exhausted&&!P.crouch&&il>.3&&!(P.webT>0);
   if(P.sprinting){P.sta-=COST.sprint*dt;P.staT=.6;if(P.sta<=0){P.sta=0;P.exhausted=true;P.sprinting=false;note('Dayanıklılık bitti: yürüyorsun')}}
   const sp=(P.crouch?1.9:P.sprinting?6.6:3.7)*spdMul()*il;if(strafing())moveLock(sp);else moveFree(sp);
   if(IN.blockHeld&&startBlock())break;
@@ -5907,7 +5986,7 @@ const markEls=[];
 function markFor(a,kind){if(a.dead)return null;
  if(kind==='wolf'){const w=a;if(w.st==='windup')return['!','red'];if(w.tame)return['♥','tame'];if(w.calm>0)return['%'+w.trust,'tame'];if(!hostileSt(w)&&(w.aware>.25||w.st==='alert'||w.st==='search'))return['?','yel'];if(hostileSt(w)&&w.hp<w.max)return['','hpb'];return null}
  if(kind==='npc'){if(a.st==='watch')return['!','yel'];return null}
- if(a.st==='windup'||a.st==='open'||(kind==='dragon'&&(a.st==='claw'&&a.ct<2.7||a.st==='breath'&&a.ct<2.7)))return['!','red'];
+ if(a.st==='windup'||a.st==='spit'||a.st==='open'||(kind==='dragon'&&(a.st==='claw'&&a.ct<2.7||a.st==='breath'&&a.ct<2.7)))return['!','red'];
  if(a.open&&a.open())return['★','gold'];if(!a.hostile()&&a.aware>.25)return['?','yel'];if(a.hostile()&&a.hp<a.max&&kind!=='dragon')return['','hpb'];return null}
 function updateMarks(){let i=0;const putTxt=(a,txt,cls,h)=>{if(!txt)return;const p=project(a.x,(a.y||0)+h,a.z);if(!p)return;let e=markEls[i];if(!e){e=document.createElement('div');$('marks').appendChild(e);markEls[i]=e}i++;e.className='mark '+cls;e.style.display='block';e.style.left=p[0]+'px';e.style.top=p[1]+'px';e.textContent=txt};
  const put=(a,kind,h)=>{const m=markFor(a,kind);if(!m)return;const p=project(a.x,(a.y||0)+h+(a.air||0),a.z);if(!p)return;let e=markEls[i];if(!e){e=document.createElement('div');$('marks').appendChild(e);markEls[i]=e}i++;
@@ -5953,7 +6032,7 @@ let lastZone='';
 function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);
   for(const w of wolves)if(Math.hypot(w.x-P.x,w.z-P.z)<170||w.tame||w.dead)updateWolf(w,P,dt,GS);
   for(const g of GOBS)if(Math.hypot(g.x-P.x,g.z-P.z)<180)updateGob(g,dt);for(const n of NPCS)updateNpc(n,dt);for(const c of CROCS)if(Math.hypot(c.x-P.x,c.z-P.z)<200)updateCroc(c,dt);
-  updateDragon(DRAGON,dt);updateFoxes(dt);updateDeer(dt);updateSpiders(dt);if(typeof updateRavens!=='undefined')updateRavens(dt);GT.tod=(GT.tod+dt/600)%1;updateFx(dt);updateDragonFx(dt);
+  updateDragon(DRAGON,dt);updateFoxes(dt);updateDeer(dt);updateSpiders(dt);updateWebs(dt);if(typeof updateRavens!=='undefined')updateRavens(dt);GT.tod=(GT.tod+dt/600)%1;updateFx(dt);updateDragonFx(dt);
   updateLoot(dt);updateChests(dt);updatePosture(dt);updateRage(dt);updateLock(dt);updateBosses(dt);updateVeyra(dt);updateStory(dt);foeTicks(dt);updateBag(GT.time);updateSeals(GT.time);updateRings(dt);updateArrows(dt);checkStances();if(P.counterT>0)P.counterT-=dt;
   const lv=regionLevel(P.x,P.z);if(lv!==GT.lastLv){if(lv>SYS.lv+3)note('[!] Tehlikeli bölge: düşmanlar Sv.'+lv+' (sen Sv.'+SYS.lv+')','red');GT.lastLv=lv}
   const z=zoneAt(P.x,P.z);if(z!==lastZone){if(lastZone)note('Bölge: '+ZNAME[z]);lastZone=z}}
@@ -6040,7 +6119,7 @@ function bindInput(){const btn=(id,down,up)=>{const el=$(id);el.addEventListener
 // QL tiers: 0 Yüksek, 1 Orta, 2 Düşük, 3 Çok düşük (resolution, grass density, draw distance, hero LOD from tier 2); each can be pinned per option (59b-gfxopts.js).
 // set(ql) is filled in by boot; fps30 caps rendering at 30 FPS (battery); frames/skips count rendered vs skipped rAF ticks.
 const QUAL={QL:0,names:['Yüksek','Orta','Düşük','Çok düşük'],set:()=>{},apply:()=>{},fpsShow:()=>{},frames:0,skips:0,fps:0};
-function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlayer(TX);buildFx();spawnWolves();spawnGoblins();spawnPatrols();spawnNpcs();spawnCrocs();dragonInit(TX);foxInit(TX);deerInit();spiderInit();ravenInit();buildAltars();buildChests();buildSeals();load();invInit();applyLooks();scaleWorld();spawnBosses();veyraInit();storyInit();checkStances();stanceHud();P.hp=maxHP();if(SYS.altarAt>=0&&ALTARS[SYS.altarAt]){const a=ALTARS[SYS.altarAt];P.x=a.x+1.6;P.z=a.z+1.6}CAM.tx=P.x;CAM.tz=P.z;bindInput();hudApply();
+function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlayer(TX);buildFx();spawnWolves();spawnGoblins();spawnPatrols();spawnNpcs();spawnCrocs();dragonInit(TX);foxInit(TX);deerInit();spiderInit();spWebInit();ravenInit();buildAltars();buildChests();buildSeals();load();invInit();applyLooks();scaleWorld();spawnBosses();veyraInit();storyInit();checkStances();stanceHud();P.hp=maxHP();if(SYS.altarAt>=0&&ALTARS[SYS.altarAt]){const a=ALTARS[SYS.altarAt];P.x=a.x+1.6;P.z=a.z+1.6}CAM.tx=P.x;CAM.tz=P.z;bindInput();hudApply();
  // save when the phone hides or closes the tab (mobile browsers kill background tabs)
  addEventListener('visibilitychange',()=>{if(document.hidden)save(P)});addEventListener('pagehide',()=>save(P));
  function size(){gfxApply();const r=Math.min(devicePixelRatio||1,GFX.resK);cv.width=Math.round(innerWidth*r);cv.height=Math.round(innerHeight*r)}size();addEventListener('resize',size);let fAvg=16,fN=0;const grassFull=grassGeo.n;
@@ -6058,7 +6137,7 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
   step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={RAVEN,RAVENS,RFLOCKS,rslots,ravenFlush,ravenSwing,ravenNoise,ravenPose,ravenSpan,ravenAlertR,ravenCarcass,updateRavens,drawRavens,onFoeKilled,restAt,markFor,maxHP,SPIDERS,SPID,SPGRP,spiderInit,updateSpider,updateSpiders,spLegs,spBody,spFoot,spHome,spPose,drawSpiders,spPoisonTick,HUD,HUDB,hudApply,hudEditStart,hudEditEnd,hudReset,hudOri,hudScale,hudAlpha,hudJoySide,get grassGeo(){return grassGeo},GFX,GFXOPT,gfxApply,gfxCycle,gfxVal,SKB,skbOwns,BOWH,bowhOn,bowhInHand,bowhArm,bhHip,bhReady,bhFrame,bhFrameOf,bhMix,bhShotK,bdGripPt,SHEA,sheaOn,sheaGuardK,SHEA_KEEP,sheaArm,drawSheath,sheaInSheath,sheaFrames,sheaSnap,sheaShot,SCAB,scNow,scBone,scabStow,drawScabbard,scFrames,scBoneA,skinAll,get swordSkin(){return swordSkin},BOWD,bowDraw,drawBowDraw,heroBowTo,bdSource,GEAR,gearSim,drawGear,gearReset,gearThigh,gearHas,makeItem,HCRAFT,hcHas,hcNext,hcReady,hcReserve,hcTalk,hcQuestLine,berryCarry,hcWildMul,hcSeeMul,foxAlertR,canSee,storyInteract,roleNear,questFor,ROLES,useBow,carcassNear,DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxFloor,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+ window.__G={updatePlayer,SPW,webPlayer,webTear,webSpeedK,webSwing,webPatch,webReset,spSpit,spSpitStart,spSpitWants,updateWebs,spWebInit,RAVEN,RAVENS,RFLOCKS,rslots,ravenFlush,ravenSwing,ravenNoise,ravenPose,ravenSpan,ravenAlertR,ravenCarcass,updateRavens,drawRavens,onFoeKilled,restAt,markFor,maxHP,SPIDERS,SPID,SPGRP,spiderInit,updateSpider,updateSpiders,spLegs,spBody,spFoot,spHome,spPose,drawSpiders,spPoisonTick,HUD,HUDB,hudApply,hudEditStart,hudEditEnd,hudReset,hudOri,hudScale,hudAlpha,hudJoySide,get grassGeo(){return grassGeo},GFX,GFXOPT,gfxApply,gfxCycle,gfxVal,SKB,skbOwns,BOWH,bowhOn,bowhInHand,bowhArm,bhHip,bhReady,bhFrame,bhFrameOf,bhMix,bhShotK,bdGripPt,SHEA,sheaOn,sheaGuardK,SHEA_KEEP,sheaArm,drawSheath,sheaInSheath,sheaFrames,sheaSnap,sheaShot,SCAB,scNow,scBone,scabStow,drawScabbard,scFrames,scBoneA,skinAll,get swordSkin(){return swordSkin},BOWD,bowDraw,drawBowDraw,heroBowTo,bdSource,GEAR,gearSim,drawGear,gearReset,gearThigh,gearHas,makeItem,HCRAFT,hcHas,hcNext,hcReady,hcReserve,hcTalk,hcQuestLine,berryCarry,hcWildMul,hcSeeMul,foxAlertR,canSee,storyInteract,roleNear,questFor,ROLES,useBow,carcassNear,DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxFloor,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

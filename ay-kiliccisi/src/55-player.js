@@ -56,10 +56,10 @@ function startLight(i){if(!canAct())return;const S=curStance();spend(COST.light[
 function startCharge(){if(!canAct())return;P.st='charge';P.t=0;P.charge=0;P.crouch=false;aimAssist();sfx.charge()}
 function startHeavy(){spend(COST.heavy+COST.heavyMax*P.charge);P.hvT=curStance().hvT;P.spin0=P.yaw;P.st='heavy';P.t=0;P.hitDone=false;P.hvImp=null;aimAssist(4.6);P.spin0=P.yaw;MSPIN.st=null;sfx.swing()}
 function startRunAtk(){if(!canAct())return;spend(COST.run);P.st='runatk';P.t=0;P.hitDone=false;aimAssist(6);sfx.swing()}
-function startJump(){if(!canAct())return;spend(COST.jump);P.vy=6.6;P.air=true;P.st='jump';P.t=0;P.crouch=false;P.jumpAt=GT.clock;sfx.jump()}
+function startJump(){if(typeof webTear!=='undefined'&&webTear())return;if(!canAct())return;spend(COST.jump);P.vy=6.6;P.air=true;P.st='jump';P.t=0;P.crouch=false;P.jumpAt=GT.clock;sfx.jump()}
 function startJumpAtk(){if(!canAct())return;spend(COST.jumpAtk);P.st='jumpatk';P.t=0;P.hitDone=false;P.asw=0;P.aswStop=0;P.aswGnd=0;P.vy=Math.min(P.vy,1.5);aimAssist(5);sfx.swing()}
 // dodge: direction from the stick relative to where the hero faces -> forward roll, back-step, or a side roll
-function startDodge(){if(!canAct())return;spend(COST.dodge);P.st='dodge';P.t=0;P.inv=iframes();P.crouch=false;P.charge=0;const l=Math.hypot(IN.wx,IN.wz);
+function startDodge(){if(typeof webTear!=='undefined'&&webTear())return;if(!canAct())return;spend(COST.dodge);P.st='dodge';P.t=0;P.inv=iframes();P.crouch=false;P.charge=0;const l=Math.hypot(IN.wx,IN.wz);
  if(l>.3){const a=angd(Math.atan2(IN.wx,IN.wz),P.yaw);if(Math.abs(a)<.8){P.dodgeKind='fwd';P.yaw=Math.atan2(IN.wx,IN.wz)}else if(Math.abs(a)>2.35)P.dodgeKind='back';else P.dodgeKind=a>0?'left':'right';P.ddx=IN.wx/l;P.ddz=IN.wz/l}
  else{P.dodgeKind='back';P.ddx=-Math.sin(P.yaw);P.ddz=-Math.cos(P.yaw)}
  P.dodgeT={fwd:.56,back:.4,left:.5,right:.5}[P.dodgeKind];P.dodgeSp={fwd:8.4,back:7.2,left:8,right:8}[P.dodgeKind];sfx.dodge();sdgStart()}
@@ -87,7 +87,7 @@ function doHit(kind,o){const S=curStance(),lt=kind.startsWith('light'),A=lt?{r:S
   const lch=gear('leech')+(P.berserk>0?8:0);if(lch>0)P.hp=Math.min(maxHP(),P.hp+dmg*lch/100);if(kind==='heavy'&&hasFx('bleed')){f.bleedT=5;f.bleedD=dmg*.08}if(hasFx('ember')&&Math.random()<.3){f.bleedT=Math.max(f.bleedT||0,2);f.bleedD=Math.max(f.bleedD||0,dmg*.06)}const hp=f.hitPts?f.hitPts()[0]:[f.x,f.y+.7*(f.sc||1)+(f.air||0),f.z];
   spawnSparks(hp[0],hp[1],hp[2],dead?22:A.t==='big'?14:7,[1,.95,.7]);floatText(hp[0],hp[1]+.4,hp[2],(sneak?'GİZLİ ':cnt?'KARŞI ':air?'KARŞI ':weak?'AÇIK ':adv?'DURUŞ ':crit?'KRİTİK ':'')+dmg,sneak||cnt||air||weak||adv||crit||A.t==='big'?'crit':'');
   if(dead)onFoeKilled(f,false)}
- if(typeof foxSwing!=='undefined')foxSwing(A.r,A.arc);if(typeof deerSlash!=='undefined'&&deerSlash(A.r,A.arc))any=true;if(typeof deerSwing!=='undefined')deerSwing(A.r,A.arc);if(typeof ravenSwing!=='undefined')ravenSwing(A.r);
+ if(typeof foxSwing!=='undefined')foxSwing(A.r,A.arc);if(typeof deerSlash!=='undefined'&&deerSlash(A.r,A.arc))any=true;if(typeof deerSwing!=='undefined')deerSwing(A.r,A.arc);if(typeof ravenSwing!=='undefined')ravenSwing(A.r);if(typeof webSwing!=='undefined')webSwing(A.r,A.arc);
  if(any){const big=A.t==='big';GT.stop=Math.max(GT.stop,big?.12:.06);CAM.shake=Math.max(CAM.shake,big?.65:.4);sfx.hit()}
  if(kind==='jumpatk'||(kind==='heavy'&&!(o&&o.spin))){const tp=swordTip();spawnSparks(tp[0],hAt(tp[0],tp[2])+.1,tp[2],6,[.8,.75,.6],3);if(hasFx('fire'))for(let i=0;i<4;i++)BURNS.push({x:P.x+Math.sin(P.yaw)*(1.2+i*.9),z:P.z+Math.cos(P.yaw)*(1.2+i*.9),t:0,life:4,mine:1})}
  return any}
@@ -135,7 +135,7 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);if(P.hr)P.hr.t+=dt;P.flash=
  switch(P.st){
  case'move':{// sprint: holding KOŞ drains stamina; at zero it stops by itself and the hero walks until stamina is back to 30
   if(P.exhausted&&P.sta>=30)P.exhausted=false;
-  P.sprinting=P.sprintHeld&&!P.exhausted&&!P.crouch&&il>.3;
+  P.sprinting=P.sprintHeld&&!P.exhausted&&!P.crouch&&il>.3&&!(P.webT>0);
   if(P.sprinting){P.sta-=COST.sprint*dt;P.staT=.6;if(P.sta<=0){P.sta=0;P.exhausted=true;P.sprinting=false;note('Dayanıklılık bitti: yürüyorsun')}}
   const sp=(P.crouch?1.9:P.sprinting?6.6:3.7)*spdMul()*il;if(strafing())moveLock(sp);else moveFree(sp);
   if(IN.blockHeld&&startBlock())break;

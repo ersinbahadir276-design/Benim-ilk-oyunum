@@ -61,7 +61,7 @@ function spPoisonTick(dt){if(!(P.poisonT>0))return;if(!P.alive){P.poisonT=0;retu
  if(P.st==='drink'){P.poisonT=0;note('[Sistem] İksir zehri temizledi.');return}
  P.poisonT-=dt;P.hp-=SPID.poison*dt;P._pzT=(P._pzT||0)+dt;if(P._pzT>=1){P._pzT=0;floatText(P.x,P.y+1.7,P.z,'-'+SPID.poison+' zehir','red')}
  if(P.hp<=0){P.poisonT=0;die()}}
-function updateSpider(s,dt){s.t+=dt;s.flash=Math.max(0,s.flash-dt*6);s.cd-=dt;const d=Math.hypot(P.x-s.x,P.z-s.z),px=s.x,pz=s.z;
+function updateSpider(s,dt){s.t+=dt;s.flash=Math.max(0,s.flash-dt*6);s.cd-=dt;s.spitCd=(s.spitCd===undefined?rr(1.5,3.5):s.spitCd)-dt;const d=Math.hypot(P.x-s.x,P.z-s.z),px=s.x,pz=s.z;
  if(Math.abs(s.kx)+Math.abs(s.kz)>.05){const p=collide(s.x+s.kx*dt,s.z+s.kz*dt,s.rad);s.x=p[0];s.z=p[1];const k=Math.exp(-dt*6);s.kx*=k;s.kz*=k}
  let rearT=0,fangT=.08+.06*Math.sin(s.t*2.3+s.id),hopT=0;
  if(s.dead){s.deadT+=dt;s.spd=0;if(s.deadT>SPID.respawn&&d>110)spRevive(s);else{s.y=hAt(s.x,s.z);s.flip=Math.min(1,s.flip+dt*1.8);s.vx=s.vz=0;spLegs(s,dt);spBody(s,dt);return}}
@@ -78,6 +78,7 @@ function updateSpider(s,dt){s.t+=dt;s.flash=Math.max(0,s.flash-dt*6);s.cd-=dt;co
  case'chase':{if(!P.alive||home>SPID.leash||s.unseen>6){s.st='return';s.t=0;s.aware=0;break}
   const tx=s.unseen<1?P.x:s.ls[0],tz=s.unseen<1?P.z:s.ls[1];
   if(d<B.r&&s.cd<=0&&P.st!=='down'&&P.st!=='dead'&&s.unseen<1){s.st='windup';s.t=0;s.hitDone=false;spChitter(s,1.2);break}
+  if(typeof spSpitWants!=='undefined'&&d>B.r+2&&spSpitWants(s,d,sees)&&rnd()<dt*1.3){spSpitStart(s);break}
   if(s.cd>0&&d<7){// circle at circR while the bite is on cooldown: a tangent point on the ring, facing Kael
    const a=Math.atan2(s.x-P.x,s.z-P.z)+s.side*.75,cx=P.x+Math.sin(a)*SPID.circR,cz=P.z+Math.cos(a)*SPID.circR;spMove(s,cx,cz,SPID.circV,dt);agentFace(s,P.x,P.z,dt,7)}
   else{agentFace(s,tx,tz,dt,6);if(d>1.6)spMove(s,tx,tz,d>6?SPID.runV:SPID.closeV,dt)}
@@ -92,6 +93,7 @@ function updateSpider(s,dt){s.t+=dt;s.flash=Math.max(0,s.flash-dt*6);s.cd-=dt;co
   if(u>=1&&s.st==='lunge'){s.st='retreat';s.t=0}break}
  case'retreat':{const ax=s.x-P.x,az=s.z-P.z,k=Math.hypot(ax,az)||1;spMove(s,s.x+ax/k*2,s.z+az/k*2,SPID.retreatV*(1-s.t/SPID.retreatT*.5),dt);agentFace(s,P.x,P.z,dt,6);
   if(s.t>SPID.retreatT){s.st='chase';s.t=0;s.cd=rr(1.4,2.4);if(rnd()<.4)s.side=-s.side}break}
+ case'spit':rearT=.34*sst(0,.3,s.t)*(s.t<SPW.windup+.1?1:.4);fangT=.55;spSpitUpdate(s,dt);break;
  case'stagger':rearT=-.15;fangT=.6+.4*Math.sin(s.t*20);if(s.t>1.7){s.st='chase';s.t=0;s.cd=rr(.8,1.4)}break;
  case'hurt':if(s.t>.32){if(rnd()<.35){s.st='retreat';s.t=0}else{s.st='chase';s.t=0}}break}
  if(home>SPID.leash+10&&!s.hostile()&&s.st!=='return'){s.st='return';s.t=0}
