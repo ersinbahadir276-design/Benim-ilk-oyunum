@@ -4048,7 +4048,7 @@ const BOWD={on:1,w:0,tOut:.22,turn:-.62,headK:.9,reachL:.535,grip:.065,
 const bdV=(a,b,t)=>vadd(a,vmul(vsub(b,a),t));
 // the target point of the current shot (the same point the released arrow is aimed at)
 function heroBowTo(t){const dr=typeof isDeer!=='undefined'&&isDeer(t),fy=dr?deerAim(t)[1]:t?(t===DRAGON?t.y+2:(t.y||hAt(t.x,t.z))+(t.big?1.4:isWolf(t)?.6:.8)):P.y+1.3;
- return dr?deerAim(t):t?[t.x,fy,t.z]:[P.x+Math.sin(P.yaw)*30,P.y+1.4,P.z+Math.cos(P.yaw)*30]}
+ return dr?deerAim(t):t?[t.x,fy,t.z]:typeof BAIM!=='undefined'&&BAIM.on?bowAimPoint():[P.x+Math.sin(P.yaw)*30,P.y+1.4,P.z+Math.cos(P.yaw)*30]}// run 77: manual aim (59d-bowaim.js)
 // a hand's grip point (where a held shaft/riser sits): between the wrist and the middle knuckle, a little into the palm
 function bdGripPt(side){const H=HB,hp=SK.GP[H[side+'Hand']],mp=SK.GP[H[side+'MiddleProximal']],G=SK.GR[H[side+'Hand']];
  return vadd(vadd(vmul(hp,.42),vmul(mp,.58)),r3v(G,[0,-.018,0]))}
@@ -6286,8 +6286,8 @@ function useBow(){if(P.st!=='move'||!P.alive)return;if((P.bowCd||0)>GT.clock)ret
  let t=P.lock&&!P.lock.dead?P.lock:null;if(!t){let bs=1e9;for(const f of foes()){const d=Math.hypot(f.x-P.x,f.z-P.z),a=Math.abs(angd(Math.atan2(f.x-P.x,f.z-P.z),CAM.yaw));if(d<34&&a<.7&&d*(1+a*3)<bs){bs=d*(1+a*3);t=f}}}
  if(!t&&typeof deerBowTarget!=='undefined')t=deerBowTarget();
  if(t)P.yaw=Math.atan2(t.x-P.x,t.z-P.z);else P.yaw=CAM.yaw;P.st='shoot';P.t=0;P.bowT=t;P.shot=0;P.shOff=typeof sheaShot==='function'?sheaShot():0}
-function updateShoot(dt){P.vx*=Math.exp(-dt*10);P.vz*=Math.exp(-dt*10);const t=P.bowT;if(t&&!t.dead)P.yaw+=angd(Math.atan2(t.x-P.x,t.z-P.z),P.yaw)*Math.min(1,dt*12);
- const st=P.t-(P.shOff||0);// run 67: the shot waits for the sheathe (49o-sheathe.js)
+function updateShoot(dt){P.vx*=Math.exp(-dt*10);P.vz*=Math.exp(-dt*10);const t=P.bowT,af=bowAimFacing();if(af!==null)P.yaw+=angd(af,P.yaw)*Math.min(1,dt*16);else if(t&&!t.dead)P.yaw+=angd(Math.atan2(t.x-P.x,t.z-P.z),P.yaw)*Math.min(1,dt*12);
+ const st=bowAimHold(P.t-(P.shOff||0));// run 77: holding YAY freezes the full draw (59d-bowaim.js)// run 67: the shot waits for the sheathe (49o-sheathe.js)
  if(st>(BOWD.on?BOWD.rel:.32)&&!P.shot){P.shot=1;const dr=typeof isDeer!=='undefined'&&isDeer(t),to=heroBowTo(t);
   // run 65: the arrow leaves from the drawn arrow's tip (BOWD, last frame) instead of a fixed point in front of the chest
   const bt=BOWD.on&&BOWD.tip&&BOWD.tip.every(isFinite)&&Math.hypot(BOWD.tip[0]-P.x,BOWD.tip[2]-P.z)<1.6?BOWD.tip:null;
@@ -6375,6 +6375,76 @@ function hudBind(){const on=(id,f)=>{const b=$(id);if(b)b.addEventListener('clic
  on('hudA',()=>{SYS.hudA=((SYS.hudA|0)+1)%HUD.alphas.length;hudApply();save(P);renderWin(P)});
  on('hudL',()=>{SYS.hudL=SYS.hudL?0:1;hudApply();save(P);renderWin(P)});
  on('hudE',()=>hudEditStart());on('hudR',()=>{hudReset(true);renderWin(P)})}
+// ---- 59d-bowaim.js
+// ===================== manual bow aim (run 77, feature 7: touch controls) =====================
+// TAP  YAY (or B): unchanged — Kael draws and looses at the locked target / the nearest foe in front.
+// HOLD YAY past the full draw: Kael HOLDS the drawn arrow instead of loosing it. The camera moves in over his shoulder,
+//   a dotted arc shows where the arrow will fly and a marker shows where it lands (red ring = it hits a foe).
+//   Drag the thumb that holds YAY (or the camera finger / the mouse) to aim: left-right turns, up-down raises the bow.
+//   RELEASE to loose. KAÇIN cancels the shot (arrow put back, he dodges). Holding the draw costs stamina; at 0 he looses.
+// Aim assist: when the aim ray passes within ~3.2° of a foe's body, the arrow is aimed at that foe (with lead), the way the
+//   tapped shot does. Without one it flies straight down the aimed line (gravity compensated at 30 m), so it can hit deer,
+//   foes the assist missed, or nothing.
+const BAIM={held:false,on:false,yaw:0,pit:0,lx:0,ly:0,moved:0,
+ hold:.405,holdOld:.3,      // the shot is frozen here (BOWD: full draw at .39, release at .42)
+ sensX:.0052,sensY:.0042,pitMin:-.42,pitMax:.5,assist:.056,range:46,
+ camDist:3.1,camD0:null,camSide:.75,drain:4,
+ sim:null,foe:null,hint:0,cv:null,ctx:null,shots:0,cancels:0};
+function bowAimDown(){BAIM.held=true;BAIM.moved=0;useBow()}
+function bowAimUp(){BAIM.held=false}
+// drag in screen pixels; returns true when the drag was used for aiming (so the camera handler skips it)
+function bowAimDrag(dx,dy){if(!BAIM.on)return false;BAIM.yaw-=dx*BAIM.sensX;BAIM.pit=cl(BAIM.pit-dy*BAIM.sensY,BAIM.pitMin,BAIM.pitMax);
+ BAIM.moved+=Math.abs(dx)+Math.abs(dy);if(BAIM.moved>8)P.bowT=null;return true}
+const bowAimDir=()=>{const c=Math.cos(BAIM.pit);return[Math.sin(BAIM.yaw)*c,Math.sin(BAIM.pit),Math.cos(BAIM.yaw)*c]};
+// the point the arrow is loosed at when no foe is picked: 30 m down the aimed line from the bow
+function bowAimPoint(){const d=bowAimDir();return[P.x+d[0]*30,P.y+1.45+d[1]*30,P.z+d[2]*30]}
+// called from updateShoot with the shot time; returns the (possibly frozen) shot time
+function bowAimHold(st){const h=BOWD.on?BAIM.hold:BAIM.holdOld;
+ if(!BAIM.held||P.shot||st<=h){return st}
+ if(!BAIM.on)bowAimBegin();
+ P.t=(P.shOff||0)+h;return h}
+function bowAimBegin(){BAIM.on=true;BAIM.yaw=P.yaw;BAIM.moved=0;const t=P.bowT&&!P.bowT.dead?P.bowT:null;
+ if(t){const to=heroBowTo(t),dh=Math.hypot(to[0]-P.x,to[2]-P.z)||1;BAIM.pit=cl(Math.atan2(to[1]-(P.y+1.45),dh),BAIM.pitMin,BAIM.pitMax)}else BAIM.pit=.03;
+ if(BAIM.camD0===null)BAIM.camD0=CAM.dist;
+ if(BAIM.hint<3){BAIM.hint++;note('Nişan: sürükle · bırak: at · KAÇIN: vazgeç')}}
+function bowAimEnd(){BAIM.on=false;BAIM.sim=null;BAIM.foe=null}
+// the foe the aim ray passes closest to (angle), within BAIM.assist
+function bowAimAssist(){const d=bowAimDir(),O=[P.x,P.y+1.45,P.z];let best=null,be=BAIM.assist;
+ for(const f of foes()){const fy=f===DRAGON?f.y+2:(f.y||hAt(f.x,f.z))+(f.big?1.4:isWolf(f)?.6:.8),v=[f.x-O[0],fy-O[1],f.z-O[2]],L=Math.hypot(v[0],v[1],v[2]);
+  if(L<1.5||L>BAIM.range)continue;const c=(v[0]*d[0]+v[1]*d[1]+v[2]*d[2])/L;if(c<.9)continue;
+  // angular error, loosened for big bodies (the dragon, giants) by their radius
+  const rad=f===DRAGON?3:f.big||f.boss?1:isWolf(f)?.65:.5,e=Math.acos(Math.min(1,c))-Math.atan(rad*.5/L);if(e<be){be=e;best=f}}
+ return best}
+// the arrow's flight, exactly as shootArrow + updateArrows would fly it (same speed, gravity and hit tests)
+function bowAimSim(){const from=BOWD.on&&BOWD.tip&&BOWD.tip.every(isFinite)&&Math.hypot(BOWD.tip[0]-P.x,BOWD.tip[2]-P.z)<1.6?BOWD.tip.slice():[P.x+Math.sin(P.yaw)*.5,P.y+1.45,P.z+Math.cos(P.yaw)*.5];
+ const foe=bowAimAssist(),to=foe?heroBowTo(foe):bowAimPoint(),sp=40,dx=to[0]-from[0],dz=to[2]-from[2],dh=Math.hypot(dx,dz)||1,t=dh/sp,vy=(to[1]-from[1])/t+4.9*t;
+ let x=from[0],y=from[1],z=from[2],vx=dx/dh*sp,vz=dz/dh*sp,v=vy;const pts=[],dt=1/60;let hit=null,end=null;
+ // only foes near the flight line (horizontal distance < 4 m, ahead) can be hit: keeps the 240-step flight cheap
+ const ux=dx/dh,uz=dz/dh,near=foes().filter(f=>{const rx=f.x-from[0],rz=f.z-from[2],al=rx*ux+rz*uz;return al>-2&&Math.abs(rx*uz-rz*ux)<4});
+ for(let i=0;i<240&&!end;i++){v-=9.8*dt;x+=vx*dt;y+=v*dt;z+=vz*dt;if(i%3===0)pts.push([x,y,z]);
+  if(y<hAt(x,z)+.05){end=[x,hAt(x,z)+.05,z];break}
+  for(const f of near){const big=f===DRAGON?3:f.big||f.boss?1.0:isWolf(f)?.65:.5,fy=f===DRAGON?f.y+2:(f.y||0)+(f.big?1.4:.8);if(Math.hypot(f.x-x,f.z-z)<big&&Math.abs(y-fy)<(f===DRAGON?3:1)){hit=f;end=[x,y,z];break}}}
+ return{pts,end:end||[x,y,z],hit,foe,from}}
+function bowAimTick(dt){const shooting=P.st==='shoot'&&P.alive;
+ if(BAIM.on&&(!shooting||P.shot))bowAimEnd();
+ if(BAIM.on){// holding the draw: stamina, cancel by dodge, the picked foe on release
+  P.sta-=BAIM.drain*dt;P.staT=.6;if(P.sta<=0){P.sta=0;BAIM.held=false}
+  if(take('dodge')){BAIM.cancels++;bowAimEnd();BAIM.held=false;P.st='move';P.t=0;P.shOff=0;P.bowT=null;startDodge()}
+  else{BAIM.sim=bowAimSim();BAIM.foe=BAIM.sim.foe;if(!BAIM.held){P.bowT=BAIM.foe;BAIM.shots++}}}
+ // camera: over the shoulder along the aim while holding, back out afterwards
+ CAM.side=lp(CAM.side||0,BAIM.on?BAIM.camSide:0,Math.min(1,dt*(BAIM.on?8:6)));if(Math.abs(CAM.side)<.002)CAM.side=0;
+ if(BAIM.on){const k=Math.min(1,dt*14);CAM.yaw+=angd(BAIM.yaw,CAM.yaw)*k;CAM.pitch=lp(CAM.pitch,cl(.1-BAIM.pit*.75,-.12,1.1),k);CAM.dist=lp(CAM.dist,BAIM.camDist,Math.min(1,dt*8))}
+ else if(BAIM.camD0!==null){CAM.dist=lp(CAM.dist,BAIM.camD0,Math.min(1,dt*6));if(Math.abs(CAM.dist-BAIM.camD0)<.01){CAM.dist=BAIM.camD0;BAIM.camD0=null}}}
+// the face of the held aim in updateShoot (instead of turning to the auto target)
+const bowAimFacing=()=>BAIM.on?BAIM.yaw:null;
+// ---------- overlay: dotted arc + landing marker (2D canvas over the 3D view, under the buttons)
+function bowAimDraw(){if(!BAIM.on||!BAIM.sim){if(BAIM.cv&&BAIM.cv.style.display!=='none'){BAIM.cv.style.display='none'}return}
+ if(!BAIM.cv){const c=document.createElement('canvas');c.id='aimcv';c.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:4';document.body.appendChild(c);BAIM.cv=c;BAIM.ctx=c.getContext('2d')}
+ const c=BAIM.cv,g=BAIM.ctx,W=innerWidth,H=innerHeight,dpr=Math.min(2,devicePixelRatio||1);if(c.width!==Math.round(W*dpr)||c.height!==Math.round(H*dpr)){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)}
+ c.style.display='block';g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);const S=BAIM.sim,red=!!(S.hit||S.foe);
+ const n=S.pts.length;for(let i=1;i<n;i++){const p=project(S.pts[i][0],S.pts[i][1],S.pts[i][2]);if(!p)continue;const a=.85*(1-i/(n+4));g.fillStyle=red?`rgba(255,110,90,${a})`:`rgba(255,245,220,${a})`;g.beginPath();g.arc(p[0],p[1],Math.max(1.5,3.2-i*.08),0,7);g.fill()}
+ const e=project(S.end[0],S.end[1],S.end[2]);if(e){g.lineWidth=2;g.strokeStyle=red?'rgba(255,70,50,.95)':'rgba(255,255,255,.9)';g.beginPath();g.arc(e[0],e[1],red?13:9,0,7);g.stroke();
+  g.beginPath();g.moveTo(e[0]-5,e[1]);g.lineTo(e[0]+5,e[1]);g.moveTo(e[0],e[1]-5);g.lineTo(e[0],e[1]+5);g.stroke()}}
 // ---- 60-game.js
 // ===================== game: camera, sound, effects, telegraphs, marks, HUD, radar, input, loop =====================
 const CAM={yaw:PI,pitch:.24,dist:4.8,shake:0,tx:P.x,ty:1.3,tz:P.z,eye:[0,0,0]};
@@ -6472,7 +6542,7 @@ function feedWolf(b){if(b.dead||b.tame||SYS.meat<1||hostileSt(b))return;SYS.meat
  if(b.trust>=100){b.tame=true;b.hp=b.max=Math.round(b.max*.75);SYS.tamed++;note('[Sistem] Kurt evcilleşti! Yoldaş gücü %75.','gold');addXP(40,P)}else note('Kurt eti kabul etti. Güven %'+b.trust);save(P)}
 // ---------- one simulation step
 let lastZone='';
-function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);
+function step(dt){GT.dt=dt;if(dt>0){GT.clock+=dt;updatePlayer(dt);bowAimTick(dt);
   akTick(dt);for(const w of wolves)if(Math.hypot(w.x-P.x,w.z-P.z)<170||w.tame||w.dead)updateWolf(w,P,dt,GS);
   for(const g of GOBS)if(Math.hypot(g.x-P.x,g.z-P.z)<180)updateGob(g,dt);for(const n of NPCS)updateNpc(n,dt);for(const c of CROCS)if(Math.hypot(c.x-P.x,c.z-P.z)<200)updateCroc(c,dt);
   updateDragon(DRAGON,dt);updateFoxes(dt);updateDeer(dt);updateSpiders(dt);updateWebs(dt);updateGolems(dt);updateWraiths(dt);if(typeof updateRavens!=='undefined')updateRavens(dt);GT.tod=(GT.tod+dt/600)%1;updateFx(dt);updateDragonFx(dt);
@@ -6493,7 +6563,8 @@ function queueTelegraphs(){for(const w of wolves){if(w.st!=='windup'||w.dead||w.
 // ---------- camera, environment, render
 function render(dtReal){const down=P.st==='down'||P.st==='dead';if(!window.__G||!__G.__lockCam){const k=1-Math.exp(-dtReal*12);CAM.tx=lp(CAM.tx,P.x,k);CAM.tz=lp(CAM.tz,P.z,k);CAM.ty=lp(CAM.ty,P.y+(down?.7:P.crouch?1.15:P.st==='td'&&P.td&&P.td.kind!=='choke'?.9:1.5),1-Math.exp(-dtReal*8))}
  CAM.shake=Math.max(0,CAM.shake-dtReal*1.3);const sh=CAM.shake*CAM.shake*(SYS.lowShake?.3:1),T=GT.time,tg=[CAM.tx+Math.sin(T*47)*Math.cos(T*31)*sh*.38,CAM.ty+Math.sin(T*53+1.7)*sh*.3,CAM.tz+Math.sin(T*41+.6)*Math.cos(T*37)*sh*.38];
- const fx=Math.sin(CAM.yaw),fz=Math.cos(CAM.yaw),cp=Math.cos(CAM.pitch),spt=Math.sin(CAM.pitch);const boss=DRAGON&&!DRAGON.dead&&DRAGON.hostile()&&Math.hypot(DRAGON.x-P.x,DRAGON.z-P.z)<60;let dist=CAM.dist*(down?.85:1)*(boss?1.5:1),eye;
+ const fx=Math.sin(CAM.yaw),fz=Math.cos(CAM.yaw),cp=Math.cos(CAM.pitch),spt=Math.sin(CAM.pitch);if(CAM.side){tg[0]-=fz*CAM.side;tg[2]+=fx*CAM.side}// run 77: over-the-shoulder offset while aiming the bow
+ const boss=DRAGON&&!DRAGON.dead&&DRAGON.hostile()&&Math.hypot(DRAGON.x-P.x,DRAGON.z-P.z)<60;let dist=CAM.dist*(down?.85:1)*(boss?1.5:1),eye;
  for(;;){eye=[tg[0]-fx*cp*dist,tg[1]+spt*dist,tg[2]-fz*cp*dist];if(dist<=1.2||eye[1]>9||!inBuilding(eye[0],eye[2],.35))break;dist-=.35}
  eye[1]=Math.max(eye[1],hAt(eye[0],eye[2])+.35,waterAt(eye[0],eye[2])+.3);CAM.eye=eye;
  const L=mlook(eye,tg,[0,1,0]);VPm=mmul(mpersp(58*PI/180,cv.width/cv.height,.25,620),L.m);
@@ -6544,19 +6615,19 @@ function bindInput(){const btn=(id,down,up)=>{const el=$(id);el.addEventListener
   if(up){const u=e=>{e.stopPropagation();if(HUD.edit)hudDrop(e);else up()};el.addEventListener('pointerup',u);el.addEventListener('pointercancel',u);el.addEventListener('lostpointercapture',u)}};
  const atkDown=()=>{IN.atkHeld=true;IN.atkAt=GT.clock;IN.atkEdge=true;IN.atkUsed=false;IN.mash=(IN.mash||0)+1},atkUp=()=>{if(IN.atkHeld){IN.atkHeld=false;IN.atkUp=true}};
  btn('bAtk',atkDown,atkUp);btn('bHvy',()=>{press('hvy');IN.atkHeld=true;IN.atkAt=GT.clock-1;IN.atkEdge=false;IN.atkUsed=false;IN.mash=(IN.mash||0)+1},atkUp);btn('bDod',()=>{press('dodge');IN.mash=(IN.mash||0)+1});btn('bJmp',()=>{press('jump');IN.mash=(IN.mash||0)+1});btn('bInt',()=>press('inter'));btn('bSys',()=>toggleWin(P));
- btn('bFlask',()=>drinkFlask());btn('bSkill',()=>useSkill());btn('bRage',()=>startRage());btn('bLock',()=>toggleLock());btn('bBow',()=>useBow());btn('bStance',()=>cycleStance());
+ btn('bFlask',()=>drinkFlask());btn('bSkill',()=>useSkill());btn('bRage',()=>startRage());btn('bLock',()=>toggleLock());btn('bBow',bowAimDown,bowAimUp);{const bb=$('bBow');bb.addEventListener('pointerdown',e=>{BAIM.lx=e.clientX;BAIM.ly=e.clientY});bb.addEventListener('pointermove',e=>{if(HUD.edit)return;bowAimDrag(e.clientX-BAIM.lx,e.clientY-BAIM.ly);BAIM.lx=e.clientX;BAIM.ly=e.clientY})}btn('bStance',()=>cycleStance());
  btn('bBlk',()=>{IN.blockHeld=true;IN.mash=(IN.mash||0)+1},()=>{IN.blockHeld=false});btn('bSpr',()=>{P.sprintHeld=true;P.crouch=false},()=>{P.sprintHeld=false});btn('bCrc',()=>{P.crouch=!P.crouch;if(P.crouch)P.sprintHeld=false});
  let jId=null,jx=0,jy=0,lId=null,lx=0,ly=0;const kbg=$('kbg'),kn=$('kn');
  cv.addEventListener('pointerdown',e=>{if(HUD.edit)return;sfx.on();if(hudJoySide(e.clientX)&&jId===null){jId=e.pointerId;jx=e.clientX;jy=e.clientY;kbg.style.display='block';kbg.style.left=jx-60+'px';kbg.style.top=jy-60+'px'}else if(lId===null){lId=e.pointerId;lx=e.clientX;ly=e.clientY}});
  addEventListener('pointermove',e=>{if(e.pointerId===jId){let dx=e.clientX-jx,dy=e.clientY-jy,d=Math.hypot(dx,dy);if(d>60){dx*=60/d;dy*=60/d;d=60}kn.style.left=35+dx+'px';kn.style.top=35+dy+'px';const m=d/60>.14?(d/60-.14)/.86:0;IN.mx=d?dx/d*m:0;IN.mz=d?-dy/d*m:0}
-  else if(e.pointerId===lId){CAM.yaw-=(e.clientX-lx)*.0052;CAM.pitch=cl(CAM.pitch+(e.clientY-ly)*.004,-.12,1.1);lx=e.clientX;ly=e.clientY}});
+  else if(e.pointerId===lId){if(!bowAimDrag(e.clientX-lx,e.clientY-ly)){CAM.yaw-=(e.clientX-lx)*.0052;CAM.pitch=cl(CAM.pitch+(e.clientY-ly)*.004,-.12,1.1)}lx=e.clientX;ly=e.clientY}});
  const end=e=>{if(e.pointerId===jId){jId=null;IN.mx=IN.mz=0;kbg.style.display='none';kn.style.left=kn.style.top='35px'}if(e.pointerId===lId)lId=null};addEventListener('pointerup',end);addEventListener('pointercancel',end);
  document.addEventListener('contextmenu',e=>e.preventDefault());const K={};
  const kb=()=>{IN.kx=(K.KeyD?1:0)-(K.KeyA?1:0);IN.kz=(K.KeyW?1:0)-(K.KeyS?1:0)};
  addEventListener('keydown',e=>{if(e.repeat)return;sfx.on();K[e.code]=1;kb();if(e.code==='KeyF'||e.code==='KeyJ')atkDown();if(e.code==='Space'){press('jump');IN.mash=(IN.mash||0)+1;e.preventDefault()}if(e.code==='KeyQ'||e.code==='KeyK'){press('dodge');IN.mash=(IN.mash||0)+1}
-  if(e.code==='KeyR'||e.code==='KeyL'){IN.blockHeld=true;IN.mash=(IN.mash||0)+1}if(e.code==='KeyE')press('inter');if(e.code==='KeyH')drinkFlask();if(e.code==='KeyV')useSkill();if(e.code==='KeyG')startRage();if(e.code==='KeyT')toggleLock();if(e.code==='KeyB')useBow();if(e.code==='KeyQ')cycleStance();{const i=['Digit1','Digit2','Digit3','Digit4'].indexOf(e.code);if(i>=0)setStance(STANCE_ORDER[i])}if(e.code==='ShiftLeft'||e.code==='ShiftRight'){P.sprintHeld=true;P.crouch=false}
+  if(e.code==='KeyR'||e.code==='KeyL'){IN.blockHeld=true;IN.mash=(IN.mash||0)+1}if(e.code==='KeyE')press('inter');if(e.code==='KeyH')drinkFlask();if(e.code==='KeyV')useSkill();if(e.code==='KeyG')startRage();if(e.code==='KeyT')toggleLock();if(e.code==='KeyB'&&!e.repeat)bowAimDown();if(e.code==='KeyQ')cycleStance();{const i=['Digit1','Digit2','Digit3','Digit4'].indexOf(e.code);if(i>=0)setStance(STANCE_ORDER[i])}if(e.code==='ShiftLeft'||e.code==='ShiftRight'){P.sprintHeld=true;P.crouch=false}
   if(e.code==='KeyC'){P.crouch=!P.crouch;if(P.crouch)P.sprintHeld=false}if(e.code==='Tab'||e.code==='KeyM'){toggleWin(P);e.preventDefault()}});
- addEventListener('keyup',e=>{K[e.code]=0;kb();if(e.code==='KeyF'||e.code==='KeyJ')atkUp();if(e.code==='KeyR'||e.code==='KeyL')IN.blockHeld=false;if(e.code==='ShiftLeft'||e.code==='ShiftRight')P.sprintHeld=false});
+ addEventListener('keyup',e=>{K[e.code]=0;kb();if(e.code==='KeyF'||e.code==='KeyJ')atkUp();if(e.code==='KeyR'||e.code==='KeyL')IN.blockHeld=false;if(e.code==='ShiftLeft'||e.code==='ShiftRight')P.sprintHeld=false;if(e.code==='KeyB')bowAimUp()});
  addEventListener('blur',()=>{IN.atkHeld=false;IN.blockHeld=false;P.sprintHeld=false})}
 // ---------- boot + adaptive quality (performance: measure first, then lower resolution, grass, draw distance)
 // QL tiers: 0 Yüksek, 1 Orta, 2 Düşük, 3 Çok düşük (resolution, grass density, draw distance, hero LOD from tier 2); each can be pinned per option (59b-gfxopts.js).
@@ -6579,8 +6650,8 @@ function boot(TX){initGL();buildWorld();buildKnight(TX);buildWolfGeo();buildPlay
   fAvg+=(Math.min(raw,100)-fAvg)*.05;if(!window.__noAutoQ&&!(SYS.gfx>0)&&++fN>150&&fAvg>(SYS.fps30?45:30)&&QUAL.QL<3)QUAL.set(QUAL.QL+1);
   fpsN++;fpsT+=raw;if(fpsT>=500){QUAL.fps=Math.round(fpsN*1000/fpsT);fpsN=0;fpsT=0;if(SYS.showFps)fpsEl.textContent=QUAL.fps+' FPS · '+QUAL.names[QUAL.QL]+(SYS.fps30?' · 30':'')}
   if(GT.paused||winOpen)dt=0;else if(GT.stop>0){GT.stop-=dtR;dt=0}else if(GT.slow>0){GT.slow-=dtR;dt*=.3}
-  step(dt);render(dtR);if(dt>0||hudT<=0)uiTick(dtR)}
- window.__G={WRA,WRAITHS,wraithInit,updateWraith,updateWraiths,wraPhase,wraStart,wraDmgK,wraAppear,wraPose,drawWraiths,untouchable,wraFloor,GOL,GOLEMS,GROCKS,golemInit,drawGolems,updateGolems,RINGS,updateGolem,golWake,golStart,golDmgK,golRevive,golPose,golFist,golThrow,golHome,golFoot,GS,AKURT,akInit,akTick,akUpdate,akHurt,akInteract,akTame,akShow,akHide,akIn,akDenSpot,akTint,akOpen,updatePlayer,SPW,webPlayer,webTear,webSpeedK,webSwing,webPatch,webReset,spSpit,spSpitStart,spSpitWants,updateWebs,spWebInit,RAVEN,RAVENS,RFLOCKS,rslots,ravenFlush,ravenSwing,ravenNoise,ravenPose,ravenSpan,ravenAlertR,ravenCarcass,updateRavens,drawRavens,onFoeKilled,restAt,markFor,maxHP,SPIDERS,SPID,SPGRP,spiderInit,updateSpider,updateSpiders,spLegs,spBody,spFoot,spHome,spPose,drawSpiders,spPoisonTick,HUD,HUDB,hudApply,hudEditStart,hudEditEnd,hudReset,hudOri,hudScale,hudAlpha,hudJoySide,get grassGeo(){return grassGeo},GFX,GFXOPT,gfxApply,gfxCycle,gfxVal,SKB,skbOwns,BOWH,bowhOn,bowhInHand,bowhArm,bhHip,bhReady,bhFrame,bhFrameOf,bhMix,bhShotK,bdGripPt,SHEA,sheaOn,sheaGuardK,SHEA_KEEP,sheaArm,drawSheath,sheaInSheath,sheaFrames,sheaSnap,sheaShot,SCAB,scNow,scBone,scabStow,drawScabbard,scFrames,scBoneA,skinAll,get swordSkin(){return swordSkin},BOWD,bowDraw,drawBowDraw,heroBowTo,bdSource,GEAR,gearSim,drawGear,gearReset,gearThigh,gearHas,makeItem,HCRAFT,hcHas,hcNext,hcReady,hcReserve,hcTalk,hcQuestLine,berryCarry,hcWildMul,hcSeeMul,foxAlertR,canSee,storyInteract,roleNear,questFor,ROLES,useBow,carcassNear,DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxFloor,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
+  step(dt);render(dtR);bowAimDraw();if(dt>0||hudT<=0)uiTick(dtR)}
+ window.__G={BAIM,bowAimDown,bowAimUp,bowAimDrag,bowAimTick,bowAimSim,bowAimAssist,bowAimPoint,bowAimDraw,WRA,WRAITHS,wraithInit,updateWraith,updateWraiths,wraPhase,wraStart,wraDmgK,wraAppear,wraPose,drawWraiths,untouchable,wraFloor,GOL,GOLEMS,GROCKS,golemInit,drawGolems,updateGolems,RINGS,updateGolem,golWake,golStart,golDmgK,golRevive,golPose,golFist,golThrow,golHome,golFoot,GS,AKURT,akInit,akTick,akUpdate,akHurt,akInteract,akTame,akShow,akHide,akIn,akDenSpot,akTint,akOpen,updatePlayer,SPW,webPlayer,webTear,webSpeedK,webSwing,webPatch,webReset,spSpit,spSpitStart,spSpitWants,updateWebs,spWebInit,RAVEN,RAVENS,RFLOCKS,rslots,ravenFlush,ravenSwing,ravenNoise,ravenPose,ravenSpan,ravenAlertR,ravenCarcass,updateRavens,drawRavens,onFoeKilled,restAt,markFor,maxHP,SPIDERS,SPID,SPGRP,spiderInit,updateSpider,updateSpiders,spLegs,spBody,spFoot,spHome,spPose,drawSpiders,spPoisonTick,HUD,HUDB,hudApply,hudEditStart,hudEditEnd,hudReset,hudOri,hudScale,hudAlpha,hudJoySide,get grassGeo(){return grassGeo},GFX,GFXOPT,gfxApply,gfxCycle,gfxVal,SKB,skbOwns,BOWH,bowhOn,bowhInHand,bowhArm,bhHip,bhReady,bhFrame,bhFrameOf,bhMix,bhShotK,bdGripPt,SHEA,sheaOn,sheaGuardK,SHEA_KEEP,sheaArm,drawSheath,sheaInSheath,sheaFrames,sheaSnap,sheaShot,SCAB,scNow,scBone,scabStow,drawScabbard,scFrames,scBoneA,skinAll,get swordSkin(){return swordSkin},BOWD,bowDraw,drawBowDraw,heroBowTo,bdSource,GEAR,gearSim,drawGear,gearReset,gearThigh,gearHas,makeItem,HCRAFT,hcHas,hcNext,hcReady,hcReserve,hcTalk,hcQuestLine,berryCarry,hcWildMul,hcSeeMul,foxAlertR,canSee,storyInteract,roleNear,questFor,ROLES,useBow,carcassNear,DSENSE,deerSense,deerStamp,deerStampHit,deerScentR,deerSenseFind,deerMarks,deerTamed,deerNear,deerPetStep,windAt,WIND,OFFER,offerArm,drawOfferBerry,vsub,offerDeer,heroLocal,deerMuzzle,DTAME,promptText,deerTamePrompt,berryNear,berryPick,berryInteract,deerInteract,deerOffer,deerTameStep,deerTameN,deerOfferTarget,forestRebuild,TREEGEO,TREES,tchKey,rigSway,CREEP,GFLINCH,DRLOCK,deerLock,deerLockBegin,FXLOCK,foxLock,foxGaitCal,foxStance,FFIK,foxFit,foxFloor,foxLimbs,foxM,DERX,deerReact,deerLm,deerReactPose,deerReactTick,deerLameWant,useBow,load,npcTalk,DHUNT,DHLOG,deerHurt,deerArrow,deerSlash,deerBowTarget,deerCaps,deerHitAt,deerMaxHp,deerAim,BLOOD,bslots,drawBlood,shootArrow,updateArrows,updateShoot,ARROWS,sellHides,save,los,wolfSees,WHUNT,HUNTLOG,wolfHunt,wolfDeerR,huntStart,huntCharge,huntPick,deerKill,deerThreat,deerRevive,deerDeadPose,carcassInteract,carcassNear,interact,wolves,mkWolf,updateWolf,DEER,DEERS,DHERDS,dslots,deerInit,updateDeer,drawDeer,deerPose,deerSwing,deerAlertR,deerFlee,deerHoof,FWARN,foxScout,foxThreat,foxMarks,foes,mkGob,FTAME,BAITS,foxInteract,dropBait,foxBaitFor,foxAte,foxHit,foxSwing,foxChest,foxPet,foxRestore,foxNear,CHESTS,foxGrass,FOXES,FOXA,FOX,foxSample,foxSkin,foxGlobals,foxLocal,updateFoxes,drawFoxes,foxAlertR,SST,SSTX,sstHome,sstX,sstxWant,sideStep,sstWant,sstW,SDG,sdgStart,stepDodge,sdgS,angd,MSPIN,moonSpinPose,mspinAz,mspinFoot,doHit,ATK,gobFlinch,BOSSES,updateBosses,startHowl,BIMP,bladeImpact,BCLR,bladeClear,bladeSeg,bladeGap,startHeavy,ASTR,airStrike,airStrikePose,landIn,startJump,startJumpAtk,useSkill,VCLOTH,vCloth,vClothReset,GSNAP,SSTART,WNORM,WSTR,idleWalkW,wstrGate,FLOCK,startSwing,startRamp,STRAFE,strafing,strafeSpd,strafeGait,strafeTwist,strafeHip,strafeLean,strafeLeanUpd,strafeWeight,walkWeight,weightShift,CBT,CBT_GUARD,cbtUpdate,cbtFoe,cbtArmW,swordTip,USE_ARM,startUse,useBusy,interact,feedWolf,USE,useTime,CAPE,capeSim,capeReset,WIND,windAt,BLADE,capeBlade,HREACT,hitReact,WREACT,wolfReact,wolfReactEnv,wolfHurt,GREACT,gobHurtPose,gobPose,gobHurt,CREACT,crocReact,crocReactEnv,P,IN,CAM,GT,SYS,BUF,HLOD,HERO,heroLod,skins,MODEL,CLIP,CGAIT,CRG,applyPose,POSE0,startDodge,startLight,startRunAtk,curStance,die,knockDown,wolves,GOBS,NPCS,RFIK,RLOCK,PLANT,plantState,rigLockOffsets,RGAIT,strideGait,rigStep,strideCyc,WFIK,WGAIT,wolfRate,drawWolves,wslots,W_LO,rigFootIK,rigFK,humanPose,gaitPose,NPCM,get VEYRA(){return VEYRA},CROCS,CFIK,TGAIT,crocRate,crocPaw,crocPose,drawCrocs,crocFootLocal,boneW,crocY,waterAt,get DRAGON(){return DRAGON},dSample,dMatrix,dBone,drawDragon,DRG,DFIK,dFit,DLOCK,dLock,dGaitCal,dStance,VREACT,vHit,vReactStep,vHurtPose,drawVeyra,DREACT,dReact,dReactHit,dReactBones,dSkinMats,dLimbs,updateDragon,BURNS,QUAL,step,mkWolf,note,TREES,objCount:()=>objs.length,hAt,zoneAt,depthAt,SK,HB,FIK,GAIT,PLD:()=>PLD,get PM(){return PM},mpt,r3v,press,
   hitPlayer,tdTarget,isWolf,los,canSee,hostileSt,render,clubSeg,segCapsule,crocHead,dBone,dPlay,drawn:()=>drawn,
   X:{makeItem,randomDrop,giveItem,equip,gear,hasFx,weaponDmg,armorDef,stat,salvage,upgrade,upgradeCost,LOOT,dropLoot,lootFor,drinkFlask,itemScore,
    ALTARS,restAt,openTravel,nearAltar,CHESTS,openChest,nearChest,dropBag,SEALS,regionLevel,scaleFoe,

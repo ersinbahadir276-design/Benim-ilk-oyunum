@@ -23,7 +23,7 @@ const BOWD={on:1,w:0,tOut:.22,turn:-.62,headK:.9,reachL:.535,grip:.065,
 const bdV=(a,b,t)=>vadd(a,vmul(vsub(b,a),t));
 // the target point of the current shot (the same point the released arrow is aimed at)
 function heroBowTo(t){const dr=typeof isDeer!=='undefined'&&isDeer(t),fy=dr?deerAim(t)[1]:t?(t===DRAGON?t.y+2:(t.y||hAt(t.x,t.z))+(t.big?1.4:isWolf(t)?.6:.8)):P.y+1.3;
- return dr?deerAim(t):t?[t.x,fy,t.z]:[P.x+Math.sin(P.yaw)*30,P.y+1.4,P.z+Math.cos(P.yaw)*30]}
+ return dr?deerAim(t):t?[t.x,fy,t.z]:typeof BAIM!=='undefined'&&BAIM.on?bowAimPoint():[P.x+Math.sin(P.yaw)*30,P.y+1.4,P.z+Math.cos(P.yaw)*30]}// run 77: manual aim (59d-bowaim.js)
 // a hand's grip point (where a held shaft/riser sits): between the wrist and the middle knuckle, a little into the palm
 function bdGripPt(side){const H=HB,hp=SK.GP[H[side+'Hand']],mp=SK.GP[H[side+'MiddleProximal']],G=SK.GR[H[side+'Hand']];
  return vadd(vadd(vmul(hp,.42),vmul(mp,.58)),r3v(G,[0,-.018,0]))}

@@ -41,8 +41,8 @@ function useBow(){if(P.st!=='move'||!P.alive)return;if((P.bowCd||0)>GT.clock)ret
  let t=P.lock&&!P.lock.dead?P.lock:null;if(!t){let bs=1e9;for(const f of foes()){const d=Math.hypot(f.x-P.x,f.z-P.z),a=Math.abs(angd(Math.atan2(f.x-P.x,f.z-P.z),CAM.yaw));if(d<34&&a<.7&&d*(1+a*3)<bs){bs=d*(1+a*3);t=f}}}
  if(!t&&typeof deerBowTarget!=='undefined')t=deerBowTarget();
  if(t)P.yaw=Math.atan2(t.x-P.x,t.z-P.z);else P.yaw=CAM.yaw;P.st='shoot';P.t=0;P.bowT=t;P.shot=0;P.shOff=typeof sheaShot==='function'?sheaShot():0}
-function updateShoot(dt){P.vx*=Math.exp(-dt*10);P.vz*=Math.exp(-dt*10);const t=P.bowT;if(t&&!t.dead)P.yaw+=angd(Math.atan2(t.x-P.x,t.z-P.z),P.yaw)*Math.min(1,dt*12);
- const st=P.t-(P.shOff||0);// run 67: the shot waits for the sheathe (49o-sheathe.js)
+function updateShoot(dt){P.vx*=Math.exp(-dt*10);P.vz*=Math.exp(-dt*10);const t=P.bowT,af=bowAimFacing();if(af!==null)P.yaw+=angd(af,P.yaw)*Math.min(1,dt*16);else if(t&&!t.dead)P.yaw+=angd(Math.atan2(t.x-P.x,t.z-P.z),P.yaw)*Math.min(1,dt*12);
+ const st=bowAimHold(P.t-(P.shOff||0));// run 77: holding YAY freezes the full draw (59d-bowaim.js)// run 67: the shot waits for the sheathe (49o-sheathe.js)
  if(st>(BOWD.on?BOWD.rel:.32)&&!P.shot){P.shot=1;const dr=typeof isDeer!=='undefined'&&isDeer(t),to=heroBowTo(t);
   // run 65: the arrow leaves from the drawn arrow's tip (BOWD, last frame) instead of a fixed point in front of the chest
   const bt=BOWD.on&&BOWD.tip&&BOWD.tip.every(isFinite)&&Math.hypot(BOWD.tip[0]-P.x,BOWD.tip[2]-P.z)<1.6?BOWD.tip:null;
