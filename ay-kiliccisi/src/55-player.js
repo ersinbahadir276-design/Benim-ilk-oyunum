@@ -177,12 +177,13 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-
 // --------------------------------------------------------------- pose targets per state
 function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph),c=Math.cos(P.ph);let rate=14;
  const run=(mv,sprint)=>{const A=(sprint?.9:.5)*mv,B=(sprint?1.55:.95)*mv;q.LthX=-s*A;q.RthX=s*A;q.Lkn=.12+Math.max(0,c)*B;q.Rkn=.12+Math.max(0,-c)*B;q.LaX=s*A*.75;q.RaX=-.3-s*A*.45;q.Lel=sprint?1.15:.4;q.Rel=sprint?.9:.55;
-  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=-s*.06*mv;q.hipY=-Math.abs(s)*(sprint?.03:.012)};
+  q.spX=sprint?.2:.05;q.pel=sprint?.1:.02;q.chY=s*.14*mv;q.spY=s*.03*mv;q.hipY=-(1-Math.abs(c))*(sprint?.035:.016)*mv;q.pelY=-s*(sprint?.13:.09)*mv;q.pelZ=-c*(sprint?.035:.05)*mv;q.spZ=c*.035*mv;const roll=(ph)=>mv*(-(sprint?.3:.38)*Math.exp(-Math.pow(angd(ph,PI/2),2)/.18)+(sprint?.55:.42)*Math.exp(-Math.pow(angd(ph,-PI/2),2)/.22));q.LftX=roll(P.ph);q.RftX=roll(P.ph+PI);q.hdY=-q.pelY*.6-q.chY*.5};
  switch(P.st){
  case'move':case'land':{const mv=cl(P.spd/3.4,0,1);
   if(P.crouch){q.pel=.36;q.spX=.32;q.hdX=-.5;q.LthX=-1.02-s*.32*mv;q.RthX=-1.02+s*.32*mv;q.Lkn=1.72+Math.max(0,c)*.3*mv;q.Rkn=1.72+Math.max(0,-c)*.3*mv;q.LaZ=1.05;q.Lel=.9;q.RaZ=1.0;q.RaX=-.5;q.Rel=.9}
   else if(mv>.08)run(mv,P.sprinting&&P.spd>4.6);
-  else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
+  else{const br=Math.sin(t*1.6),sw=Math.sin(t*.37);q.chX=br*.025;q.hdX=-br*.015;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+br*.02;q.LaZ=1.22+br*.015;q.RaZ=1.12+br*.015;q.pelZ=sw*.035;q.spZ=-sw*.03;q.hdY+=0;q.Lkn=.06+Math.max(0,-sw)*.12;q.Rkn=.06+Math.max(0,sw)*.12;q.LthX=-Math.max(0,-sw)*.05;q.RthX=-Math.max(0,sw)*.05}
+  if(!P.crouch){const L=P.lean||(P.lean={yaw:P.yaw,spd:P.spd,turn:0,acc:0}),dt=GT.dt||0;if(dt>0){const kk=1-Math.exp(-dt*6);L.turn+=(angd(P.yaw,L.yaw)/dt-L.turn)*kk;L.acc+=((P.spd-L.spd)/dt-L.acc)*kk}L.yaw=P.yaw;L.spd=P.spd;q.spZ+=cl(-L.turn*P.spd*.011,-.22,.22);q.pelZ+=cl(-L.turn*P.spd*.006,-.1,.1);q.spX+=cl(L.acc*.012,-.12,.16)}
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}break}
  case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
   if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}

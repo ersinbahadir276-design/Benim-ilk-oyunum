@@ -22,11 +22,11 @@ function buildPlayer(TX){PLD=heroBuild();skInit();
  SK.R[HB.rightThumbProximal]=r3m(rY(.2),rZ(.45));SK.R[HB.rightThumbIntermediate]=rZ(.6);SK.R[HB.rightThumbDistal]=rZ(.45);
  heroMesh(TX)}
 // ---------- pose application (procedural joint angles) + optional arm IK targets
-const POSE0={hipY:0,pel:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0};
+const POSE0={hipY:0,pel:0,pelY:0,pelZ:0,LftX:0,RftX:0,spX:0,spY:0,spZ:0,chX:0,chY:0,hdX:0,hdY:0,LthX:0,RthX:0,LthZ:.04,RthZ:-.04,Lkn:0,Rkn:0,LaZ:1.22,LaX:.05,LaY:0,Lel:.25,RaZ:1.12,RaX:-.3,RaY:0,Rel:.55,RwX:0,RwY:0,RwZ:0,LwX:0,LwY:0,two:0,rev:0,choke:0};
 function applyPose(q){const R=SK.R,H=HB;
- R[H.hips]=rX(q.pel);R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
+ R[H.hips]=r3m(rX(q.pel),r3m(rY(q.pelY||0),rZ(q.pelZ||0)));R[H.spine]=r3m(rX(q.spX),r3m(rY(q.spY),rZ(q.spZ)));R[H.chest]=r3m(rX(q.chX),rY(q.chY));R[H.neck]=rX(q.hdX*.4);R[H.head]=r3m(rX(q.hdX*.6),rY(q.hdY));
  R[H.leftUpperLeg]=r3m(rX(q.LthX),rZ(q.LthZ));R[H.rightUpperLeg]=r3m(rX(q.RthX),rZ(q.RthZ));R[H.leftLowerLeg]=rX(q.Lkn);R[H.rightLowerLeg]=rX(q.Rkn);
- R[H.leftFoot]=rX(cl(-(q.pel+q.LthX+q.Lkn),-.9,.9));R[H.rightFoot]=rX(cl(-(q.pel+q.RthX+q.Rkn),-.9,.9));
+ R[H.leftFoot]=rX(cl(-(q.pel+q.LthX+q.Lkn)+(q.LftX||0),-1.1,1.1));R[H.rightFoot]=rX(cl(-(q.pel+q.RthX+q.Rkn)+(q.RftX||0),-1.1,1.1));if(H.leftToes!==undefined){R[H.leftToes]=rX(-Math.max(0,q.LftX||0)*.9);R[H.rightToes]=rX(-Math.max(0,q.RftX||0)*.9)}
  R[H.leftUpperArm]=r3m(rY(q.LaY),r3m(rX(q.LaX),rZ(-q.LaZ)));R[H.leftLowerArm]=rY(-q.Lel);R[H.leftHand]=r3m(rX(q.LwX),rY(q.LwY));
  R[H.rightUpperArm]=r3m(rY(q.RaY),r3m(rX(q.RaX),rZ(q.RaZ)));R[H.rightLowerArm]=rY(q.Rel);R[H.rightHand]=r3m(rX(q.RwX),r3m(rY(q.RwY),rZ(q.RwZ)));
  const e=(th,kn)=>SK.L1*Math.cos(q.pel+th)+SK.L2*Math.cos(q.pel+th+kn);
@@ -37,6 +37,32 @@ function applyPose(q){const R=SK.R,H=HB;
  if(q.two>.02||q.rev>.02){const rh=HB.rightHand,g=SK.GR[rh],gp=vadd(SK.GP[rh],r3v(g,vsub(SK.gripRest,PLD.bones[rh].r))),ax=r3v(g,SK.gripAx),t=vsub(gp,vmul(ax,.085));armIK('left',t,[.6,.1,-.5],null,Math.max(q.two,q.rev))}
  // choke hold: both forearms around a neck in front of the chest
  if(q.choke>.02){const h=q.chokeH||.84;armIK('right',[.04,h,.3],[-.7,-.1,-.4],null,q.choke);armIK('left',[-.03,h+.04,.33],[.7,-.1,-.4],null,q.choke)}}
+// two-bone leg IK in model space (hip->knee->ankle reaches `target`, knee bends towards `pole`), keeps the foot's global orientation
+function legIK(side,target,pole){const H=HB,U=H[side+'UpperLeg'],Lo=H[side+'LowerLeg'],Ft=H[side+'Foot'],B=PLD.bones,keep=SK.GR[Ft];
+ const S=SK.GP[U],L1=Math.hypot(...vsub(B[Lo].r,B[U].r)),L2=Math.hypot(...vsub(B[Ft].r,B[Lo].r));
+ const st=vsub(target,S),d=cl(Math.hypot(...st),.1,L1+L2-.003),u=vnorm(st),pv=vsub(pole,vmul(u,vdot(pole,u))),v=vnorm(Math.hypot(...pv)>1e-4?pv:[0,0,1]);
+ const ca=cl((L1*L1+d*d-L2*L2)/(2*L1*d),-1,1),sa=Math.sqrt(1-ca*ca),E=vadd(S,vadd(vmul(u,L1*ca),vmul(v,L1*sa)));
+ const PG=SK.GR[SK.par[U]],Gu=fromTo(vnorm(vsub(B[Lo].r,B[U].r)),vnorm(vsub(E,S)));
+ const Gl=r3m(fromTo(r3v(Gu,vnorm(vsub(B[Ft].r,B[Lo].r))),vnorm(vsub(vadd(S,vmul(u,d)),E))),Gu);
+ SK.R[U]=r3m(r3t(PG),Gu);SK.R[Lo]=r3m(r3t(Gu),Gl);SK.R[Ft]=r3m(r3t(Gl),keep);skUpdate()}
+// terrain foot placement: each foot follows the ground under it, the pelvis sinks so the lower foot can reach,
+// planted soles tilt to the slope. Smoothed; switched off in the air, while lying, on water and in takedowns.
+const FOOT_OK={move:1,land:1,attack:1,charge:1,heavy:1,runatk:1,block:1,parry:1,gbreak:1,exec:1,assn:1,shoot:1,drink:1,hurt:1,skill:1};
+function footPlant(dt){const F=P.foot||(P.foot={w:0,L:0,R:0,drop:0,nL:[0,1,0],nR:[0,1,0]});
+ const on=FOOT_OK[P.st]&&!window.__noFootIK&&!P.air&&P.rag.ang<.05&&!P.pinBy&&!(P.st==='skill'&&P.air)&&Math.abs(P.y-hAt(P.x,P.z))<.05;
+ const k=1-Math.exp(-(dt||0)*16);F.w+=((on?1:0)-F.w)*(dt?1-Math.exp(-dt*8):1);if(F.w<.01){F.w=0;F.L=F.R=F.drop=0;return}
+ const H=HB,M0=mtrs([P.x,P.y,P.z],[0,P.yaw,0]),toM=n=>vnorm([M0[0]*n[0]+M0[1]*n[1]+M0[2]*n[2],M0[4]*n[0]+M0[5]*n[1]+M0[6]*n[2],M0[8]*n[0]+M0[9]*n[1]+M0[10]*n[2]]);
+ const probe=(b)=>{const a=SK.GP[b],w=mpt(M0,[a[0],0,a[2]]),g=hAt(w[0],w[2]),e=.25,nx=hAt(w[0]-e,w[2])-hAt(w[0]+e,w[2]),nz=hAt(w[0],w[2]-e)-hAt(w[0],w[2]+e);return[cl((g-P.y)/PSC,-.4,.4),toM([nx,2*e,nz])]};
+ const[oL,nL]=probe(H.leftFoot),[oR,nR]=probe(H.rightFoot);
+ F.L+=(oL-F.L)*k;F.R+=(oR-F.R)*k;F.drop+=(Math.max(-.4,Math.min(0,F.L,F.R))-F.drop)*k;for(let i=0;i<3;i++){F.nL[i]+=(nL[i]-F.nL[i])*k;F.nR[i]+=(nR[i]-F.nR[i])*k}
+ const w=F.w,aL=SK.GP[H.leftFoot].slice(),aR=SK.GP[H.rightFoot].slice();
+ SK.root[1]+=F.drop*w;skUpdate();
+ // knees bend forward and slightly out
+ legIK('left',[aL[0],aL[1]+F.L*w,aL[2]],[.15,0,1]);legIK('right',[aR[0],aR[1]+F.R*w,aR[2]],[-.15,0,1]);
+ // planted soles take the slope (a lifted foot keeps its swing pose)
+ for(const[side,n]of[['left',F.nL],['right',F.nR]]){const Ft=H[side+'Foot'],Lo=H[side+'LowerLeg'],lift=SK.GP[Ft][1]-(side==='left'?F.L:F.R)*w-SK.rest[Ft][1];
+  const pw=w*(1-sst(.04,.2,lift)),t=vnorm(vadd([0,1-pw,0],vmul(vnorm(n),pw))),S=fromTo([0,1,0],t);SK.R[Ft]=r3m(r3t(SK.GR[Lo]),r3m(S,SK.GR[Ft]))}
+ skUpdate()}
 // rotation taking unit vector a onto unit vector b (Rodrigues), row-major 3x3
 function fromTo(a,b){const v=vcross(a,b),c=cl(vdot(a,b),-1,1),s=Math.hypot(v[0],v[1],v[2]);if(s<1e-6){if(c>0)return R3I.slice();const p=Math.abs(a[0])<.9?[1,0,0]:[0,1,0],ax=vnorm(vcross(a,p));return axisAng(ax,PI)}return axisAng(vmul(v,1/s),Math.atan2(s,c))}
 function axisAng(k,t){const c=Math.cos(t),s=Math.sin(t),C=1-c,[x,y,z]=k;return[c+x*x*C,x*y*C-z*s,x*z*C+y*s,y*x*C+z*s,c+y*y*C,y*z*C-x*s,z*x*C-y*s,z*y*C+x*s,c+z*z*C]}
