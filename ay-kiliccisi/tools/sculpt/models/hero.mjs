@@ -43,6 +43,25 @@ export default function hero(ALL) {
   for (let i = 0; i < 3; i++) { const y1 = 1.105 - i * 0.062, e = ellipsoid([0.1, 1.0, 0.02], [0.15 + i * 0.006, 0.3, 0.16 + i * 0.006]);
     L({ name: 'tasset' + i, mat: i === 2 ? 'trim' : 'plate', tau: 0.02, k: 0.004, sdf: I(0.005, shell(e, 0.007), slab(y1 - 0.07, y1), zcut(-0.02, -1), xcut(0.012, -1)), boneFn: () => [['leftUpperLeg', 0.55 + i * 0.15], ['Hips', 0.45 - i * 0.15]] }); }
 
+  // ------------------------------------------------------------ front tabard: crimson cloth under the buckle with a bronze crescent (Ay Kılıççısı),
+  // vertical pleats displaced before thickness so the sheet never splits, ragged hem; swings on TabA/TabB (heroCloth in the game)
+  const tabTop = 1.108, tabHem = 0.69;
+  const pleats = (x, y) => { const t = Math.max(0, Math.min(1, (tabTop - y) / (tabTop - tabHem))); return t * (0.0045 * Math.sin(x * 62 + 0.6) + 0.003 * fbm(x * 14, y * 6, 0.4, 2)); };
+  const tabHemCut = { d: (x, y, z) => (tabHem + 0.035 * Math.max(0, fbm(x * 20, 0.7, 0.2, 3)) + 0.025 * Math.max(0, noise(x * 48, 2.1, 0.5))) - y, bb: [-1, tabHem, -1, 1, 3, 1] };
+  const tabSheet = I(0.003, shell(disp(plane([0, 0.905, 0.19], [0, 0.04, 1]), (x, y) => pleats(x, y), 0.009), 0.0042), box([0, 0.9, 0.19], [0.14, 0.25, 0.04]),
+    symX(plane([0.088, tabTop, 0], [1, 0.05, 0])), tabHemCut, plane([0, tabTop, 0], [0, 1, 0]));
+  const tabFn = (x, y) => { const t = (tabTop - y) / (tabTop - tabHem); if (y > tabTop - 0.025) return [['Hips', 1]];
+    return [['Hips', Math.max(0, 1 - t * 3) + 1e-3], ['TabA', Math.max(0, 1 - Math.abs(t - 0.38) * 2.4)], ['TabB', Math.max(0, t * 2 - 0.9)]]; };
+  C({ name: 'tabard', mat: 'cloth', k: 0.004, tau: 0.02, sdf: tabSheet, boneFn: tabFn });
+  const moon = I(0.002, Sub(0.004, sphere([0, 0.95, 0.19], 0.046), sphere([0.02, 0.962, 0.19], 0.04)), I(0, plane([0, 0, 0.2015], [0, 0, 1]), plane([0, 0, 0.19], [0, 0, -1])));
+  const stitch = I(0.002, shell(box([0, 0.95, 0.196], [0.068, 0.068, 0.02], rot.z(Math.PI / 4), 0.004), 0.0022), I(0, plane([0, 0, 0.199], [0, 0, 1]), plane([0, 0, 0.193], [0, 0, -1])));
+  C({ name: 'tabardMoon', mat: 'trim', k: 0.002, tau: 0.01, sdf: U(0, moon, stitch), boneFn: tabFn });
+  // belt gear: a leather pouch with a bronze clasp on each hip
+  for (const s of [1, -1]) { const a = s * 2.0, cx = Math.sin(a) * 0.228, cz = Math.cos(a) * 0.185, ry = rot.y(a);
+    C({ name: 'pouch' + (s > 0 ? 'L' : 'R'), mat: 'leather', bone: 'Hips', rigid: true, k: 0.006, sdf: U(0.004, box([cx, 1.075, cz], [0.042, 0.048, 0.024], ry, 0.014),
+      box([cx + Math.sin(a) * 0.006, 1.108, cz + Math.cos(a) * 0.006], [0.046, 0.016, 0.027], ry, 0.008)) });
+    C({ name: 'pouchClasp' + (s > 0 ? 'L' : 'R'), mat: 'trim', bone: 'Hips', rigid: true, k: 0.002, sdf: sphere([Math.sin(a) * 0.256, 1.094, Math.cos(a) * 0.207], 0.0085) }); }
+
   // ------------------------------------------------------------ gorget and wolf-fur mantle
   C({ name: 'gorget', mat: 'plate', tau: 0.03, k: 0.006, sdf: Sub(0.006, U(0.004, ...[0, 1].map((i) => I(0.004, shell(cone([0, 1.6, 0], [0, 1.79, 0.015], 0.125 - i * 0.022, 0.092 - i * 0.016), 0.007), slab(1.64 + i * 0.065, 1.7 + i * 0.065)))), cone([0, 1.6, 0.0], [0, 1.85, 0.03], 0.07, 0.066)),
     boneFn: (x, y) => { const t = Math.max(0, Math.min(1, (y - 1.65) / 0.12)); return [['Neck', t], ['UpperChest', 1 - t]]; } });

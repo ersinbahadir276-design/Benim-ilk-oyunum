@@ -6,7 +6,10 @@ function heroBuild(){const RIG=makeHumanRig(heroProportions());
  // extra bones for the cape (driven procedurally in applyPose)
  const uc=RIG.hum.upperChest,hips=RIG.hum.hips,shY=RIG.bones[RIG.hum.leftUpperArm].r[1];
  const cA=RIG.bones.push({n:'CapeA',p:uc,r:[0,shY-.02,-.2]})-1,cB=RIG.bones.push({n:'CapeB',p:cA,r:[0,1.12,-.25]})-1,cC=RIG.bones.push({n:'CapeC',p:cB,r:[0,.66,-.28]})-1;
- RIG.hum.capeA=cA;RIG.hum.capeB=cB;RIG.hum.capeC=cC;return RIG}
+ RIG.hum.capeA=cA;RIG.hum.capeB=cB;RIG.hum.capeC=cC;
+ // front tabard (crimson cloth with the bronze crescent) hangs from the belt on two bones, also driven by heroCloth()
+ const tA=RIG.bones.push({n:'TabA',p:hips,r:[0,1.1,.185]})-1,tB=RIG.bones.push({n:'TabB',p:tA,r:[0,.9,.19]})-1;
+ RIG.hum.tabA=tA;RIG.hum.tabB=tB;return RIG}
 // palette: blackened steel, worn edges, oxblood, old bronze, leather
 const KC={iron:[.17,.18,.21],mid:[.25,.26,.3],edge:[.42,.43,.49],dark:[.08,.08,.1],red:[.5,.07,.08],bronze:[.42,.32,.18],leather:[.22,.15,.11],fur:[.16,.15,.15],bone:[.62,.58,.5]};
 // sculpted hero (tools/sculpt/models/hero.mjs): one CPU-skinned mesh with gloss/metal/glow channels
@@ -90,3 +93,39 @@ function heroMeshOld(TX){const B=PLD.bones,H=HB,P=i=>B[i].r,parts={armor:[],cape
  const mk=(list,o)=>{if(!list.length)return;const g=merge(list);const nv=g.P.length/3,J=new Uint8Array(nv*4),Wt=new Float32Array(nv*4);let off=0;for(const p of list){J.set(p.J4,off*4);Wt.set(p.W4,off*4);off+=p.P.length/3}
   if(!g.N||g.N.length!==g.P.length)normals(g);return addSkin(g,J,Wt,o)};
  HERO.armor=mk(parts.armor,{out:.004,outCol:OUT,shade:.95});HERO.cape=mk(parts.cape,{out:0,shade:.8,ds:1});HERO.glow=mk(parts.glow,{unlit:1,col:[1,.25,.15],shade:0})}
+
+// ===================== cloth: cape + tabard secondary motion =====================
+// Angles live in model space (positive = hanging end swings backwards, same sense as rX on a down-pointing bone).
+// Springs pull each segment towards gravity + wind from running/falling; hard limits keep the cape behind the
+// thighs and the tabard in front of them, using the legs' actual pose from the previous skeleton update.
+const CLOTH={a:[0,0,0],va:[0,0,0],t:[0,0],vt:[0,0],s:0,vs:0,yaw:null,fw:0,loc:null};
+function heroCloth(dt){const H=HB;if(H.capeA==null||!SK.GR)return;dt=Math.min(dt,.1);const n=Math.max(1,Math.ceil(dt/(1/60))),h=dt/n,C=CLOTH;
+ const ang=(i)=>{const g=SK.GR[i];return Math.atan2(g[7],g[4])};// how far a bone's down axis points backwards
+ const legAng=(up,lo)=>{const a=SK.GP[up],b=SK.GP[lo];return Math.atan2(a[2]-b[2],a[1]-b[1])};// >0: knee behind the hip
+ const chest=ang(H.upperChest),hips=ang(H.hips),lL=legAng(H.leftUpperLeg,H.leftLowerLeg),lR=legAng(H.rightUpperLeg,H.rightLowerLeg);
+ const back=Math.max(lL,lR),front=-Math.min(lL,lR),thigh=Math.hypot(...vsub(SK.GP[H.leftLowerLeg],SK.GP[H.leftUpperLeg]))||.445;
+ const sy=Math.sin(P.yaw),cy=Math.cos(P.yaw),fwd=(P.vx||0)*sy+(P.vz||0)*cy,side=(P.vx||0)*cy-(P.vz||0)*sy;
+ if(C.yaw==null)C.yaw=P.yaw;const yr=angd(P.yaw,C.yaw)/Math.max(dt,1e-3);C.yaw=P.yaw;
+ const acc=(fwd-C.fw)/Math.max(dt,1e-3);C.fw=fwd;
+ const t=GT.time||0,wind=.035*Math.sin(t*1.7)+.02*Math.sin(t*3.1+1),fall=cl(-(P.vy||0)*.07,0,.7),run=cl(Math.max(0,fwd)*.075,0,.85);
+ // cape: gravity hangs it straight down in the world, running/falling lifts it; never closer to the body than at rest
+ const tg=[Math.max(0,run*.55+fall*.6+wind),Math.max(0,run*.95+fall*1.0+wind*1.4),Math.max(0,run*1.25+fall*1.3+wind*2)];
+ for(let i=0;i<3;i++)tg[i]=Math.max(tg[i],chest);
+ // the backward-swinging thigh pushes the lower cape out (cape hangs ~.25 m behind the hip line)
+ const need=Math.asin(cl((thigh*Math.sin(back)+.13-.25)/.45,-1,1));
+ const tt=[cl(-hips*.3+run*.2+fall*.3,-.5,1),0];
+ const tMax=Math.asin(cl((.075-thigh*Math.sin(Math.max(0,front)))/.4,-1,1));// tabard stays in front of the forward thigh
+ for(let k=0;k<n;k++){const kick=-acc*.012*h;
+  for(let i=0;i<3;i++){const st=[70,55,40][i],dm=[11,9,7][i];C.va[i]+=(st*(tg[i]-C.a[i])-dm*C.va[i])*h+kick*(i+1)*20;C.a[i]+=C.va[i]*h}
+  // chain limits: each segment bends only so far relative to the one above
+  C.a[0]=cl(C.a[0],chest-.02,chest+1.25);C.a[1]=cl(C.a[1],C.a[0]-.15,C.a[0]+.7);C.a[2]=cl(C.a[2],C.a[1]-.2,C.a[1]+.8);
+  if(C.a[1]<need){C.a[1]=need;if(C.va[1]<0)C.va[1]=0}if(C.a[2]<need+.05){C.a[2]=need+.05;if(C.va[2]<0)C.va[2]=0}
+  const tw=[cl(tt[0],-1.2,tMax),cl(tt[0]+run*.25,-1.3,tMax+.1)];
+  for(let i=0;i<2;i++){C.vt[i]+=(90*(tw[i]-C.t[i])-10*C.vt[i])*h+kick*15;C.t[i]+=C.vt[i]*h}
+  if(C.t[0]>tMax){C.t[0]=tMax;if(C.vt[0]>0)C.vt[0]=0}if(C.t[1]>tMax+.1){C.t[1]=tMax+.1;if(C.vt[1]>0)C.vt[1]=0}
+  const ts=cl(-yr*.12+side*.04,-.45,.45);C.vs+=(40*(ts-C.s)-8*C.vs)*h;C.s+=C.vs*h}
+ // to local joint angles (consumed by applyPose)
+ C.loc={cA:C.a[0]-chest,cB:C.a[1]-C.a[0],cC:C.a[2]-C.a[1],cS:C.s,tA:C.t[0]-hips,tB:C.t[1]-C.t[0]}}
+function clothPose(){const H=HB,L=CLOTH.loc;if(!L||H.capeA==null)return;const R=SK.R;
+ R[H.capeA]=r3m(rZ(L.cS),rX(L.cA));R[H.capeB]=r3m(rZ(L.cS*.5),rX(L.cB));R[H.capeC]=rX(L.cC);
+ if(H.tabA!=null){R[H.tabA]=rX(L.tA);R[H.tabB]=rX(L.tB)}}
