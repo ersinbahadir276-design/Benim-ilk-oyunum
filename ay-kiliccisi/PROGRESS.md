@@ -163,6 +163,8 @@ metal parlaması, yansıma, ışıma `ob.em`, metal renklendirme `ob.tintM`).
 
 - [x] Oturum 65 (zamanlanmış): yay çekişi (49m-bowdraw.js) — oktan sadaktan (ya da omuz üstünden) alınır, kirişe takılır, yüze çekilir, gövde yana döner, kiriş hareketli, ok çekili ucundan fırlar; s-bowdraw 13/13. Ayrıntı: kök PROGRESS.md.
 
+- [x] Tur 81: dev örümceklere yönlü vuruş tepkisi (önden başı kalkar, arkadan eğilir, yandan yuvarlanır; ön bacaklar korunur, saldırgana döner) — s-spiderreact 16/16
+
 ## Bilinen sorunlar / test edilemeyenler
 - Gerçek Android cihazda dokunma, titreşim ve gerçek GPU performansı test edilemedi (yazılımsal WebGL ile ölçüldü).
 - Ses yalnızca kodla üretiliyor (WebAudio); kulakla dinlenemedi.
