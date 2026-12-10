@@ -66,7 +66,7 @@ function startBlock(){if(P.guard<25){note('Savunma toparlanıyor…');return fal
 // --------------------------------------------------------------- damage dealing
 const ATK={light0:{r:2.75,arc:1.2,m:1,t:'hit'},light1:{r:2.75,arc:1.2,m:1.05,t:'hit'},light2:{r:2.9,arc:1.1,m:1.6,t:'big'},heavy:{r:3.2,arc:1.05,m:2.1,t:'big'},
  runatk:{r:3.0,arc:.95,m:1.5,t:'hit'},jumpatk:{r:2.7,arc:PI,m:1.8,t:'big'},stab:{r:1.4,arc:PI,m:99,t:'big'}};
-function doHit(kind){const S=curStance(),lt=kind.startsWith('light'),A=lt?{r:S.r,arc:S.arc,m:S.dm[P.combo]||1,t:P.combo>=S.combo-1?'big':'hit'}:kind==='heavy'?{r:ATK.heavy.r,arc:S.hvArc||ATK.heavy.arc,m:S.hvM,t:'big'}:ATK[kind],cnt=P.counterT>0;if(cnt)P.counterT=0;spawnArc(kind==='heavy'||kind==='jumpatk'?2:kind==='light1'?1:kind==='light2'?2:0);P.noise=14;let any=false;const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw);
+function doHit(kind){const S=curStance(),lt=kind.startsWith('light'),A=lt?{r:S.r,arc:S.arc,m:S.dm[P.combo]||1,t:P.combo>=S.combo-1?'big':'hit'}:kind==='heavy'?{r:ATK.heavy.r,arc:S.hvArc||ATK.heavy.arc,m:S.hvM,t:'big'}:ATK[kind],cnt=P.counterT>0;if(cnt)P.counterT=0;{const ak=lt?stanceClip(P.combo).arc:kind==='heavy'||kind==='jumpatk'?2:0;if(ak!==null)spawnArc(ak)}P.noise=14;let any=false;const fx=Math.sin(P.yaw),fz=Math.cos(P.yaw);
  for(const f of foes()){const d=foeDist(f),dx=f.x-P.x,dz=f.z-P.z,dc=Math.hypot(dx,dz);if(d>A.r)continue;if(dc>.8&&!f.hitPts&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>A.arc)continue;
   if(f.hitPts&&Math.abs(angd(Math.atan2(dx,dz),P.yaw))>A.arc+.5&&d>1)continue;if(f.alt&&f.alt()>2.2&&kind!=='jumpatk')continue;
   const sneak=!foeHostile(f)&&(f.aware||0)<.5&&f.st!=='mounted',weak=isWolf(f)?f.st==='recover':(f.open&&f.open()),air=f.st==='pounce';
@@ -131,14 +131,14 @@ function updatePlayer(dt){P.inv=Math.max(0,P.inv-dt);P.flash=Math.max(0,P.flash-
  case'assn':{const v=P.asV;P.vx=P.vz=0;if(v&&!v.dead)P.yaw=Math.atan2(v.x-P.x,v.z-P.z);if(!P.hitDone&&P.t>.26){P.hitDone=true;assassinHit(v)}if(P.t>.7){P.st='move';P.t=0;P.asV=null}break}
  case'drink':{const sp=1.2*il;moveFree(sp,6);const heal=maxHP()*(P.healFrac||.45);if(P.t<.9)P.hp=Math.min(maxHP(),P.hp+heal*dt/.9);if(P.t>1.05){P.st='move';P.t=0}break}
  case'skill':updateSkill(dt);break;
- case'attack':{const S=curStance(),T=P.atkT||.46,u=P.t/T,last=P.combo>=S.combo-1;slide(10);if(u>.22&&u<.6){const sp=S.lunge&&last?8.5:3.4;P.vx=Math.sin(P.yaw)*sp;P.vz=Math.cos(P.yaw)*sp}
+ case'attack':{const S=curStance(),T=P.atkT||.46,u=P.t/T,last=P.combo>=S.combo-1;slide(10);const C=stanceClip(P.combo);if(u>C.push[0]&&u<C.push[1]){const sp=S.lunge&&last?Math.max(8.5,C.pushSp):C.pushSp;P.vx=Math.sin(P.yaw)*sp;P.vz=Math.cos(P.yaw)*sp}
   if(u<.2&&take('dodge')){startDodge();break}if(u<.2&&IN.blockHeld&&startBlock())break;// attack cancel during the wind-up
-  if(!P.hitDone&&u>=.36){P.hitDone=true;doHit('light'+P.combo)}if(u>.25&&take('atk',.3))P.queued=true;
+  if(!P.hitDone&&u>=C.hit){P.hitDone=true;doHit('light'+P.combo)}if(u>.25&&take('atk',.3))P.queued=true;
   if(u>.4&&take('dodge')){startDodge();break}if(u>.5&&IN.blockHeld&&startBlock())break;if(u>.5&&execTarget()&&P.queued){P.queued=false;startExec(execTarget());break}
   if(u>=1){if(P.queued&&P.combo<S.combo-1)startLight(P.combo+1);else{P.st='move';P.t=0}}break}
  case'charge':{slide(12);P.charge=Math.min(1,P.t/.9);if(il>.2)P.yaw+=angd(Math.atan2(wx,wz),P.yaw)*Math.min(1,dt*4);if(P.t>.9&&!P.chargedFx){P.chargedFx=1;sfx.charged();const tp=swordTip();spawnSparks(tp[0],tp[1],tp[2],10,[.6,.8,1],2)}
   if(!IN.atkHeld||P.t>1.3){P.chargedFx=0;startHeavy()}else if(take('dodge')){P.chargedFx=0;startDodge()}break}
- case'heavy':{const T=P.hvT||.7,u=P.t/T;slide(10);if(curStance().hvArc){P.yaw=P.spin0+sst(.3,.75,u)*2*PI}if(u>.3&&u<.55){P.vx=Math.sin(P.yaw)*2.6;P.vz=Math.cos(P.yaw)*2.6}if(!P.hitDone&&u>=.5){P.hitDone=true;doHit('heavy')}if(u>=1){P.st='move';P.t=0;P.charge=0}break}
+ case'heavy':{const T=P.hvT||.7,u=P.t/T;slide(10);if(curStance().hvArc){P.yaw=P.spin0+sst(.3,.75,u)*2*PI}if(u>.3&&u<.55){P.vx=Math.sin(P.yaw)*2.6;P.vz=Math.cos(P.yaw)*2.6}if(!P.hitDone&&u>=HCLIPS.heavy.hit){P.hitDone=true;doHit('heavy')}if(u>=1){P.st='move';P.t=0;P.charge=0}break}
  case'runatk':{const T=.6,u=P.t/T,sp=lp(7.5,0,sst(.2,.75,u));P.vx=Math.sin(P.yaw)*sp;P.vz=Math.cos(P.yaw)*sp;if(!P.hitDone&&u>=.38){P.hitDone=true;doHit('runatk')}if(u>=1){P.st='move';P.t=0}break}
  case'jump':{moveFree((P.sprinting?5:3.4)*il,4);if(atkEdge||take('atk')){IN.atkUsed=true;startJumpAtk()}
   else if(P.t<.55&&take('jump',.05)){const v=tdTarget(4.8);if(v&&!isWolf(v)&&v.big)note('Büyük goblin tutulamaz');else if(v)startLeap(v);else if(tdTarget(9))note('Çok uzak: hedefin arkasına daha çok yaklaş')}
@@ -184,13 +184,9 @@ function poseTarget(){const q=Object.assign({},POSE0),t=GT.time,s=Math.sin(P.ph)
   else if(mv>.08)run(mv,P.sprinting&&P.spd>4.6);
   else{q.chX=Math.sin(t*1.6)*.02;q.hdY=Math.sin(t*.5)*.12;q.LaX=.05+Math.sin(t*1.6)*.02}
   if(P.st==='land'){q.pel=.25;q.LthX=q.RthX=-.7;q.Lkn=q.Rkn=1.1;rate=25}break}
- case'attack':{rate=34;const u=P.t/(P.atkT||.46),w=sst(0,.3,u),sl=sst(.3,.58,u),pc=curStance().pose[P.combo]||0;q.spX=.14;q.Lel=.85;q.LaX=.45;q.LaZ=1.0;
-  if(pc===0){q.RaZ=.2;q.RaX=-.1;q.RaY=lp(-.75,2.15,sl);q.Rel=lp(.45,.08,sl);q.chY=lp(-.55,.65,sl);q.spY=lp(-.2,.25,sl);q.LthX=-.5;q.Lkn=.55;q.RthX=.35;q.Rkn=.25;if(u<.3)q.RaY=lp(P.ps.RaY,-.75,w)}
-  else if(pc===1){q.RaZ=.45;q.RaX=0;q.RaY=lp(2.15,-.55,sl);q.Rel=lp(.3,.08,sl);q.chY=lp(.6,-.55,sl);q.spY=lp(.25,-.2,sl);q.RthX=-.5;q.Rkn=.55;q.LthX=.35;q.Lkn=.25}
-  else{q.RaZ=-1.3;q.RaY=.25;q.RaX=lp(-.65,1.8,sl);q.Rel=lp(.6,.05,sl);q.chX=lp(-.2,.5,sl);q.spX=lp(-.05,.3,sl);q.LthX=-.6;q.Lkn=.7;q.RthX=.3;q.Rkn=.3;q.RwX=lp(-.3,.3,sl);q.two=.0}break}
+ case'attack':{rate=40;const C=stanceClip(P.combo);clipSample(C,P.t/(P.atkT||.46),q);break}
  case'charge':{rate=12;const k=P.charge;q.two=1;q.RaZ=-1.25-k*.35;q.RaY=.2;q.RaX=-.85-k*.25;q.Rel=.75;q.chX=-.25*k;q.spX=-.12*k;q.LthX=-.55;q.Lkn=.7;q.RthX=.35;q.Rkn=.35;q.pel=.1;q.hipY=-.04*k;q.RwX=-.3-k*.3;break}
- case'heavy':{rate=30;const u=P.t/(P.hvT||.7),sl=sst(.32,.55,u);q.two=1;q.RaZ=lp(-1.6,-.7,sl);q.RaY=.25;q.RaX=lp(-1.1,1.7,sl);q.Rel=lp(.75,.05,sl);q.chX=lp(-.3,.55,sl);q.spX=lp(-.15,.35,sl);q.pel=lp(.1,.25,sl);
-  q.LthX=lp(-.55,-.9,sl);q.Lkn=lp(.7,1.0,sl);q.RthX=.4;q.Rkn=.4;q.hipY=-.08*sl;q.RwX=lp(-.6,.4,sl);break}
+ case'heavy':{rate=40;clipSample(HCLIPS.heavy,P.t/(P.hvT||.7),q);break}
  case'runatk':{rate=30;const u=P.t/.6,sl=sst(.25,.5,u);q.RaZ=.3;q.RaX=lp(-.9,.2,sl);q.RaY=lp(-1.1,1.9,sl);q.Rel=lp(.7,.05,sl);q.chY=lp(-.7,.7,sl);q.spX=.35;q.pel=.2;q.LthX=-.9;q.Lkn=.9;q.RthX=.55;q.Rkn=.3;q.LaX=.7;q.Lel=1.1;break}
  case'jump':{rate=16;const up=P.vy>0;q.pel=.15;q.LthX=up?-.9:-.5;q.Lkn=up?1.4:.9;q.RthX=up?-.2:-.35;q.Rkn=up?.9:.6;q.LaZ=.7;q.LaX=-.5;q.RaZ=.8;q.RaX=-.5;q.Rel=.8;q.spX=.1;break}
  case'jumpatk':{rate=26;q.two=1;q.RaZ=-1.4;q.RaX=lp(-1.1,1.5,sst(0,.25,P.t));q.Rel=.2;q.RaY=.2;q.chX=.45;q.spX=.35;q.pel=.3;q.LthX=-1.2;q.Lkn=1.6;q.RthX=-.6;q.Rkn=1.4;break}
