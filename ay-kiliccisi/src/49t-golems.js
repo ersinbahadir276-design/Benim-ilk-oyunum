@@ -42,7 +42,7 @@ function mkGolem(x,z,i){const p=collide(x,z,.9);x=p[0];z=p[1];
   crouch:.55,glow:0,jolt:0,ph:0,lastL:1,q:null,rock:null,homeT:0};
  g.hostile=()=>!!GOL_HOSTILE[g.st];g.open=()=>g.st==='stagger';
  g.dmgK=(kind,ux,uz)=>golDmgK(g,kind,ux,uz);
- g.hurt=(dmg,dx,dz,kind)=>{if(g.dead)return false;g.hp-=dmg;g.flash=1;g.jolt=Math.min(1,g.jolt+(GOL_FULL[kind]?.9:.35));g.ls=[P.x,P.z];
+ g.hurt=(dmg,dx,dz,kind)=>{if(g.dead)return false;golReact(g,dmg,dx,dz,kind);g.hp-=dmg;g.flash=1;g.jolt=Math.min(1,g.jolt+(GOL_FULL[kind]?.9:.35));g.ls=[P.x,P.z];
   if(g.hp<=0){g.hp=0;g.dead=1;g.st='dead';g.t=0;g.deadT=0;golDrop(g);golRumble(g,1.4);spawnSparks(g.x,g.y+1.2,g.z,26,[.55,.52,.48],4);CAM.shake=Math.max(CAM.shake,.6);return true}
   if(g.st==='dormant'){golWake(g)}g.aware=1;if(g.st==='idle'||g.st==='return'){g.st='chase';g.t=0}return false};
  g.onParried=()=>{golDrop(g);g.st='stagger';g.t=0;g.flash=1;g.kx=-Math.sin(g.yaw)*2;g.kz=-Math.cos(g.yaw)*2;addPosture(g,60)};
@@ -80,7 +80,7 @@ function golMove(g,tx,tz,v,dt){const dx=tx-g.x,dz=tz-g.z,d=Math.hypot(dx,dz);if(
 function golStart(g,mv){g.move=mv;g.st='windup';g.t=0;g.hitDone=false;g.openAt=-9;
  if(mv==='slam'){const f=GOL.slam,fx=Math.sin(g.yaw),fz=Math.cos(g.yaw);g.slamAt=[g.x+fx*f.fwd*g.sc,g.z+fz*f.fwd*g.sc];g.ring=dangerRing(g.slamAt[0],g.slamAt[1],f.R*g.sc,f.windup+f.strike*f.hitU+.05)}
  if(mv==='throw'){g.thCd=GOL.throw.cd}golRumble(g,.6)}
-function updateGolem(g,dt){g.t+=dt;g.flash=Math.max(0,g.flash-dt*6);g.cd-=dt;g.thCd-=dt;g.jolt=Math.max(0,g.jolt-dt*3);const d=Math.hypot(P.x-g.x,P.z-g.z),px=g.x,pz=g.z;
+function updateGolem(g,dt){g.t+=dt;golReactTick(g,dt);g.flash=Math.max(0,g.flash-dt*6);g.cd-=dt;g.thCd-=dt;g.jolt=Math.max(0,g.jolt-dt*3);const d=Math.hypot(P.x-g.x,P.z-g.z),px=g.x,pz=g.z;
  if(Math.abs(g.kx)+Math.abs(g.kz)>.05){const p=collide(g.x+g.kx*dt,g.z+g.kz*dt,g.rad);g.x=p[0];g.z=p[1];const k=Math.exp(-dt*5);g.kx*=k;g.kz*=k}
  let crT=0,glowT=1;
  if(g.dead){g.deadT+=dt;g.spd=0;g.vx=g.vz=0;if(g.deadT>GOL.respawn&&d>110)golRevive(g);else{golPose(g,dt);return}}
@@ -151,7 +151,7 @@ function golTargets(g,time){const T={chP:0,chY:0,chR:0,hdP:0,hdY:0,ua:[[0,0,0],[
  else if(s==='recover'){const b=1-sst(0,g.recT||1,u);if(g.move==='slam'){T.chP=.6*b+.08;T.lift=-.18*b;for(const i of[0,1])T.ua[i]=[-1.0*b,0,0]}else if(g.move==='swipe'){T.chY=.75*b;T.ua[1]=[-1.2*b,0,-.25*b]}else{T.chP=.4*b;T.ua[1]=[-1.2*b,0,0]}}
  else if(s==='stagger'){const w=Math.sin(u*9)*(1-u/1.6);T.chP=-.45+w*.1;T.hdP=-.35;T.chR=w*.12;T.ua[0]=[.3,0,.7];T.ua[1]=[.3,0,-.7];T.lift=-.05}
  else if(s==='dead'){const k=sst(0,1.3,u);T.chP=1.25*k;T.hdP=.6*k;T.chR=.25*k;T.ua[0]=[-.3*k,0,1.1*k];T.ua[1]=[-.6*k,0,-1.3*k];T.fa[0]=[-.4*k,0,0];T.fa[1]=[-.9*k,0,0]}
- T.chP+=g.jolt*-.12;return T}
+ if(!GRX.on)T.chP+=g.jolt*-.12;return T}
 function golPose(g,dt){if(!g.R)return;const time=GT.time,sc=g.sc;golLegs(g,dt);
  g.ph=(g.ph||0)+dt*(g.spd/(GOL.step.r*2.2*sc))*PI;
  const T=golTargets(g,time),k=Math.min(1,dt*(g.st==='strike'?18:g.st==='windup'?7:5));if(!g.pz)g.pz=JSON.parse(JSON.stringify(T));const Z=g.pz;
@@ -162,15 +162,36 @@ function golPose(g,dt){if(!g.R)return;const time=GT.time,sc=g.sc;golLegs(g,dt);
  const yT=Math.min(ya,g.y+.15*sc);if(g.by===null||Math.abs(g.by-yT)>2){g.by=yT;g.roll=rT}else{g.by+=(yT-g.by)*kk;g.roll+=(rT-g.roll)*kk}
  const sway=g.legs&&g.spd>.3?Math.sin(g.ph)*.04:0,bob=g.spd>.3?-Math.abs(Math.cos(g.ph))*.04*sc:Math.sin(time*1.1+g.id)*.008*sc;
  let y=g.by+(GOL.H-g.crouch-.62*fl+Z.lift-GOL.bend-GOL.bendV*Math.min(1,g.spd/2))*sc+bob;
- const extra=eul(0,0,g.roll+sway+(g.dead?.15*fl:0)),base=r3m(rY(g.yaw),extra),rot=[];rot[0]=R3I;
- rot[GB.chest]=eul(Z.chP,Z.chY,Z.chR);rot[GB.head]=eul(Z.hdP-Z.chP*.35,Z.hdY,0);
- for(const i of[0,1]){rot[GB.ua[i]]=eul(Z.ua[i][0],Z.ua[i][1],Z.ua[i][2]);rot[GB.fa[i]]=eul(Z.fa[i][0],Z.fa[i][1],Z.fa[i][2])}
+ const rx=GRX.on&&g.rx&&!g.dead?g.rx:GRX0;y+=rx.y*sc;
+ const extra=eul(rx.p,0,g.roll+sway+rx.r+(g.dead?.15*fl:0)),base=r3m(rY(g.yaw),extra),rot=[];rot[0]=R3I;
+ rot[GB.chest]=eul(Z.chP+rx.p*GRX.chest,Z.chY+rx.w,Z.chR+rx.r*GRX.chest);rot[GB.head]=eul(Z.hdP-Z.chP*.35+rx.p*GRX.head,Z.hdY+rx.w*GRX.head,rx.r*GRX.head);
+ for(const i of[0,1]){rot[GB.ua[i]]=eul(Z.ua[i][0]-rx.p*GRX.arm,Z.ua[i][1],Z.ua[i][2]+(i?-1:1)*Math.abs(rx.r)*GRX.arm*.5);rot[GB.fa[i]]=eul(Z.fa[i][0],Z.fa[i][1],Z.fa[i][2])}
  // leg solve; if a leg would still over-reach (long stride, a foot on lower ground) the pelvis sinks until it fits
  const legs=()=>{let m=0;for(let l=0;l<2;l++){let f=F[l];if(fl>0){const sd=l?-1:1;f=[f[0]+Math.cos(g.yaw)*sd*.3*fl,f[1],f[2]-Math.sin(g.yaw)*sd*.3*fl]}
   const v=[f[0]-g.x,f[1]+.12*sc-y,f[2]-g.z],t=[(base[0]*v[0]+base[3]*v[1]+base[6]*v[2])/sc,(base[1]*v[0]+base[4]*v[1]+base[7]*v[2])/sc,(base[2]*v[0]+base[5]*v[1]+base[8]*v[2])/sc];m=Math.max(m,golLegIK(rot,l,t))}return m};
  g.reach=legs();for(let it=0;it<3&&g.reach>GOL.maxReach;it++){y-=(g.reach-GOL.maxReach+.004)*(GOL.la[0]+GOL.lb[0])*sc*1.15;g.reach=legs()}
  g.q={x:g.x,y,z:g.z,rot,extra};rigFK(g.R.def,rot,[g.x,y,g.z],g.yaw,sc,g.R.ob.bones,extra)}
+// ---- directional hit reaction (run 82). Golems never flinch (no state change, the attack goes on), but the stone body
+// now shows where a blow lands: a heavy, low-frequency damped spring tips the whole body (feet stay pinned: the legs are
+// solved under it) and the chest/head follow further. From the front it rocks back, from behind (the rune core) it is
+// shoved forward and the core flares, from the side it tilts away from the blow (the struck shoulder lifts) and the
+// chest twists away. The arms swing against the motion. Stone chips burst from the struck face. Heavy blows, skills and
+// finishers kick ×1.4, a golem in its windup/strike (committed) only ×0.55. GRX.on=0 restores the old jolt.
+const GRX={on:1,K:60,damp:.5,pitch:.12,roll:.11,twist:.16,drop:.045,chest:.9,head:.6,arm:1.4,core:1.35,heavy:1.4,busy:.55,coreT:.6};
+const GRX0={p:0,r:0,y:0,w:0};
+function golReact(g,dmg,dx,dz,kind){const l=Math.hypot(dx,dz);if(l<1e-6){dx=-Math.sin(g.yaw);dz=-Math.cos(g.yaw)}else{dx/=l;dz/=l}g.hdx=dx;g.hdz=dz;if(!GRX.on)return;
+ const c=Math.cos(g.yaw),sn=Math.sin(g.yaw),px=dx*c-dz*sn,pz=dx*sn+dz*c,core=pz>.35,
+  k=cl(dmg/22,.5,1.3)*(GOL_FULL[kind]?GRX.heavy:1)*(core?GRX.core:1)*(g.st==='windup'||g.st==='strike'?GRX.busy:1)*(g.st==='dormant'?.6:1),w=Math.sqrt(GRX.K)*1.6*k;
+ if(!g.rx)g.rx={p:0,r:0,y:0,w:0,vp:0,vr:0,vy:0,vw:0};const r=g.rx;
+ r.vp+=pz*GRX.pitch*w;r.vr+=-px*GRX.roll*w;r.vy+=-GRX.drop*w;r.vw+=px*GRX.twist*w*(Math.abs(pz)<.7?1:.3);
+ if(core)g.coreT=GRX.coreT;
+ if(g.R){const hx=g.x-dx*g.rad*.9,hz=g.z-dz*g.rad*.9;spawnSparks(hx,g.y+1.3*g.sc,hz,Math.round(6+6*k),core?[.45,.75,1]:[.55,.52,.47],2.5+k)}}
+function golReactTick(g,dt){g.coreT=Math.max(0,(g.coreT||0)-dt);const r=g.rx;if(!r)return;if(g.dead){g.rx=null;return}
+ const K=GRX.K,C=2*Math.sqrt(K)*GRX.damp,n=Math.ceil(dt*120),h=dt/n;
+ for(let i=0;i<n;i++)for(const a of['p','r','y','w']){const v='v'+a;r[v]+=(-K*r[a]-C*r[v])*h;r[a]+=r[v]*h}
+ if(Math.abs(r.p)+Math.abs(r.r)+Math.abs(r.y)+Math.abs(r.w)+(Math.abs(r.vp)+Math.abs(r.vr)+Math.abs(r.vy)+Math.abs(r.vw))*.05<1e-5)g.rx=null}
 function updateGolems(dt){if(!GOLEMS.length)return;for(const g of GOLEMS)if(Math.hypot(g.x-P.x,g.z-P.z)<220)updateGolem(g,dt);updateGRocks(dt)}
 function drawGolems(time){for(const g of GOLEMS){const d=Math.hypot(g.x-P.x,g.z-P.z);if(d>GOL.dist||!g.q){rigHide(g.R);continue}const q=g.q;
  rigDraw(g.R,q.x,q.y,q.z,g.yaw,g.sc,q.rot,1.35,q.extra);const ob=g.R.ob;ob.flash=g.flash;ob.col=g.st==='stagger'?[1.12,1.06,.86]:[1,1,1];
- const pulse=g.st==='windup'?.35+.35*Math.sin(time*18):0,gl=g.dead?0:g.glow;ob.em=gl>.02?[(.3+pulse)*gl,(.6+pulse)*gl,(.9+pulse)*gl]:[-.6,-1.6,-2.4];if(gl>.02&&gl<1)ob.em=[lp(-.6,.3,gl),lp(-1.6,.6,gl),lp(-2.4,.9,gl)]}}
+ const pulse=g.st==='windup'?.35+.35*Math.sin(time*18):0,gl=g.dead?0:g.glow;ob.em=gl>.02?[(.3+pulse)*gl,(.6+pulse)*gl,(.9+pulse)*gl]:[-.6,-1.6,-2.4];if(gl>.02&&gl<1)ob.em=[lp(-.6,.3,gl),lp(-1.6,.6,gl),lp(-2.4,.9,gl)];
+ if(GRX.on&&g.coreT>0&&!g.dead){const f=g.coreT/GRX.coreT;ob.em=[ob.em[0]+.5*f,ob.em[1]+.9*f,ob.em[2]+1.2*f]}}}
